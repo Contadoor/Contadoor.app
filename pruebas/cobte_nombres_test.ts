@@ -135,7 +135,7 @@ async function paginaTE(resp: unknown[] | 'error') {
       return _r([]);
     }
   </script>`;
-  let html = leer('trabajos-especiales/index.html');
+  let html = leer('trabajos-especiales/formal.html');   // TE-SIMPLE: el flujo formal (te.js) vive ahora en formal.html
   html = html.replace(/<script src="\.\.\/supabase\.js"><\/script>/, () => mock)
     .replace(/<script src="\.\.\/assets\/gestoor-cartera\.js"><\/script>/, () => '<script>' + sinScript(gcJs) + '</script>')
     .replace(/<script src="te\.js"><\/script>/, () => '<script>' + sinScript(teJs) + '</script>')
