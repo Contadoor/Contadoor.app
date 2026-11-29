@@ -1,0 +1,74 @@
+/* ============================================================
+   trabajos-especiales/te-simple.css — Trabajos especiales SIMPLE (sobre assets/gestoor-cartera.css, tema oscuro)
+   Solo piezas propias; todo bajo body.g-mod-tes. Sin estilos en línea (CSP).
+   ============================================================ */
+.g-mod-tes .ic-cel{color:var(--cel)}
+.g-mod-tes .t-rojo{color:var(--rojo)}.g-mod-tes .t-cel{color:var(--cel)}.g-mod-tes .t-ambar{color:var(--ambar)}
+.g-mod-tes .tes-acciones{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.g-mod-tes .tes-filtros{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;margin:10px 0 14px}
+.g-mod-tes .tes-mini{margin:0;min-width:170px}.g-mod-tes .tes-mini span{font-size:10.5px}
+.g-mod-tes .tes-mini select{min-height:38px}
+.g-mod-tes .tes-filtros .chk{margin:0;min-height:38px;display:inline-flex;align-items:center}
+.g-mod-tes .tes-sem{display:inline-flex;align-items:center;gap:6px;font:700 12px var(--txt);color:var(--t2);white-space:nowrap}
+/* Tablero */
+.g-mod-tes .tes-tablero{grid-auto-columns:minmax(270px,1fr)}
+.g-mod-tes .te-col-h .gc-semaforo{margin-top:4px}
+.g-mod-tes .tes-vacio{padding:14px}
+.g-mod-tes .tes-card .c1{flex-wrap:wrap;justify-content:flex-start}.g-mod-tes .tes-card .c1 .cod{margin-right:auto}
+.g-mod-tes .tes-card .c3 span{display:inline-flex;align-items:center;gap:5px}
+.g-mod-tes .tes-etapa{display:flex;gap:6px;align-items:flex-start;font-size:12px;color:var(--t2);margin-top:6px;line-height:1.4}
+.g-mod-tes .tes-etapa b{color:var(--t1)}
+.g-mod-tes .tes-td-av{min-width:110px}.g-mod-tes .tes-td-av .gc-avance{margin:4px 0}
+/* Ficha */
+.g-mod-tes .tes-tit{margin:2px 0 8px;color:var(--t2);font-size:13.5px;overflow-wrap:anywhere}
+.g-mod-tes .tes-tabs{margin:14px 0 4px}
+.g-mod-tes .gc-tri .t3{display:block;font-size:11.5px;margin-top:2px}
+.g-mod-tes .gc-tri .link{display:block;margin-top:4px}
+.g-mod-tes .tes-etapas{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.g-mod-tes .tes-etapas li{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:6px 10px;align-items:start;padding:10px 12px;border:1px solid var(--borde);border-radius:14px;background:rgba(255,255,255,.02)}
+.g-mod-tes .tes-etapas li.curso{border-color:rgba(92,200,255,.55);box-shadow:inset 3px 0 0 var(--cel)}
+.g-mod-tes .tes-etapas li.bloq{border-color:rgba(255,200,90,.6);box-shadow:inset 3px 0 0 var(--ambar)}
+.g-mod-tes .tes-etapas li.hecha{opacity:.78}
+.g-mod-tes .tes-etapas li.hecha .tx>b{text-decoration:line-through;text-decoration-color:rgba(255,255,255,.35)}
+.g-mod-tes .tes-etapas .mk{width:22px;height:22px;border-radius:50%;border:1px solid var(--borde2);display:inline-flex;align-items:center;justify-content:center;color:var(--verde);margin-top:1px}
+.g-mod-tes .tes-etapas .mk svg{width:14px;height:14px}
+.g-mod-tes .tes-etapas .tx{min-width:0}.g-mod-tes .tes-etapas .tx b{font:700 14px/1.35 var(--tit);overflow-wrap:anywhere}
+.g-mod-tes .tes-etapas .tx small{display:block;color:var(--t3);font-size:12px;line-height:1.5;margin-top:3px}
+.g-mod-tes .tes-etapas .tx small .ic{vertical-align:-2px}
+.g-mod-tes .tes-etapas .tes-semtxt{grid-column:3;justify-self:end}
+.g-mod-tes .tes-etapas .ac{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:6px}
+.g-mod-tes .tes-coment{display:flex;gap:8px}.g-mod-tes .tes-coment input{flex:1;min-width:0;min-height:40px}
+.g-mod-tes .tes-bit{display:block;font-size:12.5px;color:var(--t2);margin-top:2px;overflow-wrap:anywhere}
+.g-mod-tes .tes-vin{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.g-mod-tes .tes-vin select{min-height:34px;max-width:260px}
+/* Editor de etapas */
+.g-mod-tes .tes-ed{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.g-mod-tes .tes-ed-fila{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px 10px;align-items:start;padding:10px 12px;border:1px solid var(--borde);border-radius:14px;background:rgba(255,255,255,.02)}
+.g-mod-tes .tes-ed-fila .n{font:800 13px var(--tit);color:var(--lila2);padding-top:28px;text-align:center}
+.g-mod-tes .tes-ed-campos{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:4px 10px;align-items:end;min-width:0}
+.g-mod-tes .tes-ed-campos .campo{margin:0}
+.g-mod-tes .tes-ed-campos .tes-vis{grid-column:1/-1;margin:2px 0 0}
+.g-mod-tes .tes-ed-campos .tes-txt{grid-column:1/-1}
+.g-mod-tes .tes-ed-btn{display:flex;flex-direction:column;gap:4px;padding-top:22px}
+.g-mod-tes .tes-ico{width:36px;height:34px;border-radius:10px;border:1px solid var(--borde2);background:transparent;color:var(--t1);cursor:pointer;font:700 14px var(--txt)}
+.g-mod-tes .tes-ico.x{color:var(--rojo)}
+.g-mod-tes .tes-ico:disabled{opacity:.3;cursor:default}
+.g-mod-tes .tes-total{margin-left:auto;font:700 12.5px var(--txt);color:var(--cel);align-self:center}
+.g-mod-tes .tes-guardar{margin-top:12px;padding:10px 12px;border:1px dashed var(--borde2);border-radius:14px}
+.g-mod-tes .tes-guardar-op{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.g-mod-tes .tes-guardar-op>span{font:700 12.5px var(--txt);color:var(--t2)}
+.g-mod-tes .tes-guardar .campo{margin:10px 0 0}
+/* Tipos */
+.g-mod-tes .tes-tipos{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.g-mod-tes .tes-tipo{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid var(--borde);border-radius:16px;padding:12px 14px;background:rgba(255,255,255,.02)}
+.g-mod-tes .tes-tipo b{font:800 14.5px var(--tit)}.g-mod-tes .tes-tipo small{display:block;color:var(--t3);font-size:12px;margin-top:2px}
+.g-mod-tes .tes-tipo ol{margin:8px 0 0;padding-left:18px;font-size:12.5px;color:var(--t2);line-height:1.6}
+.g-mod-tes .tes-tipo .acciones{align-self:flex-start;margin:0}
+@media (max-width:640px){
+  .g-mod-tes .tes-acciones .btn{flex:1 1 100%}
+  .g-mod-tes .tes-mini{flex:1 1 45%;min-width:0}
+  .g-mod-tes .gc-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .g-mod-tes .tes-ed-campos{grid-template-columns:1fr}
+  .g-mod-tes .tes-ed-fila .n{padding-top:6px}
+  .g-mod-tes .tes-ed-btn{flex-direction:row;padding-top:0;grid-column:2/-1}
+  .g-mod-tes .tes-etapas li{grid-template-columns:24px minmax(0,1fr)}
+  .g-mod-tes .tes-etapas .tes-semtxt{grid-column:2;justify-self:start}
+}

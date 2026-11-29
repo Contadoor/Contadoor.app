@@ -63,9 +63,12 @@ var REAL={
       A.get('te_parametros?select=modo_factura,produccion_habilitada,avisos_habilitados,avisos_modo,vigencia_cotizacion_dias,responsable_ve_todos').catch(function(){return [];}),
       // Nombres de los responsables de los trabajos que esta persona ya ve (backend COBTE-NOMBRES; el servidor aplica te_puede_ver_trabajo).
       // Si la función aún no está instalada, se muestra "Responsable N.º x" como antes.
-      A.rpc('cobte_te_responsables',{}).catch(function(e){console.warn('[te] cobte_te_responsables no disponible; se muestran los N.º de responsable.',e&&e.message);return [];})
+      A.rpc('cobte_te_responsables',{}).catch(function(e){console.warn('[te] cobte_te_responsables no disponible; se muestran los N.º de responsable.',e&&e.message);return [];}),
+      // TE-SIMPLE: los trabajos SIMPLE se operan en index.html (vista simple); aquí solo el flujo formal. Sin la columna (antes de instalar) no se filtra nada.
+      A.get('te_trabajos?select=id&modalidad=eq.SIMPLE&limit=5000').catch(function(){return [];})
     ]).then(function(r){var u={};(r[2]||[]).forEach(function(x){if(x&&x.usuario_id!=null&&x.nombre)u[x.usuario_id]=x.nombre;});
-      return {trabajos:r[0],parametros:r[1][0]||null,usuarios:u};});
+      var simples={};(r[3]||[]).forEach(function(x){simples[x.id]=true;});
+      return {trabajos:(r[0]||[]).filter(function(t){return !simples[t.id];}),parametros:r[1][0]||null,usuarios:u};});
   },
   ficha:function(id){
     var i=q(id);

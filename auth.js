@@ -54,11 +54,11 @@
   var MODULOS_POR_ROL={
     master:   ['*'],
     admin:    ['*'],
-    rrhh:     ['dashboard','asesorias','sii-tramites','reportes-rrhh','panel-de-control','clientes','pre-iva','convenios','reportes-pagos'], // PAG-2: todos los analistas crean obligaciones
-    contable: ['dashboard','asesorias','sii-tramites','reportes-contable','tributario-contable','panel-de-control','clientes','pir','pre-iva','planes','reportes','convenios','reportes-pagos'], // PAG-2
+    rrhh:     ['dashboard','asesorias','sii-tramites','reportes-rrhh','panel-de-control','clientes','pre-iva','convenios','reportes-pagos','trabajos_especiales'], // PAG-2: todos los analistas crean obligaciones · TE-SIMPLE: ven sus trabajos (te_yo decide en el servidor)
+    contable: ['dashboard','asesorias','sii-tramites','reportes-contable','tributario-contable','panel-de-control','clientes','pir','pre-iva','planes','reportes','convenios','reportes-pagos','trabajos_especiales'], // PAG-2 · TE-SIMPLE
     pagos:    ['dashboard','reportes-pagos','pagos','conciliacion','panel-de-control','clientes','convenios','prospectos','facturacion','cobranza','trabajos_especiales'], // facturacion: el rol pagos es facturador (F1a; el motor re-verifica con facturacion_yo()). Cobranza C1 y Trabajos especiales T1: Pagos lee (la RLS re-verifica)
     cobranza: ['dashboard','cobranza','conciliacion','clientes','convenios'],
-    comercial:['dashboard','clientes','convenios','prospectos','asistente','comercial'] // asistente: bandeja de WhatsApp (master y comercial; la base re-verifica). 'comercial': la capacidad ya viene con el rol (Admin no muestra la casilla)
+    comercial:['dashboard','clientes','convenios','prospectos','asistente','comercial','trabajos_especiales'] // TE-SIMPLE: Comercial abre y ve los trabajos especiales (sin montos) · asistente: bandeja de WhatsApp (master y comercial; la base re-verifica). 'comercial': la capacidad ya viene con el rol (Admin no muestra la casilla)
   };
   // COM-ACC-1 (11-nov-2026): el módulo adicional 'comercial' SUMA los módulos del rol Comercial a los del rol propio (unión: no quita nada).
   // Caso: Tesorería (pagos) que además lleva lo comercial. Solo visual (menú y entrada a la página): la base re-verifica con usr_tiene_comercial().
