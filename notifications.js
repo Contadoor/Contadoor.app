@@ -116,7 +116,7 @@ function modKey(m){m=String(m||'sistema').toLowerCase();m=ALIAS[m]||m;return MOD
 // Página actual → módulo (la campana abre filtrada por él).
 var PAGINA_MOD={'facturacion':'facturacion','cobranza':'cobranza','trabajos-especiales':'trabajos','pagos':'pagos','reportes-pagos':'pagos',
   'convenios':'pagos','conciliacion':'pagos','reportes-contable':'impuestos','tributario-contable':'impuestos','pre-iva':'preiva',
-  'reportes-rrhh':'rrhh','pir':'mirenta','prospectos':'comercial','asesorias':'asesorias'};
+  'reportes-rrhh':'rrhh','pir':'mirenta','prospectos':'comercial','asesorias':'asesorias','sii-tramites':'impuestos'};
 function moduloDePagina(){try{var seg=(location.pathname.split('/')[1]||'').toLowerCase();return PAGINA_MOD[seg]||null;}catch(e){return null;}}
 function tinte(hex,a){var h=hex.replace('#','');return 'rgba('+parseInt(h.substr(0,2),16)+','+parseInt(h.substr(2,2),16)+','+parseInt(h.substr(4,2),16)+','+a+')';}
 function icono(k,tam){
