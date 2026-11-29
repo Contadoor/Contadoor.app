@@ -1,0 +1,33 @@
+/* clientes/sii-tramites-ficha.css — SII-PET (29-11): «Trámites y cartas del SII vigentes» en la ficha del cliente (tema noche). Sin estilos en línea. */
+.sit-card{margin-top:14px;border:1px solid #4A2B50;border-radius:18px;background:rgba(42,20,48,.72);padding:14px 16px;color:#F3E9F4}
+.sit-hd{display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.sit-hd h3{font:800 15px var(--g-titulo,Montserrat,sans-serif);margin:0;flex:1;min-width:180px}.sit-hd h3 span{color:#E39BE5}
+.sit-ic{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:10px;flex:0 0 30px;color:#FFC85A;background:rgba(255,200,90,.16);font-style:normal}
+.sit-ic .g-ic{width:17px;height:17px}
+.sit-cnt{display:flex;gap:6px;flex-wrap:wrap}
+.sit-sem{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700}
+.sit-sem::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.sit-sem.rojo{background:rgba(255,138,122,.16);color:#FF8A7A}.sit-sem.ambar{background:rgba(255,200,90,.16);color:#FFC85A}
+.sit-sem.verde{background:rgba(70,214,154,.16);color:#46D69A}.sit-sem.gris{background:rgba(201,168,204,.12);color:#E9DCEB}
+.sit-lista{list-style:none;margin:6px 0 0;padding:0}
+.sit-lista>li{padding:9px 0 9px 12px;border-top:1px solid #3A2140;border-left:3px solid rgba(201,168,204,.3);margin-top:-1px}
+.sit-lista>li:first-child{border-top:0}
+.sit-lista>li.rojo{border-left-color:#FF8A7A}.sit-lista>li.ambar{border-left-color:#FFC85A}.sit-lista>li.verde{border-left-color:#46D69A}
+.sit-fila{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.sit-fila .t{flex:1;min-width:200px;font-size:13px;line-height:1.45}
+.sit-fila .t b{display:block;font-size:13.5px;overflow-wrap:anywhere}
+.sit-fila .t small{display:block;color:#C9A8CC;font-size:12px}
+.sit-fila .t small.urg{color:#FF8A7A;font-weight:700}
+.sit-fila .t .res{display:block;color:#BDEFD6;font-size:12px;margin-top:2px;overflow-wrap:anywhere}
+.sit-acc{display:flex;gap:6px;flex-wrap:wrap}
+.sit-btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:999px;font-weight:700;font-size:12px;cursor:pointer;border:1.5px solid #6B4672;background:transparent;color:#F3E9F4}
+.sit-btn.ok{border-color:transparent;background:linear-gradient(160deg,#2FA56F,#1E7F53);color:#fff}
+.sit-btn[disabled]{opacity:.55;cursor:wait}
+.sit-texto{margin:8px 0 0;padding:10px 12px;border-radius:12px;background:rgba(12,7,14,.45);border:1px solid #3A2140;white-space:pre-line;overflow-wrap:anywhere;font-size:12.5px;line-height:1.55;color:#F3E9F4}
+.sit-texto h5{margin:8px 0 4px;font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:#E39BE5}.sit-texto h5:first-child{margin-top:0}
+.sit-form{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.sit-form textarea{width:100%;min-height:60px;resize:vertical;font:inherit;font-size:13px;padding:8px 10px;border-radius:10px;border:1px solid #3A2140;background:#140B17;color:#F2EAF4;box-sizing:border-box}
+.sit-err{color:#FF8A7A;font-size:12px}
+.sit-pie{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:12px;color:#C9A8CC}
+.sit-pie a{color:#E39BE5;font-weight:700;text-decoration:none}
+.sit-vacio{font-size:12.5px;color:#C9A8CC}
