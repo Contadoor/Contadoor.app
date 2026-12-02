@@ -17,6 +17,12 @@
      (produccion_habilitada=false) se pueden crear y aprobar borradores, pero "Emitir" queda deshabilitado con su motivo.
    · Detalle con línea de tiempo, folio, PDF/XML, estado en Cobranza y espacio para la futura nota de crédito.
    Las RPC, los permisos y los mensajes de error son los mismos de antes: aquí cambia solo la presentación y el flujo de pantalla.
+
+   [FA-CORREO] Correo al cliente (regla de Luciano 02-12-2026: toda factura manda correo, misma plantilla y garantías que la mensual).
+   En la ficha de una factura EMITIDA con PDF y XML guardados: «Consultar estado SII» y «Enviar correo al cliente» (facturador o
+   Master), «Probar correo (info@)» y la resolución de un correo o prueba incierta (solo Master). Todo pasa por la Edge
+   facturacion-emitir (estado_adicional, correo_adicional, correo_prueba_adicional) con el JWT; las reglas viven en el SQL
+   (factura_adicional_correo_preparar): un solo correo por factura, interruptor, aceptación del SII y nada incierto se reenvía solo.
    ============================================================ */
 (function(){
 'use strict';
@@ -27,6 +33,7 @@ var modal=UI.modal, toast=UI.toast, cerrarModal=UI.cerrarModal;
 var EDGE=(typeof SB_URL!=='undefined'?SB_URL:'')+'/functions/v1/facturacion-emitir';
 var CTX={yo:null,yoNombre:'',rol:'lectura',lista:[],clientes:{},clientesLista:[],prodHabilitada:false,ocupado:false,cargado:false,
   usuarios:{},eventos:{},vista:'cartera',detId:null,wiz:null,franjaModal:null,resaltada:null,fuera:false,
+  correoEnvio:false,sii:{},pruebaInc:{},correoNoInst:false,
   f:{q:'',est:'todos',ocultarPruebas:true,cli:'',resp:'todos'}};
 function $(id){return document.getElementById(id);}
 function hoyCL(){var d=new Date(Date.now()-new Date().getTimezoneOffset()*60000);return d.toISOString().slice(0,10);}
@@ -85,6 +92,41 @@ var ERR={
   TOTAL_CONFIRMADO_VACIO:'Reescribe el total de la factura para confirmar.',
   NO_ES_TUYA:'Solo puedes auto-aprobar facturas que creaste tú; esta se aprueba con "Aprobar".',
   CONFIG_DEV_INCOMPLETA:'Falta configurar el ambiente de pruebas en el servidor. Avisa a soporte.',
+  // [FA-CORREO] Correo al cliente (mismos textos que el correo de la factura mensual)
+  CORREO_NO_HABILITADO:'El envío de correos de facturas reales está APAGADO. Lo enciende el Master con el GO.',
+  CORREO_BLOQUEADO_EN_EDGE:'El envío real está bloqueado en el servidor hasta la autorización formal (GO). No salió nada.',
+  CORREO_YA_ENVIADO:'Este correo ya se envió: nunca se manda dos veces.',
+  CORREO_EN_CURSO:'El correo se está enviando ahora mismo. Espera unos segundos y recarga.',
+  CORREO_INCIERTO:'No se sabe si el correo salió (corte o timeout). El Master revisa "Enviados" de reportes@ y lo resuelve: no se reenvía solo.',
+  CORREO_MAX_INTENTOS:'Ya hubo 3 envíos rechazados por Microsoft para esta factura: Gestoor no lo intenta más. Revisa el correo de la ficha del cliente y avisa a soporte.',
+  SII_RECHAZADO:'El SII rechazó esta factura: no se envía aviso al cliente.',
+  SII_NO_ACEPTADO:'El SII aún no acepta esta factura (o falta consultarlo). Usa «Consultar estado SII» y vuelve a intentar.',
+  SII_REPAROS_REVISION:'El SII la aceptó con reparos que no son solo el de fecha (o no se identificaron): queda detenida para revisión manual.',
+  CANCELADO_ANTES_DE_ENVIAR:'Se canceló justo antes de enviar (el envío se apagó, cambió el estado SII o pasó demasiado tiempo). No salió nada y se puede volver a intentar.',
+  DESTINO_NO_PERMITIDO:'El correo de destino no es válido o no coincide con el congelado en la factura. Revisa el correo de la ficha del cliente.',
+  SIN_DOCUMENTOS:'Primero hay que traer el PDF y el XML oficiales.',
+  DOCUMENTO_NO_DISPONIBLE:'No se encontró el PDF o el XML guardado. Avisa a soporte.',
+  DOCUMENTO_ALTERADO:'El PDF o el XML guardado no coincide con su huella: no se envía. Avisa a soporte.',
+  AZURE_NO_CONFIGURADO:'El correo (Microsoft 365) no está configurado en el servidor. Avisa a soporte.',
+  REMITENTE_INVALIDO:'El remitente configurado no es una casilla @contadoor.cl. Avisa a soporte.',
+  FALLA_REGISTRO:'El correo se intentó, pero no se pudo guardar el resultado: queda incierto hasta que el Master lo revise.',
+  NO_INCIERTO:'Ese correo no está incierto: no hay nada que resolver.',
+  EVIDENCIA_INSUFICIENTE:'Para marcar "no salió" se necesita la traza de mensajes de Exchange: que no esté en la bandeja no lo prueba.',
+  EVIDENCIA_REF_OBLIGATORIA:'Indica el id de la traza o del mensaje (mínimo 6 caracteres).',
+  MOTIVO_RESOLUCION:'Describe lo que viste (mínimo 10 caracteres).',
+  PRUEBA_EN_CURSO:'Ya hay una prueba de esta factura en curso. Espera su resultado.',
+  PRUEBA_YA_RECLAMADA:'Esa prueba ya se está enviando o ya se envió: no se manda dos veces.',
+  PRUEBA_INCIERTA_SIN_RESOLVER:'La prueba anterior quedó incierta (no se sabe si llegó a info@). El Master la resuelve antes de pedir otra.',
+  REGISTRO_TARDIO:'La respuesta de Microsoft llegó tarde: la prueba queda incierta hasta que el Master la resuelva (revisa la bandeja de info@).',
+  SOLICITUD_VENCIDA:'La solicitud de prueba venció. Pide otra.',
+  SOLICITUD_INVALIDA:'La solicitud de prueba no corresponde. Vuelve a intentarlo.',
+  PRUEBA_NO_INCIERTA:'Esa prueba no está incierta: no hay nada que resolver.',
+  LECTURA_NO_HABILITADA_EN_EDGE:'La consulta al SII de facturas reales está apagada en el servidor (se enciende con el GO).',
+  NO_EMITIDA:'La factura no está emitida.',
+  FACTURA_NO_EXISTE:'La factura no existe o no tienes acceso.',
+  SIN_PERMISO:'No tienes permiso para esta acción.',
+  FACTURA_INVALIDA:'Factura inválida. Recarga la pantalla.',
+  CORREO_NO_INSTALADO:'El correo de facturas adicionales aún no está instalado en el servidor.',
   // Mensajes propios de la pantalla (no vienen del motor)
   EMISION_DESACTIVADA:'La emisión está desactivada; pide al Master activarla.',
   PALABRA_REAL:'Para confirmar una factura REAL escribe la palabra REAL en el recuadro.'
@@ -93,6 +135,11 @@ function msg(e){
   var m=String(e&&(e.codigo||e.message)||'');
   var code=(m.match(/^([A-Z_]{4,})/)||[])[1];
   if(code==='FICHA_INCOMPLETA'){var d=m.split(':').slice(2).join(':').trim();return ERR.FICHA_INCOMPLETA+(d?' Completa en Clientes: '+d+'.':'');}
+  if(/^INCIERTO/.test(m))return ERR.CORREO_INCIERTO;
+  var g=m.match(/^GRAPH_(\d{3})/);
+  if(g)return g[1]==='429'?'Microsoft limitó los envíos por un momento (429): no salió. Reintenta en unos minutos (cuenta para el máximo de 3).'
+    :(/^40[134]$/.test(g[1])?'Microsoft rechazó la autorización o la casilla ('+g[1]+'): no salió. Hay que corregir la configuración del correo; avisa a soporte.'
+    :'Microsoft rechazó el correo ('+g[1]+'): no salió. Revisa el correo de la ficha del cliente y vuelve a intentar (máximo 3 envíos).');
   if(code&&ERR[code])return ERR[code];
   if(m==='GESTOOR_NO_SESSION')return ERR.SIN_SESION;
   if(/Failed to fetch|NetworkError/i.test(m))return 'No hay conexión con el servidor. Revisa internet y vuelve a intentar.';
@@ -114,6 +161,7 @@ function edge(accion,id,extra){
 }
 // Lectura (misma RLS fact_puede_leer). Se agregan solo columnas de fecha/autor para la línea de tiempo del detalle.
 var CAMPOS='id,codigo,modo,estado,cliente_id,creado_por,auto_aprobada_master,motivo,lineas,total,fecha_emision,fecha_vencimiento,forma_pago,alertas,snapshot,snapshot_hash,comentario_devolucion,of_folio,of_track_id,total_dte,error,doc_estado,correo_estado,cobranza_documento_id,creado_at,aprobada_at,emitida_at'
+  +',correo_error,correo_intentos,correo_destino,correo_enviado_at,correo_reclamo_at'
   +',enviada_at,enviada_por,aprobada_por,devuelta_at,anulada_at,motivo_anulacion';
 /* Enlace de los avisos de la campana: ?tab=adicional&fa=<id>. Se lee UNA vez; solo un id numérico. La factura se busca con la misma
    RLS del usuario (si no la ve, no existe para él): primero en la lista cargada y, si no está (más antigua que las 200), por id.
@@ -138,11 +186,11 @@ function irAFacturaEnlace(){
 function cargar(){
   return Promise.all([
     sbGet('facturas_adicionales?select='+CAMPOS+'&order=creado_at.desc&limit=200'),
-    sbGet('facturacion_parametros?select=produccion_habilitada&id=eq.1'),
+    sbGet('facturacion_parametros?select=produccion_habilitada,correo_envio_habilitado&id=eq.1'),
     CTX.yo!==null?Promise.resolve(null):rpc('facturacion_yo',{}).catch(function(){return null;}),
     CTX.clientesLista.length?Promise.resolve(null):rpc('fact_clientes_lista',{p_incluir_inactivos:true})   // RPC: Facturación ve todos los clientes sin abrir la RLS de clientes; el selector filtra 'activo' abajo
   ]).then(function(r){
-    CTX.lista=r[0]||[];CTX.prodHabilitada=!!(r[1]&&r[1][0]&&r[1][0].produccion_habilitada);
+    CTX.lista=r[0]||[];CTX.prodHabilitada=!!(r[1]&&r[1][0]&&r[1][0].produccion_habilitada);CTX.correoEnvio=!!(r[1]&&r[1][0]&&r[1][0].correo_envio_habilitado===true);
     if(r[2]&&r[2].usuario_id!=null){CTX.yo=+r[2].usuario_id;CTX.yoNombre=r[2].nombre||'';}
     if(r[3]){CTX.clientesLista=r[3].filter(function(c){return String(c.estado||'').toLowerCase()==='activo';});r[3].forEach(function(c){CTX.clientes[c.id]=c;});}
     CTX.cargado=true;
@@ -545,12 +593,34 @@ function abrirDetalle(id,sinScroll){
   if(!CTX.eventos[id])sbGet('facturas_adicionales_eventos?select=tipo,actor_usuario_id,actor,creado_at,detalle&factura_id=eq.'+id+'&order=creado_at.asc&limit=200').then(function(r){
     CTX.eventos[id]=r||[];cargarUsuarios((r||[]).map(function(e){return e.actor_usuario_id;}));if(CTX.vista==='detalle'&&CTX.detId===id)render();
   }).catch(function(){CTX.eventos[id]=[];});
+  cargarCorreo(id);
+}
+/* [FA-CORREO] Última consulta SII y prueba incierta de la factura (lectura con la RLS del usuario). Si las tablas aún no existen (migración
+   sin instalar) se marca "no instalado" y los botones de correo quedan deshabilitados con su motivo (nunca se asume que está todo bien). */
+function noInstalado(e){var m=String(e&&e.message||'');return /PGRST20[25]|42P01|42883|Could not find the (function|table)|does not exist/i.test(m);}
+function cargarCorreo(id){
+  var x=porId(id);if(!x||x.estado!=='EMITIDA'||typeof sbGet!=='function')return Promise.resolve();
+  return Promise.all([
+    sbGet('facturas_adicionales_consultas?select=resumen,creado_at&factura_id=eq.'+id+'&order=creado_at.desc,id.desc&limit=1'),
+    esM()?sbGet('facturas_adicionales_correo_pruebas?select=id,estado,reclamado_at,resuelto_at&factura_id=eq.'+id+'&resuelto_at=is.null&estado=in.(INCIERTA,RECLAMADA)'):Promise.resolve([])
+  ]).then(function(r){
+    CTX.correoNoInst=false;
+    var c=r[0]&&r[0][0], rs=c&&c.resumen||{};
+    CTX.sii[id]=c?{estado:rs.estado,texto:rs.texto_estado,reparos:rs.reparos||[],at:c.creado_at}:null;
+    CTX.pruebaInc[id]=(r[1]||[]).filter(function(p){return p.estado==='INCIERTA'||(p.reclamado_at&&Date.now()-new Date(p.reclamado_at).getTime()>15*60000);})[0]||null;
+    if(CTX.vista==='detalle'&&CTX.detId===id)render();
+  }).catch(function(e){if(noInstalado(e)){CTX.correoNoInst=true;if(CTX.vista==='detalle'&&CTX.detId===id)render();}});
 }
 var EVT={CREADA:['Creada','lapiz','ic-cel'],EDITADA:['Editada','lapiz','ic-cel'],ENVIADA_REVISION:['Enviada a aprobación','enviar','ic-mor'],APROBADA:['Aprobada por el Master','aprobar','ic-ver'],
   AUTO_APROBADA_MASTER:['Auto-aprobada por el Master (total reescrito)','escudo','ic-amb'],DEVUELTA:['Devuelta con comentario','devolver','ic-amb'],ANULADA:['Anulada','basura','ic-roj'],
   EMISION_RECLAMADA:['Emisión iniciada','enviar','ic-cel'],EMISION_LIBERADA:['Emisión liberada (no se envió)','repetir','ic-amb'],EMISION_INCIERTA_POR_VENCIMIENTO:['Emisión incierta (sin respuesta a tiempo)','alerta','ic-ama'],
   CONCILIACION_INICIADA:['Conciliación iniciada','repetir','ic-ama'],DOCUMENTOS_OBTENIDOS:['PDF y XML guardados','bajar','ic-ver'],DOCUMENTOS_ERROR:['No se pudieron traer PDF/XML','alerta','ic-amb'],
-  CORREO_PREPARADO:['Correo preparado','correo','ic-cel'],CORREO_DESTINO_NO_PERMITIDO:['Correo bloqueado: destino no permitido','alerta','ic-amb'],
+  CORREO_PREPARADO:['Correo preparado','correo','ic-cel'],CORREO_ENVIADO:['Correo enviado al cliente','correo','ic-ver'],CORREO_FALLIDO:['Correo no enviado','alerta','ic-amb'],
+  CORREO_RESUELTO_ENVIADO:['Correo incierto resuelto: salió','escudo','ic-ver'],CORREO_RESUELTO_NO_ENVIADO:['Correo incierto resuelto: no salió','escudo','ic-amb'],
+  CORREO_PRUEBA_ENVIADA:['Prueba enviada a info@','probeta','ic-ver'],CORREO_PRUEBA_FALLIDA:['Prueba a info@ no enviada','alerta','ic-amb'],CORREO_PRUEBA_INCIERTA:['Prueba a info@ incierta','alerta','ic-ama'],
+  CORREO_PRUEBA_SOLICITADO:['Prueba a info@ solicitada','probeta','ic-cel'],CORREO_PRUEBA_RESUELTA:['Prueba incierta resuelta por el Master','escudo','ic-ver'],
+  CORREO_CANCELADO:['Correo cancelado antes de enviar (no salió)','alerta','ic-amb'],
+  CONSULTA_ESTADO_SII:['Estado SII consultado','sii','ic-cel'],CORREO_DESTINO_NO_PERMITIDO:['Correo bloqueado: destino no permitido','alerta','ic-amb'],
   COBRANZA_REGISTRADA:['Registrada en Cobranza','calc','ic-ver'],COBRANZA_NO_REGISTRADA:['No entró a Cobranza','alerta','ic-amb']};
 function evtTxt(t){
   if(EVT[t])return EVT[t];
@@ -604,9 +674,102 @@ function htmlDetalle(x){
    +'<div class="fa-caja"><h4>'+I('factura','ic-ama')+'Folio y documentos</h4><div class="fa-dato"><span>Folio</span><b class="cifra">'+(x.of_folio?'N° '+esc(x.of_folio):'—')+'</b></div>'
      +(x.total_dte!=null&&+x.total_dte!==+x.total?'<div class="fa-dato"><span>Total DTE</span><span class="fx-est roj">'+clp(+x.total_dte)+' (difiere)</span></div>':'')
      +'<div class="fa-det-acc">'+docs+'</div></div>'
+   +htmlCorreo(x)
    +'<div class="fa-caja"><h4>'+I('calc','ic-cel')+'Cobranza</h4><p class="fa-cob '+cob[0]+'">'+esc(cob[1])+'</p></div>'
    +'<div class="fa-caja fa-nc"><h4>'+I('devolver','ic-amb')+'Nota de crédito</h4><span class="tipw" tabindex="0" data-tip="Próximamente: anular una factura emitida con nota de crédito."><button type="button" class="g-btn sm" disabled>'+I('basura','')+'Anular con nota de crédito</button></span><small>Próximamente</small></div>'
    +'</div></div></section>';
+}
+
+/* ── [FA-CORREO] Correo al cliente ── */
+var SII_TXT={ACEPTADO:'Aceptada por el SII',ACEPTADO_CON_REPAROS:'Aceptada con reparos',PENDIENTE:'Pendiente en el SII',RECHAZADO:'Rechazada por el SII',DESCONOCIDO:'Sin dato del SII'};
+var CORREO_TXT={PENDIENTE:['Pendiente','gris'],ENVIANDO:['Enviando…','cel'],ENVIADO:['Enviado','ver'],FALLIDO:['No enviado','roj']};
+/* @correo-botones-inicio · Qué botones de correo ve cada quien (función pura; la usan la ficha y las pruebas). El servidor vuelve a validar todo.
+   par = {envio: interruptor correo_envio_habilitado, noInstalado, pruebaIncierta, ahora (ms)} */
+function correoIncierto(x,ahora){return (x.correo_estado==='FALLIDO'&&/^INCIERTO/.test(x.correo_error||''))||(x.correo_estado==='ENVIANDO'&&!!x.correo_reclamo_at&&(ahora-new Date(x.correo_reclamo_at).getTime())>10*60000);}
+function botonesCorreo(x,rol,par){
+  var op=rol==='facturador'||rol==='master', m=rol==='master', prod=x.modo==='PRODUCCION', out=[], ni=!!par.noInstalado;
+  if(!x||x.estado!=='EMITIDA'||x.doc_estado!=='OBTENIDOS')return out;
+  var inc=correoIncierto(x,par.ahora);
+  if(op&&prod)out.push({act:'sii-fa',txt:'Consultar estado SII',icn:'sii',icc:'ic-cel',cls:'',ok:!ni,
+    tip:ni?'CORREO_NO_INSTALADO':'Consulta el estado de esta factura en el SII y guarda la evidencia: el correo de una factura real exige que esté aceptada.'});
+  if(m)out.push({act:'prueba-fa',txt:'Probar correo (info@)',icn:'probeta',icc:'ic-amb',cls:'',ok:!ni&&!par.pruebaIncierta,
+    tip:ni?'CORREO_NO_INSTALADO':(par.pruebaIncierta?'PRUEBA_INCIERTA_SIN_RESOLVER':'Envía este mismo correo SOLO a info@contadoor.cl, con una franja de prueba. El cliente no recibe nada.')});
+  if(op&&x.correo_estado!=='ENVIADO'&&!inc){
+    var apagado=prod&&!par.envio, max=(+x.correo_intentos||0)>=3;
+    out.push({act:'correo-fa',txt:x.correo_estado==='FALLIDO'?'Reintentar correo al cliente':'Enviar correo al cliente',icn:'correo',icc:'ic-mor',cls:'pri',ok:!ni&&!apagado&&!max,
+      tip:ni?'CORREO_NO_INSTALADO':(apagado?'CORREO_NO_HABILITADO':(max?'CORREO_MAX_INTENTOS':'Envía el aviso con el PDF y el XML al correo congelado en la factura. Una sola vez.'))});
+  }
+  if(m&&inc)out.push({act:'resolver-correo-fa',txt:'Resolver correo incierto',icn:'escudo',icc:'ic-amb',cls:'',ok:true,tip:'Revisa "Enviados" de reportes@ o la traza de Exchange y marca si salió.'});
+  if(m&&par.pruebaIncierta)out.push({act:'resolver-prueba-fa',txt:'Resolver prueba incierta',icn:'escudo',icc:'ic-amb',cls:'',ok:true,tip:'Revisa la bandeja de info@ (o la traza de Exchange) y marca si la prueba llegó.'});
+  return out;
+}
+/* @correo-botones-fin */
+function htmlCorreo(x){
+  if(x.estado!=='EMITIDA')return '';
+  var ahora=Date.now(), inc=correoIncierto(x,ahora), c=CORREO_TXT[x.correo_estado]||[x.correo_estado,'gris'], s=CTX.sii[x.id], prod=x.modo==='PRODUCCION';
+  var bs=botonesCorreo(x,CTX.rol,{envio:CTX.correoEnvio,noInstalado:CTX.correoNoInst,pruebaIncierta:!!CTX.pruebaInc[x.id],ahora:ahora});
+  var dest=prod?(x.correo_destino||(x.snapshot&&x.snapshot.correo_destino)||'—'):'info@contadoor.cl';
+  return '<div class="fa-caja fa-correo"><h4>'+I('correo','ic-mor')+'Correo al cliente</h4>'
+    +'<div class="fa-dato"><span>Estado</span>'+(inc?'<span class="fx-est ama">Incierto</span>':'<span class="fx-est '+c[1]+'">'+esc(c[0])+'</span>')+'</div>'
+    +'<div class="fa-dato"><span>Para</span><b>'+esc(dest)+'</b></div>'
+    +(x.correo_enviado_at?'<div class="fa-dato"><span>Enviado</span><b class="cifra">'+esc(fHora(x.correo_enviado_at))+'</b></div>':'')
+    +(prod?'<div class="fa-dato"><span>SII</span><b>'+(s?esc(SII_TXT[s.estado]||s.estado||'Sin dato')+((s.reparos||[]).length?'<br><small>'+s.reparos.map(function(r){return esc(typeof r==='string'?r:JSON.stringify(r));}).join('<br>')+'</small>':''):'Sin consultar')+'</b></div>':'')
+    +(inc?'<p class="sub">'+esc(ERR.CORREO_INCIERTO)+'</p>':(x.correo_estado==='FALLIDO'&&x.correo_error?'<p class="sub">'+esc(msg({codigo:x.correo_error}))+'</p>':''))
+    +(x.doc_estado!=='OBTENIDOS'?'<p class="sub">'+esc(ERR.SIN_DOCUMENTOS)+'</p>':'')
+    +(prod&&!CTX.correoEnvio&&x.correo_estado!=='ENVIADO'?'<div class="fa-aviso-off">'+I('candado','ic-amb')+'<span>'+esc(ERR.CORREO_NO_HABILITADO)+'</span></div>':'')
+    +(!prod?'<p class="sub">Factura de prueba: el correo va solo a info@contadoor.cl.</p>':'')
+    +(bs.length?'<div class="fa-det-acc">'+bs.map(function(a){return bot({act:a.act,txt:a.txt,icn:a.icn,icc:a.icc,cls:a.cls,ok:a.ok,tip:ERR[a.tip]||a.tip},x.id);}).join('')+'</div>':'')
+    +'</div>';
+}
+/* La Edge responde 200 con {correo|correo_prueba, codigo}: lo que no es éxito se convierte en error con su código (mensaje simple). */
+function exigir(p,ok){return p.then(function(r){if(!ok(r)){var e=new Error((r&&r.codigo)||'ERROR');e.codigo=(r&&r.codigo)||'ERROR';throw e;}return r;});}
+function resolverHtml(pre,prueba){
+  var op=prueba?[['LLEGO','Llegó (está en la bandeja de info@ o en la traza)'],['NO_LLEGO','No llegó (la traza de Exchange lo confirma)']]
+               :[['ENVIADO','Salió (está en Enviados de reportes@ o en la traza)'],['NO_ENVIADO','No salió (la traza de Exchange lo confirma)']];
+  return '<p style="color:var(--amb)"><b>Ojo:</b> que no aparezca en la bandeja NO prueba que no salió. Para marcar "no" se necesita la <b>traza de mensajes de Exchange</b>.</p>'
+    +op.map(function(o){return '<label class="chk"><input type="radio" name="'+pre+'Res" value="'+o[0]+'"> '+esc(o[1])+'</label>';}).join('')
+    +'<label for="'+pre+'T">Evidencia</label><select id="'+pre+'T"><option value="TRAZA_EXCHANGE">Traza de mensajes de Exchange</option>'
+    +(prueba?'<option value="BUZON_INFO">Bandeja de info@ (solo sirve para "llegó")</option>':'<option value="ENVIADOS_BUZON">Enviados de reportes@ (solo sirve para "salió")</option>')+'</select>'
+    +'<label for="'+pre+'R">Id de la traza o del mensaje (obligatorio)</label><input id="'+pre+'R" maxlength="200" autocomplete="off">'
+    +'<label for="'+pre+'M">Qué viste (obligatorio, mínimo 10 caracteres)</label><textarea id="'+pre+'M" maxlength="500"></textarea>';
+}
+function leerResolver(pre,neg){
+  var r=document.querySelector('input[name="'+pre+'Res"]:checked'), t=$(pre+'T').value, ref=$(pre+'R').value.trim(), v=$(pre+'M').value.trim();
+  if(!r){modal.error('Elige una opción.');return null;}
+  if(r.value===neg&&t!=='TRAZA_EXCHANGE'){modal.error(ERR.EVIDENCIA_INSUFICIENTE);return null;}
+  if(ref.length<6){modal.error(ERR.EVIDENCIA_REF_OBLIGATORIA);return null;}
+  if(v.length<10){modal.error(ERR.MOTIVO_RESOLUCION);return null;}
+  return {p_resultado:r.value,p_evidencia_tipo:t,p_evidencia_ref:ref,p_motivo:v};
+}
+function accionCorreo(act,x){
+  var tras=function(){return cargarCorreo(x.id);};
+  if(act==='sii-fa'){correr(edge('estado_adicional',x.id),function(r){return 'Estado SII: '+(SII_TXT[r&&r.estado_sii]||(r&&r.estado_sii)||'sin dato')+(r&&r.texto?' · '+r.texto:'')+'.';},false,tras);return true;}
+  if(act==='prueba-fa'){
+    modal({t:'Probar correo (info@)',ic:'probeta',icc:'ic-amb',ok:'Enviar prueba',
+      b:'<p>Se envía el correo de la factura <b>'+esc(x.codigo)+'</b> (folio N° '+esc(x.of_folio)+') <b>solo a info@contadoor.cl</b>, con una franja de prueba que muestra a quién iría.</p><p>No cuenta como el correo de la factura: el cliente no recibe nada.</p>',
+      cb:function(){correr(exigir(edge('correo_prueba_adicional',x.id),function(r){return r&&r.correo_prueba==='ENVIADA';}),'Prueba enviada a info@contadoor.cl. Revisa la bandeja antes de enviar al cliente.',true,tras);return false;}});
+    return true;}
+  if(act==='correo-fa'){
+    var real=x.modo==='PRODUCCION', dest=real?((x.snapshot&&x.snapshot.correo_destino)||'—'):'info@contadoor.cl';
+    modal({t:real?'Enviar el correo al cliente':'Enviar el correo (prueba)',ic:'correo',icc:'ic-mor',ok:'Enviar correo',
+      b:'<p>Se enviará el aviso de la factura <b>'+esc(x.codigo)+'</b> (folio N° '+esc(x.of_folio)+', '+clp(+x.total)+') con el PDF y el XML adjuntos a:</p><p><b>'+esc(dest)+'</b>'+(real?' <span class="sub">(correo congelado en la factura)</span>':'')+'</p>'
+       +'<p>Se envía una sola vez. Si algo falla, no se reenvía solo.</p>',
+      cb:function(){correr(exigir(edge('correo_adicional',x.id),function(r){return r&&r.correo==='ENVIADO';}),function(r){return r&&r.repetido?ERR.CORREO_YA_ENVIADO:'Correo aceptado por Microsoft para '+((r&&r.destino)||dest)+' (aceptado no es lo mismo que entregado).';},true,tras);return false;}});
+    return true;}
+  if(act==='resolver-correo-fa'){
+    modal({t:'Resolver correo incierto',ic:'escudo',icc:'ic-amb',ok:'Guardar',
+      b:'<p>Correo de la factura '+esc(x.codigo)+' (búscalo por el encabezado X-Gestoor-Factura: FA-'+esc(x.id)+'-folio-'+esc(x.of_folio)+').</p>'+resolverHtml('faRc',false),
+      cb:function(){var v=leerResolver('faRc','NO_ENVIADO');if(!v)return false;v.p_factura=x.id;
+        correr(rpc('factura_adicional_correo_resolver',v),'Correo resuelto.',true,tras);return false;}});
+    return true;}
+  if(act==='resolver-prueba-fa'){
+    var pi=CTX.pruebaInc[x.id];if(!pi)return true;
+    modal({t:'Resolver prueba incierta',ic:'escudo',icc:'ic-amb',ok:'Guardar',
+      b:'<p>Prueba N° '+esc(pi.id)+' del correo de la factura '+esc(x.codigo)+' (iba solo a info@contadoor.cl). Mientras no se resuelva, no se puede pedir otra prueba.</p>'+resolverHtml('faRp',true),
+      cb:function(){var v=leerResolver('faRp','NO_LLEGO');if(!v)return false;v.p_prueba=pi.id;
+        correr(rpc('factura_adicional_correo_prueba_resolver',v),'Prueba resuelta.',true,tras);return false;}});
+    return true;}
+  return false;
 }
 
 /* ── Ejecutar acciones ── */
@@ -694,6 +857,7 @@ function accion(act,id){
   if(act==='documentos')return correr(edge('documentos',x.id),function(r){return r.documentos==='OBTENIDOS'?'PDF y XML guardados.':'OpenFactura aún no entrega los documentos; intenta en unos minutos.';},false);
   if(act==='pdf')return descargar(x,'pdf');
   if(act==='xml')return descargar(x,'xml');
+  accionCorreo(act,x);
 }
 
 /* ── Eventos de la pantalla ── */
@@ -732,6 +896,7 @@ new MutationObserver(function(){var m=$('modal');if(m&&!m.classList.contains('on
 
 window.FX_ADICIONAL={
   render:function(ctx){CTX.rol=ctx&&ctx.rol||'lectura';CTX.fuera=false;render();recargar();},
-  cerrar:function(){}
+  cerrar:function(){},
+  _botonesCorreo:botonesCorreo,_msg:msg   // solo lectura para las pruebas
 };
 })();
