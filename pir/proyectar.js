@@ -282,6 +282,8 @@ var CUERPO={
     }
     h+='<div class="pry-kpis"><div><small>Cuentas con movimiento</small><b>'+num(s.cuentas_usadas)+'</b></div><div><small>Clasificadas por regla</small><b class="t-verde">'+num(s.cuentas_resueltas)+'</b></div>'
       +'<div><small>Propuestas por confirmar</small><b class="t-ambar">'+num(p.porConfirmar.length-p.sinClasificar)+'</b></div><div><small>Sin clasificar</small><b class="'+(p.sinClasificar?'t-rojo':'')+'">'+num(p.sinClasificar)+'</b></div></div>';
+    var recalc='<button type="button" class="btn sec" data-act="mapeo-calcular"'+(S.ocupado?' disabled':'')+'>'+(ocup('mapeo','Recalculando…')||I('etiqueta')+'Recalcular mapeo')+'</button>';
+    if(p.estado==='problema')h+='<div class="aviso rojo">'+I('alerta','ic-roj')+'<span>'+esc(p.detalle[0]||'')+'</span></div>';
     if(!p.porConfirmar.length)return h+'<div class="aviso verde">'+I('check','ic-ver')+'<span>Todas las cuentas están clasificadas.</span></div><div class="mrp-acciones"><button type="button" class="btn" data-paso="5">Continuar '+I('flecha-der')+'</button></div>';
     var inf=p.porConfirmar.filter(L.confirmableEnBloque).length;
     h+='<p class="t2">Revisa la clasificación propuesta. Si está bien, confírmala; si no, elige otra y escribe el motivo.</p>';
@@ -289,8 +291,8 @@ var CUERPO={
     h+='<div class="pry-map">'+lista.map(filaMapeo).join('')+'</div>';
     if(p.porConfirmar.length>lista.length)h+='<button type="button" class="link pry-ver" data-act="ver-todas">Ver las '+p.porConfirmar.length+' cuentas</button>';
     h+='<div class="mrp-acciones">'+(inf?'<button type="button" class="btn" data-act="confirmar-todas"'+(S.ocupado?' disabled':'')+'>'+(ocup('todas','Confirmando…')||I('check')+'Confirmar las '+inf+' propuestas')+'</button>':'')
-      +'<button type="button" class="btn sec" data-paso="5">Seguir a proyectar '+I('flecha-der')+'</button></div>'
-      +'<p class="nota">Puedes proyectar con cuentas por confirmar: la proyección sale PRELIMINAR. Las cuentas sin clasificar no suman en ninguna partida hasta que las confirmes.</p>';
+      +recalc+(p.estado==='problema'?'':'<button type="button" class="btn sec" data-paso="5">Seguir a proyectar '+I('flecha-der')+'</button>')+'</div>'
+      +'<p class="nota">'+(p.estado==='problema'?'Las cuentas sin clasificar con saldo dejan pendientes las partidas que dependen de ellas: clasifícalas antes de proyectar.':'Puedes proyectar con cuentas por confirmar: la proyección sale PRELIMINAR.')+' «Recalcular mapeo» aplica las reglas aprobadas más recientes (no borra lo que ya confirmaste).</p>';
     return h;
   },
   proyectar:function(p){

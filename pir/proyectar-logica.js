@@ -175,8 +175,15 @@
     p4.porConfirmar = res.filter(function (r) { return r.estado === 'UNKNOWN' || r.estado === 'INFERRED'; })
       .sort(function (a, b) { return (a.estado === 'UNKNOWN' ? 0 : 1) - (b.estado === 'UNKNOWN' ? 0 : 1) || Math.abs(Number(b.saldo || 0)) - Math.abs(Number(a.saldo || 0)); });
     p4.sinClasificar = res.filter(function (r) { return r.estado === 'UNKNOWN'; }).length;
+    // 02-12-2026: una cuenta sin clasificar CON saldo deja pendientes las partidas que dependen de ella (el motor es fail-closed)
+    // y la proyección sale vacía. Se bloquea el paso 5 hasta clasificarlas (o recalcular el mapeo con las reglas globales nuevas).
+    p4.sinClasificarConSaldo = res.filter(function (r) { return r.estado === 'UNKNOWN' && Math.abs(Number(r.saldo || 0)) >= 1; }).length;
     if (!contOk) p4.estado = 'bloqueado';
     else if (!snap || tiene(bl, 'SIN_SNAPSHOT_MAPEO') || tiene(bl, 'SNAPSHOT_MAPEO_DESACTUALIZADO')) { p4.detalle.push('Falta calcular el mapeo con los archivos actuales.'); }
+    else if (p4.sinClasificarConSaldo) {
+      p4.estado = 'problema';
+      p4.detalle.push('Faltan ' + p4.sinClasificarConSaldo + (p4.sinClasificarConSaldo === 1 ? ' cuenta' : ' cuentas') + ' por clasificar con saldo: así la proyección saldría vacía. Toca «Recalcular mapeo» para aplicar las reglas nuevas y clasifica las que sigan en rojo.');
+    }
     else if (p4.porConfirmar.length) {
       p4.estado = 'revisar';
       p4.detalle.push(snap.cuentas_usadas + ' cuentas: el sistema propuso la clasificación de ' + (snap.cuentas_mapeadas || 0) + '. ' + p4.porConfirmar.length + ' esperan tu confirmación' + (p4.sinClasificar ? ' (' + p4.sinClasificar + ' sin clasificar)' : '') + '.');
@@ -188,7 +195,7 @@
     var p5 = { n: 5, clave: 'proyectar', titulo: 'Ejecutar proyección', estado: 'pendiente', detalle: [] };
     p5.motor = d.motor || null; p5.bloqueos = bl.slice(); p5.avisos = av.slice(); p5.supuesto = d.supuesto || null;
     p5.listoParaCorrer = casoOk && contOk && mapeoOk;
-    if (!p5.listoParaCorrer) p5.estado = 'bloqueado';
+    if (!p5.listoParaCorrer) { p5.estado = 'bloqueado'; if (p4.estado === 'problema') p5.detalle.push('Primero clasifica las cuentas sin clasificar del paso 4.'); }
     else if (d.motor && d.motor.estado === 'COMPLETED') {
       p5.estado = d.motor.resultado_estado === 'FINAL' ? 'listo' : 'revisar';
       p5.detalle.push('Última proyección: ' + (d.motor.resultado_estado === 'FINAL' ? 'FINAL' : 'PRELIMINAR') + ' · contabilidad al ' + fecha(d.motor.cutoff_date) + '.');
