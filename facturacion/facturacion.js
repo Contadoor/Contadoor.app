@@ -16,7 +16,8 @@
 (function(){
 'use strict';
 var DEMO=window.FX_DEMO===true&&!!window.FX_DEMO_API;
-var MODO='PRUEBA';   // F1b/F1c trabajan solo en PRUEBA; PRODUCCION llega con el GO de F1d.
+var MODO='PRODUCCION';   // FACT-REAL-SIMPLE (02-12): todo se factura por Gestoor. Flujo: el facturador prepara → envía a aprobación → el Master
+// aprueba → el facturador emite al SII. Los grupos de PRUEBA antiguos ya no se muestran (quedan en la base, solo historia).
 // FACT-VER-REAL (13-11): la vista del grupo mensual también MUESTRA el grupo REAL (PRODUCCION) del período, en SOLO LECTURA.
 // Preparar/recalcular/enviar/aprobar/devolver/anular/editar siguen solo para el grupo de PRUEBA (MODO). Fail-closed: cualquier
 // grupo cuyo modo no sea exactamente MODO se trata como de solo lectura.
@@ -139,8 +140,8 @@ var $=function(id){return document.getElementById(id);};
 var EST_LOTE={
  BORRADOR:['Borrador','fx-est gris','El facturador está preparando el grupo.'],
  DEVUELTO:['Devuelto','fx-est amb','El Master lo devolvió con un comentario. El facturador corrige y reenvía.'],
- EN_REVISION:['En revisión del Master','fx-est cel','Esperando que el Master apruebe o devuelva.'],
- APROBADO:['Aprobado','fx-est ver','Aprobado por el Master. La emisión se habilita en F1c (solo prueba).'],
+ EN_REVISION:['En espera de aprobación','fx-est cel','Esperando que el Master apruebe o devuelva.'],
+ APROBADO:['Aprobado · listo para emitir','fx-est ver','Aprobado por el Master. El facturador ya puede emitir al SII.'],
  EMITIENDO:['Emitiendo','fx-est cel','Hay facturas en emisión.'],
  EMITIDO:['Emitido','fx-est ver','Todas las facturas aprobadas fueron emitidas.'],
  EMITIDO_PARCIAL:['Emitido parcial','fx-est ama','Hay líneas emitidas y otras con error o por conciliar.'],
@@ -172,7 +173,8 @@ function motivoTxt(m){return MOTIVO[m]||m;}
 function esFact(){return !!(S.yo&&S.yo.puede_preparar);}
 function esMaster(){return !!(S.yo&&S.yo.puede_aprobar);}
 function esReal(){return !!S.lote&&S.lote.modo!==MODO;}   // fail-closed: todo lo que no sea PRUEBA es solo lectura
-function verReal(){return S.verModo==='PRODUCCION';}
+function verReal(){return false;}   // FACT-REAL-SIMPLE: ya no hay selector Real / Prueba
+function esProd(){return !!S.lote&&S.lote.modo==='PRODUCCION';}
 function editable(){return !!S.lote&&!esReal()&&(S.lote.estado==='BORRADOR'||S.lote.estado==='DEVUELTO');}
 function enEmision(){return !!S.lote&&['EMITIENDO','EMITIDO','EMITIDO_PARCIAL'].indexOf(S.lote.estado)>=0;}
 
@@ -215,17 +217,14 @@ function cargar(){
   if(S.vista==='ADICIONAL'||S.vista==='HISTORIAL'){S.cargando=false;render();return Promise.resolve();}
   if(!S.periodo){S.lote=null;S.lineas=[];S.cargando=false;render();return Promise.resolve();}
   $('fxEstado').innerHTML='<p class="ninguna">Cargando el grupo '+esc(S.vista)+' de '+esc(mesTxt(S.periodo))+'…</p>';
-  return API.get('facturacion_lotes?select=*&periodo=eq.'+encodeURIComponent(S.periodo)+'&tipo=eq.'+S.vista+'&modo=in.(PRUEBA,PRODUCCION)&order=id.desc&limit=20').then(function(lotes){
+  return API.get('facturacion_lotes?select=*&periodo=eq.'+encodeURIComponent(S.periodo)+'&tipo=eq.'+S.vista+'&modo=eq.'+MODO+'&order=id.desc&limit=20').then(function(lotes){
     lotes=lotes||[];
-    var real=lotes.filter(function(l){return l.modo==='PRODUCCION';}), prueba=lotes.filter(function(l){return l.modo===MODO;});
-    S.hayReal=real.length>0;S.hayPrueba=prueba.length>0;
-    if(S.verModo==null)S.verModo=S.hayReal?'PRODUCCION':MODO;   // por defecto: el grupo REAL del período, si existe
-    var ls=verReal()?real:prueba;
+    var ls=lotes.filter(function(l){return l.modo===MODO;});   // fail-closed: solo grupos reales
     S.lote=ls.filter(function(l){return l.estado!=='ANULADO';})[0]||ls[0]||null;S.sii={};S.previa=null;S.docsAviso=null;
     if(!S.lote){S.lineas=[];S.adic={};S.eventos=[];S.anterior={};return;}
     var lid=S.lote.id;
     return Promise.all([
-      API.get('facturacion?select=id,cliente_id,cliente_rut,razon_social,plan,moneda,monto_base,valor_por_trab,moneda_variable,trab_incluidos,n_trabajadores,origen_trabajadores,trab_manual_nota,adicionales_total,descuento,total_clp,estado,motivos,alertas,calculo,detalle,snapshot,of_folio,doc_estado,correo_estado,error,tipo_lote,modo,doc_error,correo_error,correo_intentos,correo_destino,correo_enviado_at,correo_reclamo_at&lote_id=eq.'+lid+'&order=razon_social.asc'),
+      API.get('facturacion?select=id,cliente_id,cliente_rut,razon_social,plan,moneda,monto_base,valor_por_trab,moneda_variable,trab_incluidos,n_trabajadores,origen_trabajadores,trab_manual_nota,adicionales_total,descuento,total_clp,estado,motivos,alertas,calculo,detalle,snapshot,of_folio,doc_estado,correo_estado,error,tipo_lote,modo,doc_error,correo_error,correo_intentos,correo_destino,correo_enviado_at,correo_reclamo_at,aprobada_at&lote_id=eq.'+lid+'&order=razon_social.asc'),
       API.get('facturacion_eventos?select=id,linea_id,tipo,actor,actor_usuario_id,detalle,creado_at&lote_id=eq.'+lid+'&order=creado_at.desc&limit=300'),
       cargarAnterior(S.lote)
     ]).then(function(r){
@@ -243,6 +242,7 @@ function cargar(){
    sin tener que cambiar de grupo. Solo lectura. Cuenta solo lo REAL (PRODUCCION): emitido y por emitir. Los adicionales
    del período son los reales con fecha de emisión en el mes siguiente al período (misma regla que la mensual). ── */
 function mesSig(per){var y=+per.slice(0,4),m=+per.slice(5,7)+1;if(m>12){m=1;y++;}return y+'-'+(m<10?'0':'')+m;}
+function mesAntP(per){var y=+per.slice(0,4),m=+per.slice(5,7)-1;if(m<1){m=12;y--;}return y+'-'+(m<10?'0':'')+m;}
 function cargarResumen(){
   var per=S.periodo, box=$('fxResumen');
   if(!box)return Promise.resolve();
@@ -251,8 +251,13 @@ function cargarResumen(){
   return Promise.all([
     API.get('facturacion_lotes?select=tipo,modo,estado,totales&periodo=eq.'+q+'&estado=neq.ANULADO&order=id.desc&limit=20'),
     API.get('facturacion?select=tipo_lote,estado,total_clp&periodo=eq.'+q+'&modo=eq.PRODUCCION&limit=2000'),
-    API.get('facturas_adicionales?select=estado,total&modo=eq.PRODUCCION&fecha_emision=gte.'+desde+'&fecha_emision=lt.'+hasta+'&limit=1000')
-  ]).then(function(r){if(per!==S.periodo)return;S.resumen={per:per,lotes:r[0]||[],lineas:r[1]||[],adic:r[2]||[]};renderResumen();})
+    API.get('facturas_adicionales?select=estado,total&modo=eq.PRODUCCION&fecha_emision=gte.'+desde+'&fecha_emision=lt.'+hasta+'&limit=1000'),
+    // FACT-REAL-SIMPLE: comparativo «Facturado vs mes anterior» (solo facturas reales EMITIDAS del período anterior + sus adicionales)
+    API.get('facturacion?select=total_clp&periodo=eq.'+encodeURIComponent(mesAntP(per))+'&modo=eq.PRODUCCION&estado=eq.EMITIDA&limit=2000'),
+    API.get('facturas_adicionales?select=total&modo=eq.PRODUCCION&estado=eq.EMITIDA&fecha_emision=gte.'+per+'-01&fecha_emision=lt.'+desde+'&limit=1000')
+  ]).then(function(r){if(per!==S.periodo)return;
+    var sum=function(a,k){return (a||[]).reduce(function(s,x){return s+(+x[k]||0);},0);};
+    S.resumen={per:per,lotes:r[0]||[],lineas:r[1]||[],adic:r[2]||[],ant:{per:mesAntP(per),n:(r[3]||[]).length+(r[4]||[]).length,monto:sum(r[3],'total_clp')+sum(r[4],'total')}};renderResumen();})
     .catch(function(){if(per===S.periodo)box.innerHTML='';});
 }
 var FUERA={EXCLUIDA:1,ANULADA:1};
@@ -264,6 +269,16 @@ function resGrupo(tipo){
   if(!ls.length){var lp=R.lotes.filter(function(l){return l.tipo===tipo&&l.modo===MODO;})[0];if(lp)o.prep=+((lp.totales||{}).monto_listas)||0;}
   return o;
 }
+function cajaAnt(a,emitido,conPend){
+  if(!a)return '';
+  var mes=mesTxt(a.per), d=emitido-a.monto, d2=conPend-a.monto;
+  var pct=function(x){return a.monto>0?' ('+(x>=0?'+':'−')+Math.abs(x*100/a.monto).toFixed(1).replace('.',',')+' %)':'';};
+  var cls=function(x){return x>0?'sube':(x<0?'baja':'');};
+  return '<div class="fx-res-caja comp"><span class="l">'+I('grafico','ic-cel')+'Vs '+esc(mes)+'</span><span class="v cifra">'+clp(a.monto)+'</span>'
+    +'<span class="s">Facturado en '+esc(mes)+' ('+a.n+' factura'+(a.n===1?'':'s')+')</span>'
+    +'<span class="s '+cls(d)+'">Emitido hoy: '+sig(d)+pct(d)+'</span>'
+    +(conPend!==emitido?'<span class="s '+cls(d2)+'">Con lo pendiente: '+sig(d2)+pct(d2)+'</span>':'')+'</div>';
+}
 function renderResumen(){
   var R=S.resumen, box=$('fxResumen');if(!R||!box)return;
   var f=resGrupo('FIJO'), v=resGrupo('VARIABLE');
@@ -272,7 +287,7 @@ function renderResumen(){
   var tot=f.monto+v.monto+a.monto, nTot=f.n+v.n+a.n, pend=f.pend+v.pend+a.pend, nPend=f.nPend+v.nPend+a.nPend;
   function sub(o){
     if(o.n||o.nPend)return (o.nPend?'<span class="s pend">'+I('reloj','ic-amb')+'Por emitir: '+o.nPend+' · '+clp(o.pend)+'</span>':'<span class="s ok">'+I('check','ic-ver')+'Todo emitido</span>');
-    if(o.prep!=null)return '<span class="s">Preparado en prueba: '+clp(o.prep)+'</span>';
+    if(o.prep!=null)return '<span class="s">Preparado: '+clp(o.prep)+'</span>';
     return '<span class="s">Sin facturas reales</span>';
   }
   function caja(tipo,tit,icn,icc,o){
@@ -285,6 +300,7 @@ function renderResumen(){
     +'<div class="fx-res-caja total"><span class="l">'+I('factura','ic-mor')+'Total emitido</span><span class="v cifra">'+clp(tot)+'</span>'
     +'<span class="s">'+nTot+' factura'+(nTot===1?'':'s')+'</span>'
     +(nPend?'<span class="s pend">'+I('reloj','ic-amb')+'Por emitir: '+nPend+' · '+clp(pend)+'</span><span class="s">Total con lo pendiente: <b>'+clp(tot+pend)+'</b></span>':'<span class="s ok">'+I('check','ic-ver')+'Nada pendiente</span>')+'</div>'
+    +cajaAnt(R.ant,tot,tot+pend)
     +caja('FIJO','Grupo FIJO','calendario','ic-ver',f)
     +caja('VARIABLE','Grupo VARIABLE','personas','ic-cel',v)
     +caja('ADICIONAL','Adicionales','factura','ic-ama',a)
@@ -296,7 +312,7 @@ function cargarEmision(){
   API.get('facturacion_parametros?select=produccion_habilitada&id=eq.1').then(function(r){
     if(!r||!r[0]||r[0].produccion_habilitada!==true)return;
     var b=$('fxBadgePrueba');if(b)b.hidden=true;
-    var a=$('fxAvisoEmision');if(a){a.classList.add('ok');a.innerHTML=I('check','placa ic-ver')+'<div><b>Emisión real activa.</b><p>Las facturas se emiten al SII desde cada grupo o desde Facturación adicional con el botón «Emitir factura real».</p></div>';}
+    var a=$('fxAvisoEmision');if(a){a.classList.add('ok');a.innerHTML=I('check','placa ic-ver')+'<div><b>Emisión real activa.</b><p>El facturador prepara el grupo → el Master lo aprueba → el facturador lo emite al SII con «Emitir al SII». Luego PDF y XML, estado SII y correo al cliente.</p></div>';}
   }).catch(function(){});
 }
 /* Total del mes anterior por RUT (misma fuente que usó el motor para el comparativo) */
@@ -347,9 +363,9 @@ function renderHero(){
     var uf=ufPeriodo();
     $('hero').innerHTML='<div class="hero-top"><div><small class="k">Período contable</small><h2>'+esc(mesTxt(per,true)||'Sin período')+' · <span>Grupo '+S.vista+'</span></h2>'
       +'<div class="meta"><span class="it">'+I('grafico','ic-cel')+(uf?'UF <b class="cifra">$'+ufFmt(uf)+'</b> (día 1 del mes siguiente)':'<b>Sin UF</b>: abre el período en Panel de Control')+'</span><span class="it">'+I('factura','ic-mor')+'Factura exenta <b>DTE 34</b></span></div></div>'
-      +'<div class="estado-lote"><span class="fx-est gris grande">'+(verReal()?'Sin grupo real':'Sin preparar')+'</span>'+etiquetaModo(null)+'</div></div>'
+      +'<div class="estado-lote"><span class="fx-est gris grande">'+'Sin preparar'+'</span>'+etiquetaModo(null)+'</div></div>'
       +selectorModo()
-      +'<div class="desfase">'+I('alerta','ic-cel')+'<span>'+(verReal()?'No hay grupo REAL (emitido al SII) del grupo '+S.vista+' para este período. Para ver el grupo de prueba, usa "Prueba".':esFact()?'Aún no se prepara este grupo. Usa "Preparar grupo": el motor toma los clientes activos del grupo '+S.vista+' y calcula cada línea.':'Aún no se prepara este grupo. Lo prepara el facturador.')+'</span></div>';
+      +'<div class="desfase">'+I('alerta','ic-cel')+'<span>'+(esFact()?'Aún no se prepara este grupo. Usa "Preparar grupo": el motor toma los clientes activos del grupo '+S.vista+' y calcula cada línea.':'Aún no se prepara este grupo. Lo prepara el facturador.')+'</span></div>';
     return;
   }
   var t=l.totales||{}, a=t.anterior||{}, e=l.estado, dif=+t.diferencia||0, pct=t.diferencia_pct;
@@ -362,7 +378,7 @@ function renderHero(){
    +'<span class="it">'+I('factura','ic-mor')+'Factura exenta <b>DTE 34</b></span></div></div>'
    +'<div class="estado-lote"><span class="'+(EST_LOTE[e]||['',''])[1]+' grande">'+esc((EST_LOTE[e]||[e])[0])+'</span>'+etiquetaModo(l)+'</div></div>'
    +selectorModo()
-   +(esReal()?kpisReal():'')
+   +(enEmision()?kpisReal():'')
    +'<div class="fx-kpis">'
    +'<div class="fx-kpi"><span class="l">Líneas listas</span><span class="v cifra">'+nok+' <small style="font-size:15px;color:var(--t2)">de '+nl+'</small></span><span class="s">'+(nl-nok)+' no lista(s) quedan fuera al aprobar</span></div>'
    +'<div class="fx-kpi"><span class="l">Monto total</span><span class="v cifra">'+clp(t.monto_listas)+'</span><span class="s">Solo líneas listas</span></div>'
@@ -376,11 +392,12 @@ function renderHero(){
 }
 /* ── FACT-VER-REAL: selector Real / Prueba, etiqueta y totales emitidos (solo lectura) ── */
 function etiquetaModo(l){
-  if(l?l.modo===MODO:!verReal())return '<span class="prueba">'+ic('probeta')+'MODO PRUEBA</span>';
+  return '';   // FACT-REAL-SIMPLE: sin etiqueta de modo (todo es real); el estado del grupo ya lo dice
   var est=l?(l.estado==='EMITIDO'?'EMITIDO':(EST_LOTE[l.estado]||[l.estado])[0].toUpperCase()):'';
   return '<span class="prueba fx-real">'+ic('escudo')+'REAL'+(est?' · '+esc(est):'')+'</span>';
 }
 function selectorModo(){
+  return '';   // FACT-REAL-SIMPLE: sin selector Real / Prueba
   function b(m,txt,icn,icc,hay){var on=S.verModo===m;
     return '<button type="button" class="fb'+(on?' on':'')+'" data-act="'+(m==='PRODUCCION'?'ver-real':'ver-prueba')+'" aria-pressed="'+(on?'true':'false')+'">'+I(icn,icc)+esc(txt)+(hay?'':' <small>(sin grupo)</small>')+'</button>';}
   return '<div class="g-seg fx-modo" role="group" aria-label="Ver grupo real o de prueba">'
@@ -400,12 +417,10 @@ function kpisReal(){
 }
 function renderPasos(){
   var e=S.lote?S.lote.estado:null;
-  var PS=[['Preparar','Calcular líneas'],['Revisar alertas','Facturador'],['Enviar a aprobación','Aviso al Master'],['Aprobado (Master)','Huella congelada'],['Emitir','Bloqueado hasta F1c/F1d'],['Documentos y correo','PDF, XML y aviso']];
-  if(esReal())PS[4]=['Emitido (real)','Al SII'];
+  var PS=[['Borrador','El facturador prepara'],['Revisar alertas','Facturador'],['Enviar a aprobación','Aviso al Master'],['Aprobado (Master)','Huella congelada'],['Emitir','Al SII (facturador)'],['Documentos y correo','PDF, XML y aviso']];
   var actual=e==null?0:({BORRADOR:1,DEVUELTO:1,EN_REVISION:3,APROBADO:4,EMITIENDO:5,EMITIDO:6,EMITIDO_PARCIAL:5,ANULADO:-1}[e]);
   $('pasos').innerHTML=PS.map(function(p,i){
     var c=i<actual?'hecho':(i===actual?'actual':'');
-    if(i===4&&e==='APROBADO')c='actual bloq';
     if(e==='ANULADO')c='';
     var n=i<actual?ic('check'):(i===4&&c.indexOf('bloq')>=0?ic('candado'):(i+1));
     return '<div class="fx-paso '+c+'"><span class="n">'+n+'</span><span><b>'+p[0]+'</b><small>'+p[1]+'</small></span></div>';
@@ -422,7 +437,8 @@ function renderAcciones(){
     if(!l||e==='ANULADO')h+=btn({txt:'Preparar grupo',ic:'repetir',cls:'pri',ok:!!S.periodo,act:'preparar',tip:'Crea el grupo '+S.vista+' de '+mesTxt(S.periodo)+' con los clientes activos y calcula cada línea con la UF del período.'});
     else h+=btn({txt:'Recalcular grupo',ic:'repetir',icc:'ic-cel',ok:editable(),act:'preparar',tip:editable()?'Vuelve a calcular todas las líneas con la ficha y la UF vigentes.':'Solo se recalcula en Borrador o Devuelto. Ahora el grupo está "'+(EST_LOTE[e]||[e])[0]+'".'});
     h+=btn({txt:'Enviar a aprobación',ic:'enviar',cls:'pri',ok:editable(),act:'enviar',tip:editable()?'Congela el grupo y avisa al Master.'+(noListas?' Las '+noListas+' línea(s) no listas quedarán EXCLUIDAS al aprobar.':''):(l?'Ya se envió o el grupo no está editable (estado: '+(EST_LOTE[e]||[e])[0]+').':'Primero prepara el grupo.')});
-    h+=btn({txt:'Emitir',ic:'candado',icc:'ic-amb',ok:false,act:'emitir',tip:'Bloqueado hasta F1c/F1d: en F1c se emite solo en el ambiente de pruebas (sin SII) y la emisión real llega con el GO de F1d.'});
+    var porEm=porEmitir(), puedeEm=!!l&&['APROBADO','EMITIENDO','EMITIDO_PARCIAL'].indexOf(e)>=0&&porEm.length>0;
+    h+=btn({txt:'Emitir al SII'+(puedeEm?' ('+porEm.length+')':''),ic:'factura',icc:'ic-ver',cls:'pri',ok:puedeEm,act:'emitir',tip:puedeEm?'Emite las '+porEm.length+' factura(s) aprobadas al SII, una por una. Nunca se emite dos veces la misma.':(e==='EN_REVISION'?'Falta la aprobación del Master.':(l&&(e==='BORRADOR'||e==='DEVUELTO')?'Primero envía el grupo a aprobación.':'No hay facturas aprobadas por emitir.'))});
   }
   if(esMaster()){
     var rev=e==='EN_REVISION';
@@ -431,7 +447,7 @@ function renderAcciones(){
     var anulable=!!l&&e!=='ANULADO'&&!S.lineas.some(function(x){return ['EMITIENDO','INCIERTO','EMITIDA'].indexOf(x.estado)>=0;});
     h+=btn({txt:'Anular',ic:'basura',icc:'ic-roj',cls:'peligro',ok:anulable,act:'anular',tip:anulable?'Anula el grupo completo con un motivo. Solo mientras no haya emisiones.':(!l?'No hay grupo que anular.':(e==='ANULADO'?'El grupo ya está anulado.':'No se puede anular: ya hay facturas emitidas o por conciliar.'))});
   }
-  var quien=esFact()?I('factura','ic-ama')+'<span><b>Facturador</b>: prepara, recalcula, edita trabajadores y adicionales, y envía a aprobación. No aprueba.</span>'
+  var quien=esFact()?I('factura','ic-ama')+'<span><b>Facturador</b>: prepara el grupo, lo envía a aprobación y, cuando el Master lo aprueba, lo emite al SII. No aprueba.</span>'
     :esMaster()?I('escudo','ic-cel')+'<span><b>Master</b>: aprueba, devuelve o anula. Nunca emite.</span>'
     :I('ver','ic-mor')+'<span><b>Solo lectura</b>: puedes revisar el grupo, pero no hacer acciones.</span>';
   $('acciones').innerHTML='<div class="quien">'+quien+'</div>'+h;
@@ -459,7 +475,7 @@ function accionesLinea(l){
   }else if(enEmision()&&l.estado==='EMITIDA'&&correoIncierto(l)){
     h+=btn({txt:'Correo incierto',ic:'alerta',icc:'ic-amb',cls:'sm',ok:esMaster(),act:'resolver-correo',id:l.id,tip:esMaster()?'Revisa Enviados de reportes@ y marca si salió.':'Lo resuelve el Master revisando Enviados.'});
   }else if(enEmision()&&l.estado==='EMITIDA'&&l.correo_estado==='FALLIDO'){
-    h+=btn({txt:'Reenviar correo',ic:'correo',icc:'ic-mor',cls:'sm',ok:opera()&&(!esReal()||(S.par&&S.par.correo_envio_habilitado===true)),act:'correo-linea',id:l.id,tip:'Microsoft rechazó el envío anterior (no salió): se puede reintentar. Máximo 3 intentos.'});
+    h+=btn({txt:'Reenviar correo',ic:'correo',icc:'ic-mor',cls:'sm',ok:opera()&&(!esProd()||(S.par&&S.par.correo_envio_habilitado===true)),act:'correo-linea',id:l.id,tip:'Microsoft rechazó el envío anterior (no salió): se puede reintentar. Máximo 3 intentos.'});
   }else if(!enEmision()&&l.tipo_lote==='VARIABLE'&&+l.valor_por_trab>0&&(l.n_trabajadores==null||l.origen_trabajadores==='MANUAL')&&['BORRADOR','LISTA'].indexOf(l.estado)>=0){
     var ok=esFact()&&editable();
     h+=btn({txt:l.n_trabajadores==null?'Ingresar trabajadores':'Editar trabajadores',ic:'lapiz',icc:'ic-ama',cls:'sm',ok:ok,act:'trabajadores',id:l.id,
@@ -500,14 +516,14 @@ function renderTabla(){
      +'<td><span class="'+est[1]+'">'+est[0]+'</span>'+mini+'</td>'
      +'<td style="white-space:nowrap">'+accionesLinea(l)+' <button type="button" class="g-ico" aria-label="Ver detalle" data-act="ver" data-id="'+l.id+'">'+I('ver','ic-mor')+'</button></td></tr>';
   });
-  if(!S.lote)h='<tr><td colspan="9" class="ninguna" style="padding:22px;cursor:default">'+(verReal()?'No hay grupo real para este período.':esFact()?'Aún no hay grupo. Usa "Preparar grupo".':'Aún no hay grupo preparado para este período.')+'</td></tr>';
+  if(!S.lote)h='<tr><td colspan="9" class="ninguna" style="padding:22px;cursor:default">'+(esFact()?'Aún no hay grupo. Usa "Preparar grupo".':'Aún no hay grupo preparado para este período.')+'</td></tr>';
   else if(!ls.length)h='<tr><td colspan="9" class="ninguna" style="padding:22px;cursor:default">'+(q?'Ninguna línea coincide con la búsqueda.':'El grupo no tiene líneas.')+'</td></tr>';
   $('tbody').innerHTML=h;
   $('tLote').textContent='grupo '+S.vista;
   $('cntLineas').textContent=S.lineas.length;
   var t=S.lote&&S.lote.totales||{};
   $('porResolver').innerHTML=porResolver.length?'<button type="button" class="ind-ind'+(S.filtro?' on':'')+'" data-act="filtro" aria-pressed="'+(S.filtro?'true':'false')+'" title="'+(S.filtro?'Ver todas las líneas':'Ver solo las líneas por resolver')+'">'+I('alerta')+' <b>'+porResolver.length+'</b> por resolver'+(S.filtro?' · ver todas':'')+'</button>':(S.lote?'<span class="fx-est ver">Todas las líneas listas</span>':'');
-  $('pie').innerHTML=S.lote?'<span>'+I('check','ic-ver')+' '+(+t.n_listas||0)+' listas · '+clp(t.monto_listas)+'</span><span>'+I('alerta','ic-amb')+' '+porResolver.length+' no listas (quedan EXCLUIDAS al aprobar)</span><span>'+I('correo','ic-cel')+' Modo prueba: correos solo a info@contadoor.cl</span>':'';
+  $('pie').innerHTML=S.lote?'<span>'+I('check','ic-ver')+' '+(+t.n_listas||0)+' listas · '+clp(t.monto_listas)+'</span><span>'+I('alerta','ic-amb')+' '+porResolver.length+' no listas (quedan EXCLUIDAS al aprobar)</span>':'';
   if(esReal()){var em=emitidas();$('porResolver').innerHTML='<span class="fx-est ver">REAL · solo lectura</span>';
     $('pie').innerHTML='<span>'+I('check','ic-ver')+' '+em.length+' emitidas · '+clp(em.reduce(function(a,x){return a+(+x.total_clp||0);},0))+'</span><span>'+I('factura','ic-mor')+' Folios '+esc(rangoFolios(em))+'</span><span>'+I('escudo','ic-ver')+' Grupo REAL: solo lectura</span>';}
 }
@@ -702,18 +718,19 @@ function accion(act,id){
   if(act==='preparar'){
     var nuevo=!lt||lt.estado==='ANULADO';
     modal({t:nuevo?'Preparar grupo '+S.vista:'Recalcular grupo '+S.vista,ic:'repetir',icc:'ic-cel',ok:nuevo?'Preparar':'Recalcular',
-      b:'<p>'+(nuevo?'Se creará el <b>grupo '+S.vista+'</b> de <b>'+esc(mesTxt(S.periodo))+'</b> en modo <b>PRUEBA</b> con los clientes activos que corresponden a este grupo.':'Se vuelven a calcular todas las líneas del <b>grupo '+S.vista+'</b> con la ficha y la UF vigentes del período.')+'</p>'
+      b:'<p>'+(nuevo?'Se creará el <b>grupo '+S.vista+'</b> de <b>'+esc(mesTxt(S.periodo))+'</b> con los clientes activos que corresponden a este grupo. Queda en <b>Borrador</b>: nada se emite hasta que el Master lo apruebe y lo emitas.':'Se vuelven a calcular todas las líneas del <b>grupo '+S.vista+'</b> con la ficha y la UF vigentes del período.')+'</p>'
        +'<p>La UF sale de la fila del período en Panel de Control (UF del día 1 del mes siguiente).</p>'
        +'<label class="chk"><input type="checkbox" id="mEstricto"'+(lt&&lt.gate_estricto?' checked':'')+'> Modo estricto: exigir reportes del mes completados (contable y remuneraciones)</label>',
       cb:function(){ejecutar('facturacion_lote_preparar',{p_periodo:S.periodo,p_tipo:S.vista,p_modo:MODO,p_estricto:$('mEstricto').checked},I('repetir','ic-cel')+' Grupo '+S.vista+(nuevo?' preparado.':' recalculado.'),true);return false;}});
     return;
   }
+  if(act==='emitir'){emitirGrupo();return;}
   if(act==='enviar'){var t=lt.totales||{}, nr=S.lineas.filter(function(x){return x.estado==='BORRADOR';}).length;
     modal({t:'Enviar a aprobación',ic:'enviar',icc:'ic-mor',ok:'Enviar al Master',b:'<p>Se enviará el <b>grupo '+esc(lt.tipo)+'</b> de '+esc(mesTxt(lt.periodo))+' al Master: <b>'+(+t.n_listas||0)+' líneas listas por '+clp(t.monto_listas)+'</b>.</p><p>El motor recalcula todo antes de congelarlo.'+(nr?' <b>'+nr+' línea(s) no listas</b> quedarán EXCLUIDAS al aprobar.':'')+'</p>',
-      cb:function(){ejecutar('facturacion_lote_enviar_revision',{p_lote:lt.id},I('enviar','ic-mor')+' Grupo enviado a aprobación. Se avisó al Master.',true);return false;}});return;}
+      cb:function(){ejecutar('facturacion_lote_enviar_revision',{p_lote:lt.id},I('enviar','ic-mor')+' Grupo en espera de aprobación. Se avisó al Master.',true);return false;}});return;}
   if(act==='aprobar'){var t2=lt.totales||{};
     modal({t:'Aprobar grupo '+lt.tipo,ic:'aprobar',icc:'ic-ver',ok:'Aprobar grupo',b:'<p>Apruebas <b>'+(+t2.n_listas||0)+' facturas por '+clp(t2.monto_listas)+'</b> (diferencia vs mes anterior '+sig(t2.diferencia)+').</p><p>Se envía la huella de lo que estás viendo: si el grupo cambió, el motor lo rechaza y tendrás que recargar.</p>',
-      cb:function(){ejecutar('facturacion_lote_aprobar',{p_lote:lt.id,p_huella:lt.huella_revision},I('aprobar','ic-ver')+' Grupo aprobado. Se avisó al facturador.',true);return false;}});return;}
+      cb:function(){ejecutar('facturacion_lote_aprobar',{p_lote:lt.id,p_huella:lt.huella_revision},I('aprobar','ic-ver')+' Grupo aprobado. El facturador ya puede emitirlo al SII.',true);return false;}});return;}
   if(act==='devolver'){modal({t:'Devolver con comentario',ic:'devolver',icc:'ic-amb',ok:'Devolver al facturador',b:'<p>El grupo vuelve a <b>Devuelto</b> y el facturador recibe tu comentario.</p><label for="mCom">Comentario (obligatorio, mínimo 5 caracteres)</label><textarea id="mCom" maxlength="2000" placeholder="Ej.: revisar la diferencia de un cliente antes de reenviar"></textarea>',
     cb:function(){var v=$('mCom').value.trim();if(v.length<5){modal.error(ERRORES.COMENTARIO_OBLIGATORIO);$('mCom').focus();return false;}ejecutar('facturacion_lote_devolver',{p_lote:lt.id,p_comentario:v},I('devolver','ic-amb')+' Grupo devuelto con comentario.',true);return false;}});return;}
   if(act==='anular'){modal({t:'Anular grupo',ic:'basura',icc:'ic-roj',ok:'Anular grupo',cls:'peligro',b:'<p>Se anulará el <b>grupo '+esc(lt.tipo)+'</b> completo. Solo es posible porque no hay facturas emitidas. Después se puede preparar uno nuevo para el mismo período.</p><label for="mMot">Motivo (obligatorio, mínimo 10 caracteres)</label><textarea id="mMot" maxlength="1000" placeholder="Ej.: se preparó con la UF equivocada"></textarea>',
@@ -727,6 +744,41 @@ function accion(act,id){
   if(act==='quitar-adicional'){var ad=null;Object.keys(S.adic).forEach(function(k){S.adic[k].forEach(function(a){if(a.id===+id)ad=a;});});if(!ad)return;
     modal({t:'Quitar adicional',ic:'basura',icc:'ic-roj',ok:'Quitar',cls:'peligro',b:'<p>Se quitará <b>'+esc(ad.glosa)+'</b> ('+clp(ad.monto)+') y la línea se recalcula.</p>',
       cb:function(){ejecutar('facturacion_adicional_eliminar',{p_adicional:ad.id},I('basura','ic-roj')+' Adicional quitado.',true);return false;}});return;}
+}
+
+/* ── FACT-REAL-SIMPLE: emitir el grupo APROBADO al SII, una línea por llamada (Edge facturacion-emitir · emitir_linea).
+   Todas las reglas viven en el servidor (facturacion_emision_reclamar): grupo aprobado, línea LISTA y aprobada, huella intacta,
+   nunca reemite (idempotency_key por línea). Secuencial; se DETIENE ante un resultado incierto o un error para revisar. ── */
+function porEmitir(){return S.lineas.filter(function(x){return x.estado==='LISTA'&&!!x.aprobada_at;});}
+function emitirGrupo(){
+  var lt=S.lote, ls=porEmitir();
+  if(!lt||!ls.length||!esFact())return;
+  var monto=ls.reduce(function(a,x){return a+(+x.total_clp||0);},0);
+  modal({t:'Emitir el grupo '+lt.tipo+' al SII',ic:'factura',icc:'ic-roj',ok:'Emitir '+ls.length+' factura(s)',cls:'pri fa-btn-real',
+    b:'<p>Se emitirán <b>'+ls.length+' factura(s) reales</b> por <b>'+clp(monto)+'</b> al SII, con fecha <b>'+fFecha(lt.fecha_emision)+'</b>.</p>'
+     +'<p>Se emiten una por una. Ninguna se emite dos veces: si una queda con resultado incierto, la emisión se detiene para revisarla.</p>'
+     +'<p>Después: «Traer PDF y XML», «Consultar estado SII» y «Enviar correos del grupo».</p>'
+     +'<label for="mConfE">Escribe <b>EMITIR</b> para confirmar</label><input id="mConfE" autocomplete="off" spellcheck="false" placeholder="EMITIR">',
+    cb:function(){if($('mConfE').value.trim().toUpperCase()!=='EMITIR'){modal.error('Escribe EMITIR para confirmar.');return false;}
+      cerrarModal();correrEmision(ls.map(function(x){return x.id;}));return false;}});
+}
+function correrEmision(ids){
+  if(S.ocupado)return;S.ocupado=true;render();
+  var ok=0, i=0, parada=null;
+  function paso(){
+    if(i>=ids.length)return Promise.resolve();
+    var id=ids[i++];
+    return edgeMensual('emitir_linea',{linea_id:id}).then(function(r){
+      if(r&&r.estado==='EMITIDA'){ok++;toast(I('factura','ic-ver')+' Emitiendo… '+ok+' de '+ids.length);return paso();}
+      parada=(r&&r.codigo)||(r&&r.estado)||'RESULTADO_DESCONOCIDO';return null;
+    }).catch(function(e){parada=e.codigo||e.message||'ERROR';});
+  }
+  return paso().then(function(){
+    S.ocupado=false;
+    toast(parada?I('alerta','ic-amb')+' Emisión detenida: '+ok+' de '+ids.length+' emitida(s). Motivo: '+esc(String(txtDoc(parada)).replace(/\.?\s*$/,'.'))+' Revisa la línea y vuelve a presionar «Emitir al SII» (lo emitido no se repite).'
+      :I('check','ic-ver')+' Listo: '+ok+' factura(s) emitidas al SII. Sigue con «Traer PDF y XML».');
+    return cargar();
+  });
 }
 
 /* ── [F1a-DOC/CORREO] Documentos oficiales, estado SII y correo de la factura mensual ─────────────────────
@@ -837,7 +889,7 @@ function renderDocs(){
   var sRev=cnt(enRevision);
   var cOk=cnt(function(l){return l.correo_estado==='ENVIADO';}), cInc=cnt(correoIncierto), cFal=cnt(function(l){return l.correo_estado==='FALLIDO'&&!correoIncierto(l);});
   var par=S.par||{}, instalado=par.correo_envio_habilitado!==undefined;
-  var envio=esReal()?par.correo_envio_habilitado===true:true;
+  var envio=esProd()?par.correo_envio_habilitado===true:true;
   var barra=function(v,t,cls){var pct=t?Math.round(v*100/t):0;return '<div class="dc-barra"><span class="'+cls+'" style="width:'+pct+'%"></span></div>';};
   var kpi=function(icn,icc,tit,v,t,cls,sub){return '<div class="dc-kpi"><div class="dc-t">'+I(icn,icc)+'<b>'+tit+'</b></div><div class="dc-v cifra">'+v+' <small>de '+t+'</small></div>'+barra(v,t,cls)+'<div class="dc-s">'+sub+'</div></div>';};
   var interruptor=!instalado?'<span class="chip c-cubre" title="La migración F1a-DOC aún no está instalada">Correo: por instalar</span>'
@@ -855,7 +907,7 @@ function renderDocs(){
     +'<div class="dc-grid">'
     +kpi('pdf','ic-ver','PDF y XML oficiales',dOk,n,'v',dErr?'<span style="color:var(--roj)">'+dErr+' con error (revisa el detalle)</span>':(pendDoc?pendDoc+' por traer':'Todos guardados y validados'))
     +kpi('sii','ic-cel','Aceptadas por el SII (sin reparos)',sOk,n,'c',(sRep?sRep+' con reparos'+(sRev?' (<span style="color:var(--roj)">'+sRev+' en revisión manual</span>)':'')+' · ':'')+(sRec?'<span style="color:var(--roj)">'+sRec+' rechazadas</span> · ':'')+(pendSii?pendSii+' sin consultar, pendientes o sin dato':''))
-    +kpi('correo','ic-mor','Correos enviados',cOk,n,'m',(cInc?'<span style="color:var(--amb)">'+cInc+' incierto(s) (los resuelve el Master)</span> · ':'')+(cFal?cFal+' fallido(s) · ':'')+(esReal()?'a los correos de la ficha':'en prueba: solo a info@contadoor.cl'))
+    +kpi('correo','ic-mor','Correos enviados',cOk,n,'m',(cInc?'<span style="color:var(--amb)">'+cInc+' incierto(s) (los resuelve el Master)</span> · ':'')+(cFal?cFal+' fallido(s) · ':'')+(esProd()?'a los correos de la ficha':'en prueba: solo a info@contadoor.cl'))
     +'</div><div class="dc-acc">'+b+'</div>';
 }
 function bajarB64(b64,tipo){var bin=atob(b64),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return URL.createObjectURL(new Blob([u],{type:tipo==='pdf'?'application/pdf':'application/xml'}));}
@@ -934,8 +986,8 @@ function bloqueDocDrawer(l){
   var acc=(l.doc_estado==='OBTENIDOS'?btn({txt:'Ver PDF',ic:'pdf',icc:'ic-ver',cls:'sm pri',ok:true,act:'ver-pdf',id:l.id,tip:'Abre el PDF oficial (OpenFactura) guardado en Gestoor.'})+btn({txt:'Descargar XML',ic:'bajar',icc:'ic-cel',cls:'sm',ok:true,act:'ver-xml',id:l.id,tip:'XML firmado del DTE.'})
       :btn({txt:l.doc_estado==='ERROR'?'Reintentar PDF y XML':'Traer PDF y XML',ic:'bajar',icc:'ic-ver',cls:'sm',ok:opera(),act:'doc-linea',id:l.id,tip:opera()?'Los pide a OpenFactura por el token y los valida contra la huella de la emisión. Nunca reemite.':'Solo el facturador o el Master.'}))
     +btn({txt:'Estado SII',ic:'sii',icc:'ic-cel',cls:'sm',ok:opera(),act:'sii-linea',id:l.id,tip:'Consulta el estado de esta factura en el SII y guarda la evidencia.'})
-    +(l.correo_estado!=='ENVIADO'&&!inc?btn({txt:'Enviar correo',ic:'correo',icc:'ic-mor',cls:'sm',ok:opera()&&l.doc_estado==='OBTENIDOS'&&(!esReal()||(S.par&&S.par.correo_envio_habilitado===true)),act:'correo-linea',id:l.id,
-        tip:l.doc_estado!=='OBTENIDOS'?'Primero el PDF y el XML.':(esReal()&&!(S.par&&S.par.correo_envio_habilitado)?'El envío real está apagado.':'Envía el aviso con el PDF y el XML al correo aprobado en la factura.')}):'')
+    +(l.correo_estado!=='ENVIADO'&&!inc?btn({txt:'Enviar correo',ic:'correo',icc:'ic-mor',cls:'sm',ok:opera()&&l.doc_estado==='OBTENIDOS'&&(!esProd()||(S.par&&S.par.correo_envio_habilitado===true)),act:'correo-linea',id:l.id,
+        tip:l.doc_estado!=='OBTENIDOS'?'Primero el PDF y el XML.':(esProd()&&!(S.par&&S.par.correo_envio_habilitado)?'El envío real está apagado.':'Envía el aviso con el PDF y el XML al correo aprobado en la factura.')}):'')
     +(esMaster()&&l.doc_estado==='OBTENIDOS'?btn({txt:'Prueba a info@',ic:'probeta',icc:'ic-amb',cls:'sm',ok:!(S.pruebaInc&&S.pruebaInc[l.id]),act:'prueba-linea',id:l.id,tip:S.pruebaInc&&S.pruebaInc[l.id]?COD_DOC.PRUEBA_INCIERTA_SIN_RESOLVER:'Envía este mismo correo SOLO a info@contadoor.cl, con una franja de prueba. No cuenta como el correo de la factura.'}):'')
     +(esMaster()&&S.pruebaInc&&S.pruebaInc[l.id]?btn({txt:'Resolver prueba incierta',ic:'escudo',icc:'ic-amb',cls:'sm',ok:true,act:'resolver-prueba',id:l.id,tip:'Revisa la bandeja de info@ (o la traza de Exchange) y marca si la prueba llegó.'}):'')
     +(esMaster()&&inc?btn({txt:'Resolver correo incierto',ic:'escudo',icc:'ic-amb',cls:'sm',ok:true,act:'resolver-correo',id:l.id,tip:'Revisa "Enviados" de reportes@ y marca si salió o no.'}):'');
@@ -990,7 +1042,7 @@ function accionDoc(act,l){
   if(act==='tanda-correo'){
     // [FE-11/12] La lista, los destinatarios y la huella vienen del SERVIDOR; lo que se confirma es exactamente eso.
     API.rpc('facturacion_correo_previa',{p_lote:S.lote.id}).then(function(pv){
-      var real=esReal(), el=(pv.lineas||[]).filter(function(x){return x.elegible;}), no=(pv.lineas||[]).filter(function(x){return !x.elegible&&x.motivo!=='YA_ENVIADO';});
+      var real=esProd(), el=(pv.lineas||[]).filter(function(x){return x.elegible;}), no=(pv.lineas||[]).filter(function(x){return !x.elegible&&x.motivo!=='YA_ENVIADO';});
       var motivos={};no.forEach(function(x){var k=txtDoc(x.motivo);motivos[k]=(motivos[k]||0)+1;});
       var filas=el.map(function(x){return '<tr><td>N° '+esc(x.folio)+'</td><td>'+esc(x.destino)+'</td><td class="num">'+clp(x.total)+'</td></tr>';}).join('');
       modal({t:real?'Enviar los correos REALES del grupo':'Enviar los correos del grupo (prueba)',ic:'correo',icc:real?'ic-roj':'ic-mor',ok:'Enviar '+el.length+' correo(s)',cls:real?'pri fa-btn-real':'pri',

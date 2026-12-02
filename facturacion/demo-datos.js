@@ -135,11 +135,11 @@
   function lote(id){return lotes.filter(function(x){return x.id===id;})[0];}
   function evento(lid,linea,tipo,actor,det){eventos.push({id:nid(),lote_id:lid,linea_id:linea,tipo:tipo,actor_usuario_id:actor==='servicio'?null:(actor==='master'?2:1),actor:actor==='servicio'?'servicio':'usuario',detalle:det||{},creado_at:ahora()});}
   function crearLote(tipo,estado){
-    var l={id:nid(),periodo:'2026-10',tipo:tipo,modo:'PRUEBA',estado:'BORRADOR',fecha_emision:'2026-11-01',fecha_vencimiento:'2026-11-21',uf_fecha:'2026-11-01',uf_valor:UF_OCT,
+    var l={id:nid(),periodo:'2026-10',tipo:tipo,modo:'PRODUCCION',estado:'BORRADOR',fecha_emision:'2026-11-01',fecha_vencimiento:'2026-11-21',uf_fecha:'2026-11-01',uf_valor:UF_OCT,
       gate_estricto:false,version:1,huella_revision:null,huella:null,comentario_devolucion:null,motivo_anulacion:null,creado_at:ahora()};
     lotes.push(l);
     Object.keys(CLI).forEach(function(k){var c=CLI[k],id=+k;if((c.valor_por_trab>0?'VARIABLE':'FIJO')!==tipo)return;
-      lineas.push({id:nid(),lote_id:l.id,cliente_id:id,periodo:'2026-10',modo:'PRUEBA',tipo_lote:tipo,estado:'BORRADOR',trab_manual_n:null,trab_manual_nota:null,doc_estado:'PENDIENTE',correo_estado:'PENDIENTE',of_folio:null});});
+      lineas.push({id:nid(),lote_id:l.id,cliente_id:id,periodo:'2026-10',modo:'PRODUCCION',tipo_lote:tipo,estado:'BORRADOR',trab_manual_n:null,trab_manual_nota:null,doc_estado:'PENDIENTE',correo_estado:'PENDIENTE',of_folio:null});});
     evento(l.id,null,'LOTE_CREADO','facturador',{uf:UF_OCT,fecha_emision:'2026-11-01'});
     return l;
   }
@@ -259,7 +259,7 @@
         soloMaster();var l3=lote(+a.p_lote);if(!l3)throw err('LOTE_NO_EXISTE','','P0002');
         if(l3.estado!=='EN_REVISION')throw err('LOTE_NO_EN_REVISION','el lote está en '+l3.estado,'55000');
         if(a.p_huella!==l3.huella_revision)throw err('HUELLA_NO_COINCIDE','el contenido del lote no es el revisado; vuelve a cargarlo','55000');
-        var ap=0,ex=0;lineas.filter(function(x){return x.lote_id===l3.id;}).forEach(function(f){if(f.estado==='LISTA')ap++;else{f.estado='EXCLUIDA';ex++;}});
+        var ap=0,ex=0;lineas.filter(function(x){return x.lote_id===l3.id;}).forEach(function(f){if(f.estado==='LISTA'){ap++;f.aprobada_at=ahora();}else{f.estado='EXCLUIDA';ex++;}});
         l3.estado='APROBADO';l3.huella=l3.huella_revision;evento(l3.id,null,'APROBADO','master',{lineas_aprobadas:ap,lineas_excluidas:ex});
         return {lote_id:l3.id,estado:'APROBADO',lineas_aprobadas:ap,lineas_excluidas:ex};
       }
