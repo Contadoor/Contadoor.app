@@ -54,9 +54,8 @@ function norm(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[�
 /* ── Períodos (AAAA-MM, igual que preiva_historial y reportes_mensuales) ── */
 var RE_PER=/^\d{4}-(0[1-9]|1[0-2])$/;
 function perHoy(){var d=new Date();return d.getFullYear()+'-'+z(d.getMonth()+1);}
-/* Luciano 01-12: al entrar, la cartera abre el mes que se está DECLARANDO. Del día 1 al 20 (plazo del F29) es el mes anterior,
-   que ya tiene todos sus documentos; desde el 21, el mes en curso. El selector sigue permitiendo elegir cualquier mes. */
-function perDefecto(){var d=new Date();return d.getDate()<=20?perMover(perHoy(),-1):perHoy();}
+/* Luciano 01-12: son DOS cosas distintas y se ven juntas. El Pre-IVA es SIEMPRE el mes en curso (vivo desde Cartapra);
+   aparte, la columna «IVA a pagar» muestra el F29 del mes anterior (el que vence el día 20). */
 function perMover(p,k){var y=+p.slice(0,4), m=+p.slice(5,7)-1+k;y+=Math.floor(m/12);m=((m%12)+12)%12;return y+'-'+z(m+1);}
 function perTxt(p){return MESES[+p.slice(5,7)-1].replace(/^./,function(c){return c.toUpperCase();})+' '+p.slice(0,4);}
 /* Vencimiento del F29 del período P: día 20 del mes siguiente; si cae sábado o domingo se corre al lunes.
@@ -105,7 +104,7 @@ if(!window.GEquipo)window.GEquipo={TODOS:'todos',SIN:'sin',leerUrl:function(){re
 var URLP=new URLSearchParams(location.search);
 var perPedido=URLP.get('periodo');
 var S={
-  per:RE_PER.test(perPedido||'')?perPedido:perDefecto(),
+  per:RE_PER.test(perPedido||'')?perPedido:perHoy(),
   periodos:[], planes:null, errPlanes:null, clientes:null, hist:{}, errHist:null,
   cargando:true, cargandoMes:false, error:null, tok:0, tokMes:0, rcv:{}, errRcv:null,
   vivo:null, vivoEstado:null, vivoAt:0,   // Pre-IVA vivo: {porId, periodo, generadoEn} · 'ok' | 'no_disponible' | 'sin_permiso' | 'error'
@@ -154,7 +153,8 @@ function iniciar(){
 function cargarMes(){
   // Token propio del mes: cambiar de mes nunca invalida la carga de clientes (revisión independiente)
   var tok=++S.tokMes;
-  var per=S.per;S.cargandoMes=true;S.errHist=null;S.vivo=null;S.vivoEstado=null;render();
+  var per=S.per;S.cargandoMes=true;S.errHist=null;S.vivo=null;S.vivoEstado=null;S.vivoAnt=null;render();
+  var pAnt=cargarAnterior(per,tok);
   cargarRcv(per,tok);
   var pVivo=leerVivo(per).then(function(r){
     if(tok!==S.tokMes||per!==S.per)return;
@@ -170,10 +170,35 @@ function cargarMes(){
       if(tok!==S.tokMes||per!==S.per)return;
       S.hist={};S.errHist=e;   // no se inventa "Pendiente": cada fila queda "Sin confirmar"
     });
-  return Promise.all([pHist,pVivo]).then(function(){
+  return Promise.all([pHist,pVivo,pAnt]).then(function(){
       if(tok!==S.tokMes||per!==S.per)return;
       S.cargando=false;S.cargandoMes=false;animarBarras();render();
     });
+}
+
+/* «IVA a pagar» (Luciano 01-12): con el mes en curso a la vista, se lee también el cálculo vivo del MES ANTERIOR (su F29 vence el 20).
+   Si falla, la columna dice «No disponible» (nunca $0) y el Pre-IVA no se bloquea. */
+function cargarAnterior(per,tok){
+  if(per!==perHoy())return Promise.resolve();
+  return leerVivo(perMover(per,-1)).then(function(r){
+    if(tok!==S.tokMes||per!==S.per)return;
+    S.vivoAnt=r.estado==='ok'&&window.PreIvaVivo?window.PreIvaVivo.indexarCartera(r.datos):null;
+  },function(){});
+}
+function conPagar(){return S.per===perHoy();}
+function celdaPagar(f){
+  var a=S.vivoAnt?(S.vivoAnt.porId[f.id]||null):null, pa=perMover(S.per,-1), d=diasA(vencF29(pa));
+  if(!a)return '<span class="nd">No disponible</span>';
+  if(a.f29Declarado){
+    return (a.f29Declarado.montos&&a.f29Declarado.total!=null?'<small class="t-verde">Presentado en el SII</small><b class="t-verde">'+clpT(a.f29Declarado.total)+'</b>':'<b class="t-verde">Presentado en el SII</b>')
+      +'<small class="pvc-ref">folio '+esc(a.f29Declarado.folio)+'</small>';
+  }
+  if(!a.conectado)return '<span class="nd">Sin conexión</span>';
+  if(!a.hayDatos)return '<span class="nd">Sin datos del mes</span>';
+  var t=f.exenta&&a.ppm!=null?a.ppm:a.total;
+  var venc=d<0?'venció hace '+(-d)+' día'+(d===-1?'':'s'):d===0?'vence HOY':'vence en '+d+' día'+(d===1?'':'s');
+  return (t==null?'<span class="nd">'+(a.remanenteFalta?'Falta remanente':'No disponible')+'</span>':'<small>F29 por declarar</small><b>'+clpT(t)+'</b>')
+    +'<small class="pvc-ref'+(d<=3?' t-rojo':'')+'">'+esc(venc)+'</small>';
 }
 
 /* Pre-IVA vivo: refresco silencioso (sin botón, sin spinner): cada 15 minutos con la pestaña visible y al volver a ella (si pasaron 5). */
@@ -185,6 +210,7 @@ function refrescarVivo(){
     if(tok!==S.tokMes||per!==S.per||r.estado!=='ok'||!window.PreIvaVivo)return;   // un fallo pasajero no borra lo que se ve
     S.vivo=window.PreIvaVivo.indexarCartera(r.datos);S.vivoAt=Date.now();render();
   });
+  cargarAnterior(per,tok).then(function(){if(tok===S.tokMes&&per===S.per)render();});
 }
 setInterval(function(){if(document.visibilityState==='visible')refrescarVivo();},REFRESCO_MS);
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&Date.now()-S.vivoAt>REFRESCO_VOLVER_MS)refrescarVivo();});
@@ -391,7 +417,7 @@ function render(){
     +'<button type="button" class="btn sec chico" data-act="csv">'+I('descargar','ic-ver')+'Descargar cartera (Excel/CSV)</button></div>';
   if(!fs.length)h+='<div class="aviso gris">'+I('info','ic-cel')+'<span>'+(todas.length?'Ningún cliente coincide con la búsqueda o el filtro.':'No hay clientes activos en tu cartera.')+'</span></div>';
   else h+='<div class="pvc-tabla-box"><table class="pvc-tabla"><caption class="sr">Cartera de Pre-IVA de '+esc(perTxt(S.per))+': una fila por cliente</caption><thead><tr>'
-    +'<th scope="col">Cliente</th><th scope="col">'+(VV?'Estado del cálculo':'Último guardado o envío')+'</th><th scope="col">Fuente · SII</th><th scope="col" class="num">'+(S.per===perHoy()?'📍 Así vamos · IVA del mes':'IVA del mes')+'</th><th scope="col" class="num">PPM del mes</th><th scope="col" class="num">'+(S.per===perHoy()?'F29 estimado (referencia)':'F29')+'</th><th scope="col">Responsable</th><th scope="col"><span class="sr">Acciones</span></th></tr></thead><tbody>'
+    +'<th scope="col">Cliente</th><th scope="col">'+(VV?'Estado del cálculo':'Último guardado o envío')+'</th><th scope="col">Fuente · SII</th><th scope="col" class="num">'+(S.per===perHoy()?'📍 Pre-IVA · así vamos ('+esc(MESES[+S.per.slice(5,7)-1])+')':'IVA del mes')+'</th><th scope="col" class="num">PPM del mes</th><th scope="col" class="num">'+(S.per===perHoy()?'Pre-IVA · F29 estimado':'F29')+'</th>'+(conPagar()?'<th scope="col" class="num pvc-pagar">💰 IVA a pagar · '+esc(MESES[+perMover(S.per,-1).slice(5,7)-1])+'<br><small>vence el '+esc(fDia(vencF29(perMover(S.per,-1))).slice(0,5))+'</small></th>':'')+'<th scope="col">Responsable</th><th scope="col"><span class="sr">Acciones</span></th></tr></thead><tbody>'
     +fs.map(filaHtml).join('')+'</tbody></table></div>';
   if(VV)h+='<p class="nota">📍 Así vamos · IVA del mes = débito de las ventas − crédito de las compras registradas − remanente del mes anterior (cód. 504 del F29 del SII), con el RCV del SII que trae Cartapra, a la fecha (sin proyectar). PPM = (ventas netas + exentas) × tasa del último F29 (o la de la ficha). F29 estimado = IVA a pagar + PPM: el mismo cálculo que ve el cliente en MiContadoor. Las compras pendientes y reclamadas no suman crédito. Sin remanente conocido el IVA y el F29 quedan sin calcular (nunca $0). '
     +'Semáforo: lila estimado · verde enviado · rojo sin conexión al SII · gris no incluido en el plan. El F29 vence el día 20 del mes siguiente (si cae fin de semana, el lunes; los feriados no se consideran).</p>';
@@ -447,6 +473,7 @@ function filaHtml(f){
     +'<td data-l="IVA del mes" class="num"><div class="pvc-col der">'+iva+'</div></td>'
     +'<td data-l="PPM del mes" class="num"><div class="pvc-col der">'+ppm+'</div></td>'
     +'<td data-l="F29 estimado" class="num"><div class="pvc-col der">'+f29+'</div></td>'
+    +(conPagar()?'<td data-l="IVA a pagar" class="num pvc-pagar"><div class="pvc-col der">'+celdaPagar(f)+'</div></td>':'')
     +'<td data-l="Responsable">'+window.GEquipo.celda(f.resp)+'</td>'
     +'<td class="pvc-accs"><div class="pvc-accs-in">'+bot+'</div></td></tr>';
 }
@@ -481,6 +508,7 @@ function filaHtmlVivo(f,e,guard){
     +'<td data-l="IVA del mes" class="num"><div class="pvc-col der">'+iva+'</div></td>'
     +'<td data-l="PPM del mes" class="num"><div class="pvc-col der">'+ppm+'</div></td>'
     +'<td data-l="F29 estimado" class="num"><div class="pvc-col der">'+f29+'</div></td>'
+    +(conPagar()?'<td data-l="IVA a pagar" class="num pvc-pagar"><div class="pvc-col der">'+celdaPagar(f)+'</div></td>':'')
     +'<td data-l="Responsable">'+window.GEquipo.celda(f.resp)+'</td>'
     +'<td class="pvc-accs"><div class="pvc-accs-in">'+bot+'</div></td></tr>';
 }
