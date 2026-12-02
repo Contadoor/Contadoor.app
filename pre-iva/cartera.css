@@ -169,3 +169,5 @@ body.g-mod-piv{--grad:linear-gradient(160deg,#A4599C,#803889);--lila:#C77BC9;--l
 
 /* Ronda 2: el estimado es referencia secundaria (chico y tenue) bajo el "Así vamos" */
 .g-mod-piv .pvc-col small.pvc-ref{font-size:10.5px;color:var(--t3);font-style:italic;opacity:.85}
+.g-mod-piv table.pvc-tabla th.pvc-pagar,.g-mod-piv table.pvc-tabla td.pvc-pagar{background:rgba(146,72,147,.10);border-left:1px solid rgba(199,123,201,.25)}
+.g-mod-piv table.pvc-tabla th.pvc-pagar small{font:600 10px var(--txt);letter-spacing:0;text-transform:none;color:var(--t2)}
