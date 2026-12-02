@@ -720,8 +720,9 @@ function accion(act,id){
     modal({t:nuevo?'Preparar grupo '+S.vista:'Recalcular grupo '+S.vista,ic:'repetir',icc:'ic-cel',ok:nuevo?'Preparar':'Recalcular',
       b:'<p>'+(nuevo?'Se creará el <b>grupo '+S.vista+'</b> de <b>'+esc(mesTxt(S.periodo))+'</b> con los clientes activos que corresponden a este grupo. Queda en <b>Borrador</b>: nada se emite hasta que el Master lo apruebe y lo emitas.':'Se vuelven a calcular todas las líneas del <b>grupo '+S.vista+'</b> con la ficha y la UF vigentes del período.')+'</p>'
        +'<p>La UF sale de la fila del período en Panel de Control (UF del día 1 del mes siguiente).</p>'
-       +'<label class="chk"><input type="checkbox" id="mEstricto"'+(lt&&lt.gate_estricto?' checked':'')+'> Modo estricto: exigir reportes del mes completados (contable y remuneraciones)</label>',
-      cb:function(){ejecutar('facturacion_lote_preparar',{p_periodo:S.periodo,p_tipo:S.vista,p_modo:MODO,p_estricto:$('mEstricto').checked},I('repetir','ic-cel')+' Grupo '+S.vista+(nuevo?' preparado.':' recalculado.'),true);return false;}});
+       // 02-12-2026 (Luciano): el grupo FIJO cobra un plan fijo y NO depende de los reportes del mes → sin modo estricto.
+       +(S.vista==='FIJO'?'<p class="nota">El grupo FIJO cobra el valor del plan: no espera los reportes del mes.</p>':'<label class="chk"><input type="checkbox" id="mEstricto"'+(lt&&lt.gate_estricto?' checked':'')+'> Modo estricto: exigir reportes del mes completados (contable y remuneraciones)</label>'),
+      cb:function(){var me=$('mEstricto');ejecutar('facturacion_lote_preparar',{p_periodo:S.periodo,p_tipo:S.vista,p_modo:MODO,p_estricto:S.vista!=='FIJO'&&!!(me&&me.checked)},I('repetir','ic-cel')+' Grupo '+S.vista+(nuevo?' preparado.':' recalculado.'),true);return false;}});
     return;
   }
   if(act==='emitir'){emitirGrupo();return;}
