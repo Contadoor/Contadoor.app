@@ -54,6 +54,9 @@ function norm(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[�
 /* ── Períodos (AAAA-MM, igual que preiva_historial y reportes_mensuales) ── */
 var RE_PER=/^\d{4}-(0[1-9]|1[0-2])$/;
 function perHoy(){var d=new Date();return d.getFullYear()+'-'+z(d.getMonth()+1);}
+/* Luciano 01-12: al entrar, la cartera abre el mes que se está DECLARANDO. Del día 1 al 20 (plazo del F29) es el mes anterior,
+   que ya tiene todos sus documentos; desde el 21, el mes en curso. El selector sigue permitiendo elegir cualquier mes. */
+function perDefecto(){var d=new Date();return d.getDate()<=20?perMover(perHoy(),-1):perHoy();}
 function perMover(p,k){var y=+p.slice(0,4), m=+p.slice(5,7)-1+k;y+=Math.floor(m/12);m=((m%12)+12)%12;return y+'-'+z(m+1);}
 function perTxt(p){return MESES[+p.slice(5,7)-1].replace(/^./,function(c){return c.toUpperCase();})+' '+p.slice(0,4);}
 /* Vencimiento del F29 del período P: día 20 del mes siguiente; si cae sábado o domingo se corre al lunes.
@@ -102,7 +105,7 @@ if(!window.GEquipo)window.GEquipo={TODOS:'todos',SIN:'sin',leerUrl:function(){re
 var URLP=new URLSearchParams(location.search);
 var perPedido=URLP.get('periodo');
 var S={
-  per:RE_PER.test(perPedido||'')?perPedido:perHoy(),
+  per:RE_PER.test(perPedido||'')?perPedido:perDefecto(),
   periodos:[], planes:null, errPlanes:null, clientes:null, hist:{}, errHist:null,
   cargando:true, cargandoMes:false, error:null, tok:0, tokMes:0, rcv:{}, errRcv:null,
   vivo:null, vivoEstado:null, vivoAt:0,   // Pre-IVA vivo: {porId, periodo, generadoEn} · 'ok' | 'no_disponible' | 'sin_permiso' | 'error'
