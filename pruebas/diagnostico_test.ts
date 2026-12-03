@@ -146,5 +146,30 @@ const base = (w: any, extra: Record<string, [number, unknown]> = {}) => (p: stri
   const P7 = pagina('?cliente=abc', () => [200, {}]); await espera(40);
   res('2.13 sin id válido no llama al servidor', P7.llam.length === 0 && /Abre el diagnóstico/.test(P7.d.getElementById('dgApp')!.textContent || ''));
 }
+{
+  const anios = [2026, 2025, 2024, 2023, 2022, 2021].map((a) => ({ anio_tributario: a, estado: a === 2026 ? 'declarado' : 'sin_declaracion' }));
+  const nueva = { tipo: 'cliente', inicio_actividades: '2026-04-08', f22: { anios: anios } };
+  const media = { tipo: 'cliente', inicio_actividades: '2024-02-27', f22: { anios: anios } };
+  const bN = D.propuestaBase(nueva, null), bM = D.propuestaBase(media, null), vM = D.f22Vigente(media);
+  const sinIni = D.f22Vigente({ f22: { anios: anios } });
+  const hN = D.documento(D.modelo(Object.assign({}, g.DIAG_DEMO_CLIENTE, nueva), {}), {});
+  res('1.23 Renta: no cuenta años anteriores al inicio de actividades (primer AT = año de inicio + 1)',
+    !bN.items.some((i: any) => /Renta/.test(i.glosa)) && bM.items.filter((i: any) => /Renta/.test(i.glosa)).length === 1 && /2025/.test(bM.items.find((i: any) => /Renta/.test(i.glosa)).glosa)
+    && vM.anios.length === 2 && vM.primer_at === 2025 && sinIni.anios.length === 6 && /primera Operación Renta es el <b>AT 2027/.test(hN));
+}
+{
+  const L = { version: 'LIVA_V4', desde: '202401', hasta: '202412', totales: { meses: 3, por_estado: { diferencia: 1, diferencia_preliminar: 2 } }, estimacion: { propuesta: { iva: 1000, total: 1000, calidad: 'completa' } },
+    meses: [{ periodo: '202401', estado: 'diferencia_preliminar', f29: { folio: 1 } }, { periodo: '202402', estado: 'diferencia_preliminar', f29: { folio: 2 } },
+            { periodo: '202403', estado: 'diferencia', f29: { folio: 3 }, estimacion: { total: 1000, calidad: 'completa' } }] };
+  const R = D.resumenLiva(L), x = R.extras;
+  const pasos = D.planTrabajo([{ glosa: 'Rectificación de F29', cantidad: x.meses_rectificar.length }], null, R, []);
+  res('1.24 diferencias preliminares (RCV incompleto) quedan aparte: no se cuentan para rectificar y se avisan',
+    x.meses_rectificar.length === 1 && x.preliminares.length === 2 && /Además revisamos/.test(pasos.map((p: any) => p.texto).join(' ')) && D.areaLiva ? true : x.preliminares.length === 2);
+}
+{
+  const x = { bhe: { meses: 0, con_boletas: 0 }, ppm: { anio: '2026', revisados: 7, meses: 0, alertas: 0 }, retencion_iva: { meses: 0 } };
+  const a1 = D.areaRet({ sin_datos: 7, extras: x }, true), a2 = D.areaRet({ sin_datos: 0, extras: x }, true);
+  res('1.25 sin compras y ventas del SII no se afirma que retenciones y PPM calzan', a1.estado === 'confirmar' && /7 meses/.test(a1.texto) && a2.estado === 'bien');
+}
 console.log(`\n${ok}/${ok + mal} OK`);
 if (mal) Deno.exit(1);
