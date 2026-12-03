@@ -47,12 +47,52 @@
       provisionales: (pe.coincidencia_provisional || 0) + (pe.diferencia_preliminar || 0) + (Number(l.totales.condicionados) || 0),
       sin_datos: (pe.sin_datos || 0) + (pe.f29_sin_montos || 0) + (pe.solo_f29 || 0),
       impuesto: num(est.impuesto), reajuste: (num(K.reajuste) || 0) + (num(P.reajuste) || 0), intereses: (num(K.intereses) || 0) + (num(P.intereses) || 0),
-      multa: (num(K.multa) || 0) + (num(P.multa) || 0), total: (num(K.total) || 0) + (num(P.total) || 0), meses_no_calculables: X.meses || 0 };
+      multa: (num(K.multa) || 0) + (num(P.multa) || 0), total: (num(K.total) || 0) + (num(P.total) || 0), meses_no_calculables: X.meses || 0,
+      extras: extrasLiva(l) };
+  }
+  /** LIVA_V4 (03-12-2026): boletas BHE (cód. 151), PPM del año, retención por cambio de sujeto, remanente/traspasos y propuesta total.
+      Solo lee lo que entregó el servidor; con una respuesta V3 devuelve null (el informe queda como antes). */
+  function extrasLiva(l) {
+    var e = l.estimacion || {}; if (!e.propuesta) return null;
+    var H = e.retencion_honorarios || {}, PP = e.ppm || {}, RS = e.retencion_no_enterada || {}, RM = e.remanente || {}, PR = e.propuesta, CD = e.condonacion || {}, OM = e.omision_declaracion || {};
+    var filas = [], rect = [];
+    (l.meses || []).forEach(function (m) {
+      var h = m.honorarios && m.honorarios.estimacion, pp = m.ppm && m.ppm.estimacion, ag = m.retencion_cambio_sujeto && m.retencion_cambio_sujeto.agente_retenedor, rs = ag && ag.estimacion, iv = m.estimacion;
+      var que = [];
+      if (iv && iv.tipo !== 'omision_97_1') que.push('IVA'); if (iv && iv.tipo === 'omision_97_1') que.push('F29 no presentado'); if (h) que.push('retención de boletas BHE'); if (rs) que.push('retención de IVA'); if (pp) que.push('PPM');
+      var corrige = !!m.f29 && (/^diferencia/.test(m.estado || '') || (m.honorarios && m.honorarios.estado === 'falta_declarar') || (m.ppm && m.ppm.estado === 'falta') || !!rs);
+      if (corrige) rect.push(m.periodo);
+      if (!que.length) return;
+      var tot = [iv, h, rs, pp].reduce(function (s, x) { return x ? (s == null || num(x.total) == null ? null : s + num(x.total)) : s; }, 0);
+      filas.push({ periodo: m.periodo, accion: m.f29 ? 'Rectificar' : 'Declarar', que: que, total: tot, provisional: !!pp || [iv, h, rs].some(function (x) { return x && x.calidad !== 'completa'; }) });
+    });
+    return {
+      bhe: { meses: Number(H.meses) || 0, con_boletas: Number(H.meses_con_boletas) || 0, impuesto: num(H.impuesto), total: num(H.total) },
+      ppm: { anio: PP.anio || null, revisados: Number(PP.meses_revisados) || 0, meses: Number(PP.meses) || 0, alertas: Number(PP.meses_con_alerta) || 0, impuesto: num(PP.impuesto), total: num(PP.total) },
+      retencion_iva: { meses: Number(RS.meses) || 0, total: num(RS.total) },
+      omision: { meses: Number(OM.meses) || 0, multa: num(OM.multa) },
+      remanente: { ultimo: RM.ultimo_declarado || null, al_cierre: num(RM.al_cierre_recalculado),
+                   traspasos: (RM.traspasos_distintos || []).map(function (x) { return { periodo: x.periodo, declarado: num(x.declarado_504), recalculado: num(x.recalculado) }; }) },
+      propuesta: { iva: num(PR.iva), retencion_iva: num(PR.retencion_cambio_sujeto), bhe: num(PR.retencion_honorarios), ppm: num(PR.ppm), total: num(PR.total), parcial: num(PR.total_parcial), calidad: PR.calidad },
+      con_condonacion: num(CD.total_con_condonacion),
+      meses_rectificar: rect, filas: filas };
+  }
+  function areaRet(L, puede) {
+    var t = 'Retenciones de boletas BHE y PPM';
+    if (!L) return { area: 'ret', titulo: t, estado: 'confirmar', texto: puede === false ? 'Lo revisa el analista contable a cargo.' : 'Se calcula al conectar el SII.' };
+    var x = L.extras; if (!x) return { area: 'ret', titulo: t, estado: 'confirmar', texto: 'Se revisa con el levantamiento de IVA.' };
+    var p = [], e = 'bien';
+    if (x.bhe.meses) { e = 'urgente'; p.push(plural(x.bhe.meses, 'mes con retención de boletas BHE sin enterar', 'meses con retención de boletas BHE sin enterar')); }
+    if (x.ppm.meses) { e = 'urgente'; p.push(plural(x.ppm.meses, 'mes', 'meses') + ' con PPM ' + (x.ppm.anio || '') + ' por regularizar (a confirmar)'); }
+    if (x.retencion_iva.meses) { e = 'urgente'; p.push(plural(x.retencion_iva.meses, 'mes con retención de IVA sin enterar', 'meses con retención de IVA sin enterar')); }
+    if (!p.length && x.ppm.alertas) { e = 'revisar'; p.push('PPM ' + (x.ppm.anio || '') + ': ' + plural(x.ppm.alertas, 'mes por revisar', 'meses por revisar') + ' (base o tasa)'); }
+    return { area: 'ret', titulo: t, estado: e, texto: p.length ? p.join(' · ') + '.' : 'Las retenciones de boletas BHE y el PPM del año calzan con lo declarado.' };
   }
   function areaLiva(L, puede) {
     if (!L) return { area: 'iva', titulo: 'Cruce de IVA con el SII', estado: 'confirmar', texto: puede === false ? 'Lo revisa el analista contable a cargo.' : 'Se calcula al conectar el SII.' };
     if (L.con_diferencia > 0) return { area: 'iva', titulo: 'Cruce de IVA con el SII', estado: 'urgente', texto: plural(L.con_diferencia, 'mes con diferencias', 'meses con diferencias') + ' entre lo declarado y lo registrado en el SII.' };
     if (L.provisionales > 0 || L.sin_datos > 0) return { area: 'iva', titulo: 'Cruce de IVA con el SII', estado: 'revisar', texto: 'Sin diferencias confirmadas; hay meses por completar.' };
+    if (L.extras && L.extras.remanente.traspasos.length) return { area: 'iva', titulo: 'Cruce de IVA con el SII', estado: 'revisar', texto: 'El IVA calza, pero el traspaso del remanente no calza en ' + plural(L.extras.remanente.traspasos.length, 'mes', 'meses') + '.' };
     return { area: 'iva', titulo: 'Cruce de IVA con el SII', estado: 'bien', texto: 'Lo declarado calza con lo registrado en el SII.' };
   }
   function areaF22(f) {
@@ -109,8 +149,8 @@
     if (d.tipo === 'cliente') {
       var t = (d.f29 && d.f29.totales) || {}, rect = L ? L.con_diferencia - 0 : 0;
       if (t.no_declarados > 0) it.push({ glosa: 'Declaración de F29 sin declarar', cantidad: t.no_declarados, valor_uf: pf, a_confirmar: true });
-      var nRect = Math.max(rect - (t.no_declarados || 0), 0) + (t.observados || 0);
-      if (nRect > 0) it.push({ glosa: 'Rectificación de F29 con diferencias u observados', cantidad: nRect, valor_uf: pf, a_confirmar: true });
+      var nRect = L && L.extras ? L.extras.meses_rectificar.length + (t.observados || 0) : Math.max(rect - (t.no_declarados || 0), 0) + (t.observados || 0);
+      if (nRect > 0) it.push({ glosa: L && L.extras ? 'Rectificación de F29 con diferencias (IVA, retenciones o PPM) u observados' : 'Rectificación de F29 con diferencias u observados', cantidad: nRect, valor_uf: pf, a_confirmar: true });
       ((d.f22 && d.f22.anios) || []).filter(function (a) { return a.estado === 'observado' || a.estado === 'sin_declaracion'; }).forEach(function (a) {
         it.push({ glosa: 'Regularización Operación Renta ' + a.anio_tributario, cantidad: 1, valor_uf: null, a_confirmar: true });
       });
@@ -125,12 +165,51 @@
     return { items: it, plan: plan };
   }
 
+  /** Plan de trabajo (03-12-2026): se arma con lo que se encontró, en el orden en que lo haremos. Devuelve [{titulo, texto}] en texto plano. */
+  function planTrabajo(it, p, L, conv) {
+    var x = L && L.extras, pasos = [];
+    var nd = it.filter(function (i) { return /sin declarar/i.test(i.glosa); })[0], rc = it.filter(function (i) { return /rectific/i.test(i.glosa); })[0], rt = it.filter(function (i) { return /renta/i.test(i.glosa); });
+    if (nd) pasos.push({ titulo: 'Ponemos al día tus F29', texto: 'Declaramos ' + (Number(nd.cantidad) === 1 ? 'el F29 pendiente' : 'los ' + nd.cantidad + ' F29 pendientes') + ', en orden y con el remanente encadenado.' });
+    if (rc) {
+      var qu = [];
+      if (x) {
+        var nIva = x.filas.filter(function (f) { return f.que.indexOf('IVA') >= 0 && f.accion === 'Rectificar'; }).length, nH = x.bhe.meses, nP = x.ppm.meses;
+        if (nIva) qu.push('el IVA en ' + plural(nIva, 'mes', 'meses'));
+        if (nH) qu.push('la retención de boletas BHE en ' + plural(nH, 'mes', 'meses'));
+        if (nP) qu.push('el PPM ' + (x.ppm.anio || '') + ' en ' + plural(nP, 'mes', 'meses'));
+      }
+      var pri = x && x.meses_rectificar.length ? x.meses_rectificar.slice().sort()[0] : null;
+      pasos.push({ titulo: 'Corregimos lo que no calza', texto: 'Rectificamos ' + (Number(rc.cantidad) === 1 ? 'el F29 con diferencias u observado' : 'los ' + rc.cantidad + ' F29 con diferencias u observados') +
+        (pri ? ', partiendo por ' + mesLargo(pri) : ', desde el primer mes con error') + (qu.length ? ': corregimos ' + (qu.length > 1 ? qu.slice(0, -1).join(', ') + ' y ' + qu[qu.length - 1] : qu[0]) : '') + '.' });
+    }
+    if (x && (x.bhe.meses || x.ppm.meses || x.retencion_iva.meses)) {
+      var pg = [];
+      if (x.bhe.meses) pg.push('la retención de las boletas BHE (' + pesos(x.propuesta.bhe) + ')');
+      if (x.retencion_iva.meses) pg.push('la retención de IVA de facturas de compra (' + pesos(x.propuesta.retencion_iva) + ')');
+      if (x.ppm.meses) pg.push('el PPM ' + (x.ppm.anio || '') + ' (' + pesos(x.propuesta.ppm) + ')');
+      pasos.push({ titulo: 'Enteramos las retenciones y el PPM pendientes', texto: 'Pagamos ' + (pg.length > 1 ? pg.slice(0, -1).join(', ') + ' y ' + pg[pg.length - 1] : pg[0]) + ', con reajuste, intereses y multa (cifras a confirmar). Es dinero que la empresa retuvo o debe anticipar: regularizarlo evita giros y multas mayores.' });
+    }
+    if (x && (x.remanente.traspasos.length || (x.remanente.al_cierre != null && x.remanente.al_cierre > 0))) {
+      pasos.push({ titulo: 'Ordenamos tu remanente de IVA', texto: (x.remanente.traspasos.length ? 'Corregimos el traspaso del saldo a favor en ' + plural(x.remanente.traspasos.length, 'mes', 'meses') + ' para no perder crédito. ' : '') +
+        (x.remanente.al_cierre != null ? 'Con lo corregido, tu remanente recalculado es ' + pesos(x.remanente.al_cierre) + ' (a confirmar) y se usa en los meses siguientes.' : '') });
+    }
+    if (conv && conv.length) {
+      pasos.push({ titulo: 'Cuidamos tu convenio de pago', texto: 'Tienes ' + plural(conv.length, 'convenio vigente', 'convenios vigentes') + ' (' + conv.map(function (c) { return (c.tipo || 'convenio') + (c.n_cuotas ? ': ' + (c.cuotas_pagadas || 0) + ' de ' + c.n_cuotas + ' cuotas pagadas' : ''); }).join('; ') + '). Lo seguimos al día para no perder el beneficio.' });
+    }
+    if (rt.length) pasos.push({ titulo: 'Regularizamos tu Renta', texto: 'Revisamos y regularizamos ' + plural(rt.length, 'Operación Renta', 'Operaciones Renta') + ' con observaciones o pendientes.' });
+    var mon = x && x.propuesta.total != null && x.propuesta.total > 0 ? 'Estimamos ' + pesos(x.propuesta.total) + ' (a confirmar) entre impuestos, reajustes, intereses y multas. ' : '';
+    pasos.push({ titulo: 'Te mostramos cuánto debes y las opciones', texto: mon + 'Antes de pagar ves el detalle del SII y la Tesorería, y las alternativas: pago, convenio o condonación' +
+      (x && x.con_condonacion != null && x.propuesta.total ? ' (con condonación podría quedar cerca de ' + pesos(x.con_condonacion) + ', según elegibilidad)' : '') + '.' });
+    pasos.push({ titulo: 'Te acompañamos mes a mes', texto: p ? 'Con ' + (PLAN_NOMBRE[p.codigo] || p.codigo) + ': tus impuestos al día, avisos a tiempo y un reporte mensual para saber cómo vas.' : 'Con el plan que acordemos: tus impuestos al día y avisos a tiempo.' });
+    return pasos;
+  }
+
   /** Arma el modelo DIAG_V1 (lo que se imprime y se guarda). extra = { liva, historial, estadoLiva, estadoHist, ajustes, hoy } */
   function modelo(d, extra) {
     extra = extra || {}; var aj = extra.ajustes || {}, cli = d.tipo === 'cliente';
     var L = cli ? resumenLiva(extra.liva) : null, P = cli ? resumenPagos(extra.historial) : null;
-    var areas = cli ? [areaF29(d.f29), areaLiva(L, d.actor && d.actor.puede_levantamiento), areaF22(d.f22), areaSii(d), areaRcv(d.rcv), areaPagos(P, extra.estadoHist)]
-                    : ['f29', 'iva', 'f22', 'sii', 'rcv', 'pagos'].map(function (a) { return { area: a, titulo: { f29: 'Declaraciones de IVA (F29)', iva: 'Cruce de IVA con el SII', f22: 'Renta (F22)', sii: 'Cartas, alertas y notificaciones del SII', rcv: 'Compras y ventas por resolver', pagos: 'Pagos del año' }[a], estado: 'confirmar', texto: 'Se revisa con tu acceso al SII al iniciar el servicio.' }; });
+    var areas = cli ? [areaF29(d.f29), areaLiva(L, d.actor && d.actor.puede_levantamiento), areaRet(L, d.actor && d.actor.puede_levantamiento), areaF22(d.f22), areaSii(d), areaRcv(d.rcv), areaPagos(P, extra.estadoHist)]
+                    : ['f29', 'iva', 'ret', 'f22', 'sii', 'rcv', 'pagos'].map(function (a) { return { area: a, titulo: { f29: 'Declaraciones de IVA (F29)', iva: 'Cruce de IVA con el SII', ret: 'Retenciones de boletas BHE y PPM', f22: 'Renta (F22)', sii: 'Cartas, alertas y notificaciones del SII', rcv: 'Compras y ventas por resolver', pagos: 'Pagos del año' }[a], estado: 'confirmar', texto: 'Se revisa con tu acceso al SII al iniciar el servicio.' }; });
     areas.forEach(function (a) { var o = aj.semaforo && aj.semaforo[a.area]; if (o && ESTADOS[o]) { a.estado = o; a.ajustado = true; } });
     var base = propuestaBase(d, L), items = Array.isArray(aj.items) ? aj.items : base.items, plan = aj.plan !== undefined ? aj.plan : base.plan;
     var ufv = d.catalogo && d.catalogo.uf ? num(d.catalogo.uf.valor) : null;
@@ -141,13 +220,15 @@
     var secciones = [{ id: 'resumen', areas: areas }];
     if (cli) {
       secciones.push({ id: 'f29', datos: d.f29 || null, inicio: !!(d.inicio_actividades && d.f29 && String(d.inicio_actividades).slice(0, 7).replace('-', '') === d.f29.desde) });
-      secciones.push({ id: 'iva', datos: L, estado: L ? 'ok' : (d.actor && d.actor.puede_levantamiento === false ? 'sin_permiso' : (extra.estadoLiva || 'sin_datos')) });
+      secciones.push({ id: 'iva', datos: L, estado: L ? 'ok' : (d.actor && d.actor.puede_levantamiento === false ? 'sin_permiso' : (extra.estadoLiva || 'sin_datos')),
+                       convenios: (d.convenios || []).filter(function (c) { return c.estado === 'activo'; }).map(function (c) { return { tipo: c.tipo, n_convenio: c.n_convenio, cuotas: c.n_cuotas, pagadas: c.cuotas_pagadas, monto_cuota: c.monto_cuota, periodo_deuda: c.periodo_deuda, fecha_termino: c.fecha_termino }; }) });
       secciones.push({ id: 'f22', datos: d.f22 || null });
       secciones.push({ id: 'sii', cumplimiento: d.cumplimiento || null, cartas: d.cartas || null });
       secciones.push({ id: 'rcv', datos: d.rcv || null });
       secciones.push({ id: 'pagos', datos: P, estado: P ? 'ok' : (extra.estadoHist || 'sin_datos') });
     }
-    secciones.push({ id: 'propuesta', items: items, plan: plan, total_uf: r2(totUf), items_sin_valor: sinValor });
+    secciones.push({ id: 'propuesta', items: items, plan: plan, total_uf: r2(totUf), items_sin_valor: sinValor,
+                     pasos: planTrabajo(items, plan, L, cli ? (d.convenios || []).filter(function (c) { return c.estado === 'activo'; }) : []) });
     var n_conf = areas.filter(function (a) { return a.estado === 'confirmar'; }).length + items.filter(function (x) { return x.a_confirmar; }).length
                + (L ? 1 : 0);   // la estimación de multas e intereses siempre es preliminar
     return {
@@ -220,7 +301,7 @@
     h += '<div class="semaforo">' + s.areas.map(function (a) {
       return '<div class="luz ' + esc(a.estado) + '"><span class="pt"></span><div><span class="et">' + esc(ESTADOS[a.estado] || a.estado) + '</span><b>' + esc(a.titulo) + '</b><small>' + esc(a.texto) + '</small></div></div>';
     }).join('') + '</div>';
-    var QUE = { f29: 'poner al día tus F29', iva: 'corregir las diferencias de IVA', f22: 'regularizar tu Renta', sii: 'responder lo que pide el SII', rcv: 'resolver compras y ventas pendientes', pagos: 'ordenar los pagos pendientes' };
+    var QUE = { f29: 'poner al día tus F29', iva: 'corregir las diferencias de IVA', ret: 'enterar las retenciones y el PPM pendientes', f22: 'regularizar tu Renta', sii: 'responder lo que pide el SII', rcv: 'resolver compras y ventas pendientes', pagos: 'ordenar los pagos pendientes' };
     if (urg.length) { var l = urg.map(function (a) { return QUE[a.area] || a.titulo; });
       h += '<div class="caja"><b>Lo primero que haremos:</b> ' + esc(l.length > 1 ? l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1] : l[0]) + '.</div>'; }
     return h;
@@ -267,6 +348,43 @@
         + '<tr><td>Multa (art. 97 N°11)</td><td class="num">' + pesos(L.multa) + ac(true) + '</td></tr>'
         + '<tr class="total"><td>Total estimado</td><td class="num">' + pesos(L.total) + ac(true) + '</td></tr></tbody></table>';
       h += '<p class="nota">Estimación preliminar con información del SII: los montos definitivos los determinan el SII y la Tesorería al presentar las rectificaciones, y pueden bajar con condonación.' + (L.meses_no_calculables ? ' ' + plural(L.meses_no_calculables, 'mes aún no se puede estimar', 'meses aún no se pueden estimar') + '.' : '') + '</p>';
+    }
+    if (L.extras) h += secIvaExtras(L, s);
+    return h;
+  }
+  /** LIVA_V4: retenciones, PPM del año, propuesta total, meses a corregir, remanente y convenios. */
+  function secIvaExtras(L, s) {
+    var x = L.extras, h = '', P = x.propuesta;
+    if (x.bhe.meses || x.ppm.meses || x.retencion_iva.meses) {
+      h += '<h3>Retenciones y PPM del año</h3><table><thead><tr><th>Concepto</th><th class="num">Meses</th><th class="num">Monto con recargos</th></tr></thead><tbody>';
+      if (x.bhe.meses) h += '<tr><td>Retención de boletas BHE recibidas, no enterada</td><td class="num">' + x.bhe.meses + '</td><td class="num">' + pesos(x.propuesta.bhe) + ac(true) + '</td></tr>';
+      if (x.retencion_iva.meses) h += '<tr><td>Retención de IVA de facturas de compra, no enterada</td><td class="num">' + x.retencion_iva.meses + '</td><td class="num">' + pesos(x.propuesta.retencion_iva) + ac(true) + '</td></tr>';
+      if (x.ppm.meses) h += '<tr><td>PPM ' + esc(x.ppm.anio || '') + ' (pago provisional mensual) por regularizar</td><td class="num">' + x.ppm.meses + '</td><td class="num">' + pesos(x.propuesta.ppm) + ac(true) + '</td></tr>';
+      h += '</tbody></table>';
+      h += '<p class="nota">Las retenciones salen de las boletas BHE recibidas que informa el SII; el PPM se estima con las ventas del SII y la tasa usada en el año (solo el año en curso).</p>';
+    } else if (x.bhe.con_boletas || x.ppm.revisados) {
+      h += '<p>Revisamos también las retenciones de boletas BHE' + (x.ppm.revisados ? ' y el PPM ' + esc(x.ppm.anio || '') : '') + ': calzan con lo declarado' + (x.ppm.alertas ? ', salvo ' + plural(x.ppm.alertas, 'mes de PPM por revisar', 'meses de PPM por revisar') + ' (base o tasa)' : '') + '.</p>';
+    }
+    if (P.total != null && P.total > 0) {
+      h += '<div class="caja"><b>Propuesta de rectificación:</b> ' + pesos(P.total) + ac(true) + ' en total (IVA ' + pesos(P.iva) + (P.bhe ? ' + retención de boletas BHE ' + pesos(P.bhe) : '') +
+        (P.retencion_iva ? ' + retención de IVA ' + pesos(P.retencion_iva) : '') + (P.ppm ? ' + PPM ' + pesos(P.ppm) : '') + ', cada uno con reajuste, intereses y multa)' +
+        (x.con_condonacion != null ? '. Con condonación, según elegibilidad, podría quedar cerca de ' + pesos(x.con_condonacion) : '') + '.</div>';
+    }
+    if (x.filas.length) {
+      h += '<h3>Meses a corregir</h3><table><thead><tr><th>Mes</th><th>Qué se corrige</th><th>Acción</th><th class="num">Estimado</th></tr></thead><tbody>';
+      x.filas.forEach(function (f) { h += '<tr><td>' + esc(mesLargo(f.periodo)) + '</td><td>' + esc(f.que.join(', ')) + '</td><td>' + esc(f.accion) + '</td><td class="num">' + (f.total == null ? 'Por calcular' : pesos(f.total)) + ac(true) + '</td></tr>'; });
+      h += '</tbody></table>';
+    }
+    var R = x.remanente;
+    if (R.ultimo || R.traspasos.length) {
+      h += '<h3>Tu remanente de IVA (saldo a favor)</h3><p>' + (R.ultimo ? 'El último F29 declarado (' + esc(mesLargo(R.ultimo.periodo)) + ') deja un remanente de ' + pesos(R.ultimo.cod77) + '. ' : '') +
+        (R.al_cierre != null ? 'Recalculado con la información del SII, el remanente al cierre es ' + pesos(R.al_cierre) + ac(true) + '. ' : '') +
+        (R.traspasos.length ? 'El traspaso del remanente de un mes al siguiente no calza en ' + esc(R.traspasos.map(function (t) { return mesLargo(t.periodo); }).join(', ')) + ': se corrige en las rectificaciones.' : '') + '</p>';
+    }
+    if (s.convenios && s.convenios.length) {
+      h += '<h3>Convenios de pago vigentes</h3><table><thead><tr><th>Convenio</th><th>Deuda incluida</th><th class="num">Cuotas pagadas</th></tr></thead><tbody>';
+      s.convenios.forEach(function (c) { h += '<tr><td>' + esc(c.tipo || 'Convenio') + (c.n_convenio ? ' N° ' + esc(c.n_convenio) : '') + '</td><td>' + esc(c.periodo_deuda || '—') + '</td><td class="num">' + esc(c.pagadas == null ? '—' : c.pagadas) + (c.cuotas ? ' de ' + esc(c.cuotas) : '') + '</td></tr>'; });
+      h += '</tbody></table>';
     }
     return h;
   }
@@ -323,12 +441,15 @@
     var h = h2(n, 'Lo que te proponemos'), it = s.items || [], p = s.plan;
     h += '<p>Lo que logras: <b>dejar tu empresa al día y saber exactamente qué debes, cuánto y cómo pagarlo</b>, para después mantenerla en orden mes a mes.</p><div class="pasos">';
     var pasos = [];
+    if (s.pasos && s.pasos.length) pasos = s.pasos.map(function (x) { return [esc(x.titulo), esc(x.texto)]; });
+    else {
     var nd = it.filter(function (x) { return /sin declarar/i.test(x.glosa); })[0], rc = it.filter(function (x) { return /rectific/i.test(x.glosa); })[0], rt = it.filter(function (x) { return /renta/i.test(x.glosa); });
     if (nd) pasos.push(['Ponemos al día tus F29', 'Declaramos ' + (Number(nd.cantidad) === 1 ? 'el F29 pendiente' : 'los ' + esc(nd.cantidad) + ' F29 pendientes') + ', en orden y con el remanente encadenado.']);
     if (rc) pasos.push(['Corregimos lo que no calza', 'Rectificamos ' + (Number(rc.cantidad) === 1 ? 'el F29 con diferencias u observado' : 'los ' + esc(rc.cantidad) + ' F29 con diferencias u observados') + ', desde el primer mes con error.']);
     if (rt.length) pasos.push(['Regularizamos tu Renta', 'Revisamos y regularizamos ' + plural(rt.length, 'Operación Renta', 'Operaciones Renta') + ' con observaciones o pendientes.']);
     pasos.push(['Te mostramos cuánto debes y las opciones', 'Antes de pagar ves el detalle del SII y la Tesorería, y las alternativas (pago, convenio o condonación).']);
     pasos.push(['Te acompañamos mes a mes', p ? 'Con ' + esc(PLAN_NOMBRE[p.codigo] || p.codigo) + ': tus impuestos al día, avisos a tiempo y un reporte mensual para saber cómo vas.' : 'Con el plan que acordemos: tus impuestos al día y avisos a tiempo.']);
+    }
     pasos.forEach(function (x, i) { h += '<div class="paso"><span class="num">' + (i + 1) + '</span><div><b>' + x[0] + '</b><br>' + x[1] + '</div></div>'; });
     h += '</div>';
     h += h2(n + 1, 'Tu inversión');
@@ -380,6 +501,6 @@
       + '<style>' + CSS + '</style></head><body>' + h + '</body></html>';
   }
 
-  raiz.GestoorDiagDoc = { modelo: modelo, documento: documento, resumenLiva: resumenLiva, resumenPagos: resumenPagos, propuestaBase: propuestaBase, precioF29: precioF29,
+  raiz.GestoorDiagDoc = { modelo: modelo, documento: documento, resumenLiva: resumenLiva, resumenPagos: resumenPagos, propuestaBase: propuestaBase, precioF29: precioF29, planTrabajo: planTrabajo, areaRet: areaRet, extrasLiva: extrasLiva,
     areaF29: areaF29, areaF22: areaF22, areaSii: areaSii, areaRcv: areaRcv, areaPagos: areaPagos, areaLiva: areaLiva, esc: esc, TITULO: TITULO, ESTADOS: ESTADOS };
 })(typeof window !== 'undefined' ? window : globalThis);

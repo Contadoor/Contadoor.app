@@ -1,6 +1,8 @@
 // LIVA-INFORME-CLIENTE · prueba LOCAL del «Informe para el cliente (PDF)» en jsdom con sbFetch simulado. Datos 100 % ficticios.
 // Uso: deno run --allow-read --allow-env --allow-sys pruebas/levantamiento_informe_test.ts
 import { JSDOM, VirtualConsole } from 'npm:jsdom@24.1.0';
+// Las claves de datos del servidor (m.honorarios, retencion_honorarios, honorarios_total…) no son texto visible: la regla vigila la prosa.
+const sinClaves = (t: string) => t.replace(/\w*_honorarios\w*|honorarios_\w+|\.honorarios\b/g, '');
 const RAIZ = new URL('../', import.meta.url);
 const leer = (p: string) => Deno.readTextFileSync(new URL(p, RAIZ));
 let ok = 0, mal = 0;
@@ -17,7 +19,7 @@ res('0.1 levantamiento-informe.js se carga tras el escenario y antes de auth.js'
 res('0.2 sin SB_KEY, sbH propio ni Bearer', !/SB_KEY|function sbH|Bearer/.test(JI));
 res('0.3 sin innerHTML ni librerías externas nuevas (sin <script src>)', !/innerHTML/.test(JI) && !/<script/i.test(JI));
 res('0.4 sin emojis', !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(JI));
-res('0.5 nunca «honorarios» ni la dirección personal en el código', !/honorario/i.test(JI + JR) && !/laguna|inca\b|0956/i.test(JI));
+res('0.5 nunca «honorarios» ni la dirección personal en el código', !/honorario/i.test(sinClaves(JI + JR)) && !/laguna|inca\b|0956/i.test(JI));
 res('0.6 bitácora con un tipo que la RPC acepta (borrador_pdf_todos)', /TIPO_BITACORA = 'borrador_pdf_todos'/.test(JI) && /'sii_levantamiento_registrar_exportacion'/.test(JI));
 res('0.7 usa el logo glossy del repo (fondo claro)', /contadoor-lockup-glossy\.png/.test(JI) && Deno.statSync(new URL('assets/contadoor-lockup-glossy.png', RAIZ)).size > 10000);
 

@@ -1,6 +1,8 @@
 // LIVA-RECTIFICAR-TODO · prueba LOCAL del front en jsdom con sbFetch simulado. Datos 100 % ficticios (respuestas de la réplica).
 // Uso: deno run --allow-read --allow-env --allow-sys --allow-net=registry.npmjs.org,cdnjs.cloudflare.com pruebas/levantamiento_rectificar_test.ts
 import { JSDOM } from 'npm:jsdom@24.1.0';
+// Las claves de datos del servidor (m.honorarios, retencion_honorarios, honorarios_total…) no son texto visible: la regla vigila la prosa.
+const sinClaves = (t: string) => t.replace(/\w*_honorarios\w*|honorarios_\w+|\.honorarios\b/g, '');
 import ExcelJS from 'npm:exceljs@4.4.0';
 const RAIZ = new URL('../', import.meta.url);
 const leer = (p: string) => Deno.readTextFileSync(new URL(p, RAIZ));
@@ -22,7 +24,7 @@ res('0.1 levantamiento-rectificar.js se carga tras el detalle y antes de auth.js
 res('0.2 sin SB_KEY, sbH propio ni Bearer', !/SB_KEY|function sbH|Bearer/.test(JR));
 res('0.3 sin innerHTML (todo con textContent)', !/innerHTML/.test(JR));
 res('0.4 sin emojis', !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(JR + JS));
-res('0.5 nunca «honorarios»; dice «nuestros servicios»', !/honorario/i.test(JR + JS + JD) && /nuestros servicios/.test(JR));
+res('0.5 nunca «honorarios»; dice «nuestros servicios»', !/honorario/i.test(sinClaves(JR + JS + JD)) && /nuestros servicios/.test(JR));
 res('0.6 usa la RPC public.sii_levantamiento_rectificar_todo', /'sii_levantamiento_rectificar_todo'/.test(JR));
 res('0.7 datos de demo sin RUT reales (solo ficticios)', !/\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]/.test(DR));
 
