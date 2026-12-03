@@ -62,6 +62,7 @@
     rectificatoria: 'El período tiene más de una declaración (rectificatoria).',
     f29_observado: 'El F29 tiene una marca del SII para revisar u observada.',
     rcv_parcial: 'La lectura del RCV quedó parcial.',
+    sin_ventas_sii: 'El SII no registra ventas este mes y el F29 declara IVA de ventas en $0: se cruzó con ventas en cero y las compras del RCV.',
     cadena_reiniciada: 'Tras un mes sin datos, el remanente parte del declarado (cód. 504).',
     remanente_inicial_desconocido: 'No se conoce el remanente inicial: el cálculo usa el escenario conservador remanente = 0 (supuesto). Mes condicionado.',
     remanente_sin_reajuste_utm: 'Falta la UTM para reajustar el remanente: se pasó sin reajustar. Mes condicionado.',
