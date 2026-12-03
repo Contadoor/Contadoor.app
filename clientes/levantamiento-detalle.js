@@ -57,7 +57,8 @@
     factura_compra_retencion: 'Hay facturas de compra (45/46): revisar los códigos de retención y cambio de sujeto (se copiaron del original).',
     nc_papel: 'Hay notas de crédito en papel (tipo 60): verificar su signo.',
     tipos_sin_codigo: 'Hay tipos de documento que el borrador no reparte en códigos (se ven en el detalle; no cambian el F29).',
-    rcv_parcial: 'La lectura del RCV quedó parcial: borrador preliminar.'
+    rcv_parcial: 'La lectura del RCV quedó parcial: borrador preliminar.',
+    sin_ventas_sii: 'El SII no registra ventas este mes (F29 con IVA de ventas en $0): ventas en cero.'
   };
   var SECCIONES = [['debitos', 'Débitos y ventas'], ['creditos', 'Créditos y compras'], ['determinacion', 'Determinación del IVA'], ['renta', 'Impuestos a la renta (sin cambio)'], ['otros', 'Total']];
   var REGLA = { rcv: 'Según RCV', calculado: 'Calculado', encadenado: 'Encadenado', conservado: 'Del original' };
