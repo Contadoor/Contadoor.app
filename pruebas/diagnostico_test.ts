@@ -1,6 +1,8 @@
 // DIAGNÓSTICO «AQUÍ PARTIMOS» · prueba LOCAL del documento y de la pantalla en jsdom con sbFetch simulado. Datos 100 % ficticios.
 // Uso: deno run --allow-read --allow-env --allow-sys pruebas/diagnostico_test.ts
 import { JSDOM, VirtualConsole } from 'npm:jsdom@24.1.0';
+// Las claves de datos del servidor (m.honorarios, retencion_honorarios, honorarios_total…) no son texto visible: la regla vigila la prosa.
+const sinClaves = (t: string) => t.replace(/\w*_honorarios\w*|honorarios_\w+|\.honorarios\b/g, '');
 const RAIZ = new URL('../', import.meta.url);
 const leer = (p: string) => Deno.readTextFileSync(new URL(p, RAIZ));
 let ok = 0, mal = 0;
@@ -16,7 +18,7 @@ res('0.1 página con auth-pending + guard, supabase.js antes del módulo y auth.
 res('0.2 sin SB_KEY, sbH propio, Bearer ni fetch directo', !/SB_KEY|function sbH|Bearer|[^.]fetch\(/.test(DOC + APP));
 res('0.3 la pantalla no usa innerHTML ni carga librerías externas', !/innerHTML/.test(APP) && !/<script/i.test(DOC + APP));
 res('0.4 sin emojis en el documento ni en la pantalla', !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}]/u.test(DOC + APP));
-res('0.5 nunca «honorarios», «tributario» como nombre del informe, ni la dirección personal', !/honorario/i.test(DOC + APP) && !/diagn[oó]stico tributario/i.test(DOC + APP) && !/laguna|inca\b|0956/i.test(DOC + APP));
+res('0.5 nunca «honorarios», «tributario» como nombre del informe, ni la dirección personal', !/honorario/i.test(sinClaves(DOC + APP)) && !/diagn[oó]stico tributario/i.test(DOC + APP) && !/laguna|inca\b|0956/i.test(DOC + APP));
 res('0.6 demo solo en localhost (doble candado: HTML y JS)', /local&&/.test(HTML) && /var DEMO = esLocal\(\) &&/.test(APP));
 res('0.7 logos según fondo: WHITE en la portada oscura y GLOSSY en interiores (existen en assets)',
   /contadoor-lockup-white\.png/.test(APP) && /contadoor-lockup-glossy\.png/.test(APP) && Deno.statSync(new URL('assets/contadoor-lockup-white.png', RAIZ)).size > 10000);
@@ -53,6 +55,28 @@ res('1.16 prospecto: todas las áreas «a confirmar», solo propuesta; plan de l
 const M3 = D.modelo(g.DIAG_DEMO_CLIENTE, { liva: g.LIVA_DEMO, ajustes: { semaforo: { rcv: 'bien' }, items: [{ glosa: 'Servicio especial', cantidad: 2, valor_uf: 1.5, a_confirmar: false }], plan: null, notas: 'Nota uno\nNota dos' } });
 res('1.17 ajustes: semáforo manual, ítems y notas', M3.secciones[0].areas.find((a: any) => a.area === 'rcv').estado === 'bien' && M3.secciones.at(-1).total_uf === 3 && /Nota dos/.test(texto(D.documento(M3, L))));
 res('1.18 el modelo no lleva claves, correos ni teléfonos', !/@|clave_sii|\+56/.test(JSON.stringify(M)));
+// LIVA-HON-PPM (03-12-2026): levantamiento V4 con boletas BHE, PPM, traspasos, convenio y plan de trabajo automático (datos ficticios)
+const LIVA4 = JSON.parse(JSON.stringify(g.LIVA_DEMO));
+LIVA4.version = 'LIVA_V4';
+LIVA4.estimacion = Object.assign({}, LIVA4.estimacion, {
+  retencion_honorarios: { meses: 2, meses_con_boletas: 5, impuesto: 30000, total: 34000 },
+  ppm: { anio: '2026', meses_revisados: 10, meses: 1, meses_con_alerta: 1, impuesto: 9000, total: 10000 },
+  retencion_no_enterada: { meses: 0, total: 0 },
+  remanente: { ultimo_declarado: { periodo: '202610', cod77: 15000 }, al_cierre_recalculado: 12000, traspasos_distintos: [{ periodo: '202604', declarado_504: 0, recalculado: 36130 }] },
+  condonacion: { total_con_condonacion: 90000 },
+  propuesta: { iva: 100000, retencion_cambio_sujeto: 0, retencion_honorarios: 34000, ppm: 10000, total: 144000, total_parcial: 144000, calidad: 'provisional' } });
+LIVA4.meses = (LIVA4.meses || []).concat([{ periodo: '202609', estado: 'calza', f29: { folio: 1 }, honorarios: { estado: 'falta_declarar', estimacion: { total: 17000, calidad: 'completa' } }, ppm: { estado: 'falta', estimacion: { total: 10000, calidad: 'provisional' } } }]);
+const DC4 = Object.assign({}, g.DIAG_DEMO_CLIENTE, { convenios: [{ tipo: 'TGR', estado: 'activo', n_cuotas: 12, cuotas_pagadas: 3, periodo_deuda: 'F29.06.2026' }] });
+const M4 = D.modelo(DC4, { liva: LIVA4 }); const A4: any = {}; M4.secciones[0].areas.forEach((a: any) => A4[a.area] = a.estado);
+const P4 = M4.secciones.find((s: any) => s.id === 'propuesta'), T4 = texto(D.documento(M4, L));
+res('1.19 V4: área «Retenciones de boletas BHE y PPM» urgente', A4.ret === 'urgente', A4);
+res('1.20 V4: el plan de trabajo se arma con lo encontrado (retenciones, remanente, convenio, monto estimado)',
+  P4.pasos.some((p: any) => /Enteramos las retenciones y el PPM/.test(p.titulo) && /\$34\.000/.test(p.texto) && /\$10\.000/.test(p.texto)) &&
+  P4.pasos.some((p: any) => /Ordenamos tu remanente/.test(p.titulo)) && P4.pasos.some((p: any) => /convenio/.test(p.titulo) && /3 de 12/.test(p.texto)) &&
+  P4.pasos.some((p: any) => /\$144\.000/.test(p.texto) && /\$90\.000/.test(p.texto)), P4.pasos);
+res('1.21 V4: el documento muestra la propuesta total, meses a corregir, remanente y convenios',
+  /Propuesta de rectificación: \$144\.000/.test(T4) && /Meses a corregir/.test(T4) && /septiembre 2026/.test(T4) && /Tu remanente de IVA/.test(T4) && /Convenios de pago vigentes/.test(T4));
+res('1.22 V4: la rectificación cuenta los meses con BHE o PPM aunque el IVA calce', P4.items.some((x: any) => /Rectificación de F29 con diferencias \(IVA, retenciones o PPM\)/.test(x.glosa)), P4.items);
 
 // ── 2. Pantalla (jsdom) ──
 function pagina(q: string, resp: (p: string, b: any) => [number, unknown]) {

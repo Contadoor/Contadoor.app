@@ -1,6 +1,8 @@
 // LEVANTAMIENTO-IVA · prueba LOCAL del front en jsdom con sbFetch simulado. Datos 100 % ficticios.
 // Uso: deno run --allow-read --allow-env --allow-sys --allow-net=registry.npmjs.org pruebas/levantamiento_iva_test.ts
 import { JSDOM } from 'npm:jsdom@24.1.0';
+// Las claves de datos del servidor (m.honorarios, retencion_honorarios, honorarios_total…) no son texto visible: la regla vigila la prosa.
+const sinClaves = (t: string) => t.replace(/\w*_honorarios\w*|honorarios_\w+|\.honorarios\b/g, '');
 const RAIZ = new URL('../', import.meta.url);
 const leer = (p: string) => Deno.readTextFileSync(new URL(p, RAIZ));
 let ok = 0, mal = 0;
@@ -15,7 +17,7 @@ res('0.2 la ficha monta el botón con id, razón, RUT y la sesión', /GestoorLev
 res('0.3 sin SB_KEY, sbH propio, Bearer ni fetch directo (solo sbFetch)', !/SB_KEY|function sbH|Bearer|\bfetch\(/.test(JS) && /raiz\.sbFetch/.test(JS));
 res('0.4 innerHTML solo con íconos (gIcon)', (JS.match(/innerHTML\s*=\s*[^;]+/g) || []).every((x) => /gIcon/.test(x)));
 res('0.5 sin emojis', !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(JS));
-res('0.6 nunca dice «honorarios» (al cliente: «nuestros servicios»)', !/honorario/i.test(JS) && /nuestros servicios/.test(JS));
+res('0.6 nunca dice «honorarios» (al cliente: «nuestros servicios»)', !/honorario/i.test(sinClaves(JS)) && /nuestros servicios/.test(JS));
 
 function pagina(resp: (path: string, body: any) => [number, unknown]) {
   const dom = new JSDOM(`<!doctype html><head></head><body><div id="det-liva"></div></body>`, { runScripts: 'outside-only', url: 'https://gestoor.contadoor.cl/clientes/' });
@@ -150,6 +152,22 @@ function pagina(resp: (path: string, body: any) => [number, unknown]) {
   res('5.2 sin F29 ni RCV = rojo «Sin F29 ni RCV»', L.estadoDe({ estado: 'no_declarado_sin_rcv' }).t === 'Sin F29 ni RCV' && L.estadoDe({ estado: 'no_declarado_sin_rcv' }).c === 'roj');
   const dg = L.desglose({ provisional: { meses: 2, impuesto: 0, reajuste: 0, intereses: 0, multa: 140000, total: 140000 }, omision_declaracion: { meses: 2, multa: 140000 } });
   res('5.3 el desglose informa las multas art. 97 N°1 por F29 no presentado', dg.some((x: string) => /art\. 97 N°1/.test(x) && /\$140\.000/.test(x)), dg);
+  // LIVA-HON-PPM (03-12-2026): boletas BHE (cód. 151), PPM del año, traspasos y propuesta total (datos ficticios)
+  const e4 = { total: null, total_provisional: 50000, provisional: { meses: 1, impuesto: 40000, reajuste: 0, intereses: 1000, multa: 9000, total: 50000 },
+    retencion_honorarios: { meses: 1, meses_con_boletas: 3, impuesto: 20000, reajuste: 100, intereses: 200, multa: 2000, total: 22300 },
+    ppm: { anio: '2026', meses_revisados: 10, meses: 1, meses_con_alerta: 2, impuesto: 8000, reajuste: 0, intereses: 100, multa: 800, total: 8900 },
+    remanente: { ultimo_declarado: { periodo: '202610', cod77: 15000 }, al_cierre_recalculado: 12000, traspasos_distintos: [{ periodo: '202604', declarado_504: 0, recalculado: 36130 }] },
+    convenios: { meses_en_convenio: ['202606'] },
+    propuesta: { iva: 50000, retencion_cambio_sujeto: 0, retencion_honorarios: 22300, ppm: 8900, total: 81200, total_parcial: 81200, calidad: 'provisional' } };
+  const d4 = { version: 'LIVA_V4', estimacion: e4, meses: [{ periodo: '202605', estimacion: { total: 50000 } }, { periodo: '202606', honorarios: { estimacion: { total: 22300 } }, ppm: { estimacion: { total: 8900 } } }, { periodo: '202607' }] };
+  const ar4 = L.aRegularizar(d4, null);
+  res('5.4 V4: «A regularizar» = propuesta total (IVA + BHE + PPM), provisional, y cuenta meses sin repetir', ar4.valor === '$81.200 (provisional)' && ar4.meses === 2, ar4);
+  const dg4 = L.desglose(e4).join(' | ');
+  res('5.5 V4: el desglose trae boletas BHE, PPM 2026, remanente, traspasos, convenio y propuesta',
+    /Retención de boletas BHE no enterada, cód\. 151 \(1 mes\).*\$22\.300/.test(dg4) && /PPM 2026 no enterado, provisional/.test(dg4) && /Remanente que deja el último F29 \(oct 2026\): \$15\.000/.test(dg4) &&
+    /Traspaso de remanente.*abr 2026/.test(dg4) && /convenio de pago: jun 2026/.test(dg4) && /Propuesta de rectificación: .*= \$81\.200 \(provisional\)/.test(dg4), dg4);
+  const ar4b = L.aRegularizar({ version: 'LIVA_V4', estimacion: { propuesta: { total: null, total_parcial: 30000, calidad: 'no_calculable' } }, meses: [] }, null);
+  res('5.6 V4: si falta un componente, «No calculable» con el parcial rotulado (nunca un total fabricado)', /^No calculable \(parcial \$30\.000\)/.test(ar4b.valor), ar4b);
 }
 
 console.log(`\n${ok} OK · ${mal} MAL`);

@@ -68,7 +68,13 @@
       mesesRevisados: nMeses(e && e.desde, e && e.hasta),
       f29: Number(T.f29_a_rectificar || 0) + Number(T.f29_a_declarar || 0), f29Rect: Number(T.f29_a_rectificar || 0), f29Decl: Number(T.f29_a_declarar || 0),
       impuesto: num(T.impuesto), reajuste: num(T.reajuste), intereses: num(T.intereses), multa: num(T.multa), otros: om, motivo: om ? String((otros && otros.motivo) || '') : '',
-      base: base, total: base == null ? null : base + om, provisional: !!T.total_provisional,
+      // LIVA-HON-PPM: retenciones (cambio de sujeto y boletas BHE) y PPM del año, con sus recargos, se suman al monto a regularizar
+      retIva: num(T.retencion_total), bhe: num(T.honorarios_total), ppm: num(T.ppm_total),
+      base: base, total: base == null || (num(T.retencion_no_enterada) > 0 && num(T.retencion_total) == null) || (num(T.honorarios_no_enterado) > 0 && num(T.honorarios_total) == null) || (num(T.ppm_no_enterado) > 0 && num(T.ppm_total) == null)
+        ? null : base + om + (num(T.retencion_total) || 0) + (num(T.honorarios_total) || 0) + (num(T.ppm_total) || 0),
+      provisional: !!T.total_provisional || num(T.ppm_total) > 0,
+      mesesHon: meses.filter(function (m) { return num(m.honorarios_a_enterar) > 0; }).map(function (m) { return m.periodo; }),
+      mesesPpm: meses.filter(function (m) { return num(m.ppm_a_enterar) > 0; }).map(function (m) { return m.periodo; }),
       pagadoDeMas: num(T.iva_pagado_de_mas) || 0,
       remanente: remanente(e),
       conDiferencia: meses.filter(function (m) { var d = difMes(m); return d != null && d !== 0; }).map(function (m) { return m.periodo; }),
@@ -106,6 +112,8 @@
       p.push(Math.abs(dr) <= TOL ? 'Su saldo a favor de IVA a ' + mesLargo(R.remanente.periodo) + ' no cambia: ' + pesos(R.remanente.hoy) + '.'
         : 'Su saldo a favor de IVA a ' + mesLargo(R.remanente.periodo) + ' pasa de ' + pesos(R.remanente.hoy) + ' a ' + pesos(R.remanente.corregido) + ' al corregir.');
     }
+    if (R.mesesHon.length) p.push('En ' + lista(R.mesesHon) + ' las boletas BHE recibidas tienen más retención que la declarada: esa retención (' + pesos(R.bhe) + ' con recargos) debe enterarse al rectificar.');
+    if (R.mesesPpm.length) p.push('En ' + lista(R.mesesPpm) + ' el pago provisional mensual (PPM) declarado es menor que el que corresponde a las ventas registradas en el SII: estimamos ' + pesos(R.ppm) + ' con recargos, a confirmar.');
     if (R.porRevisar.length) p.push('En ' + lista(R.porRevisar) + ' falta información para estimar; los revisaremos uno a uno antes de presentar.');
     return p;
   }
@@ -214,6 +222,9 @@
 
   function paginaResumen(e, cliente, logo, R) {
     var rem = R.remanente, des = [['Impuesto', R.impuesto], ['Reajuste', R.reajuste], ['Intereses', R.intereses], ['Multa', R.multa]];
+    if (R.retIva) des.push(['Retención de IVA (con recargos)', R.retIva]);
+    if (R.bhe) des.push(['Retención de boletas BHE (con recargos)', R.bhe]);
+    if (R.ppm) des.push(['PPM del año (con recargos, estimado)', R.ppm]);
     if (R.otros) des.push(['Otros cargos', R.otros]);
     var decl = R.f29Decl ? 'Incluye ' + plural(R.f29Decl, 'mes sin declaración presentada', 'meses sin declaración presentada') + '.' : 'Una por mes, en orden.';
     return '<section class="sec" id="inf-resumen">' + cab(logo, cliente) + '<h2>Resumen</h2>' +
