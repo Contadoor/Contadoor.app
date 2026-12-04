@@ -36,9 +36,9 @@
     ['compra_reclamado', 'Reclamados', 'compra', 'reclamado'], ['compra_no_incluir', 'No incluir', 'compra', 'no_incluir']
   ];
   var DETALLE = {
-    sin_detalle: 'Este mes solo tiene el resumen del SII (cantidad e IVA total), sin el detalle por documento. No se puede abrir por tipo ni armar el borrador: pide la «Historia SII» o el historial a Cartapra.',
+    sin_detalle: 'Este mes solo tiene el resumen del SII (cantidad e IVA total), sin el detalle por documento. No se puede abrir por tipo ni armar el borrador: Gestoor lo vuelve a pedir solo en la carga automática del SII.',
     parcial: 'El detalle por documento no cuadra con el resumen del SII de este mes (faltan documentos). Se muestra lo que hay, pero no se arma el borrador.',
-    sin_rcv: 'No hay compras ni ventas del SII para este mes (pide el historial a Cartapra o la Historia SII).'
+    sin_rcv: 'No hay compras ni ventas del SII para este mes. Si la empresa está conectada, Gestoor las trae solo; si el SII no las tiene, quedan como no disponibles.'
   };
   var ESTADOS_B = {
     con_diferencia: { t: 'Con diferencia: rectificar', c: 'roj' }, sin_diferencia: { t: 'Sin diferencia', c: 'ver' },
