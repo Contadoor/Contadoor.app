@@ -68,6 +68,10 @@ var ERRORES={
   RP_APLICACION_NO_PENDIENTE:'Esa propuesta ya fue resuelta. Recarga la pantalla.',
   RP_SOCIOS_NO_SUMAN_100:'Con esa selección los % de los socios en la ficha no suman 100. Marca también los demás socios que cambiaron (o quita el socio que salió).',
   RP_NO_ENVIADA:'El cliente todavía no envía su respuesta.',
+  RP_NO_ELEGIBLE:'Este cliente no puede entrar al formulario (revisa el correo y el plan en la ficha, o que su tanda esté habilitada).',
+  RP_YA_RESPONDIO:'Este cliente ya envió su respuesta: no hace falta invitarlo.',
+  RP_LIMITE_INVITACION:'Ya se le enviaron 3 invitaciones hoy. Prueba mañana o escríbele por WhatsApp.',
+  CORREO_NO_ENVIADO:'No se pudo enviar el correo (Outlook no respondió). Inténtalo de nuevo en unos minutos.',
   RP_MOTIVO_REQUERIDO:'Escribe el motivo (al menos 5 caracteres).',
   RP_CLAVE_NO_EXISTE:'Esa clave ya no existe. Recarga la respuesta.',
   RP_CLAVE_NO_DESCARTABLE:'Esa clave ya fue promovida, descartada o caducó. Recarga la respuesta.',
@@ -197,6 +201,7 @@ function filaCartera(f){
   var e=ESTADOS[f.estado]||ESTADOS.sin_enviar, sem=f.estado==='respondido'?(f.aplicada_at?'verde':'ambar'):f.estado==='sin_enviar'?'gris':'ambar';
   var fecha=f.enviada_at?'<b>Enviado '+fFecha(f.enviada_at)+'</b>':f.actualizada_at?'<b>Borrador '+fFecha(f.actualizada_at)+'</b>':f.codigo_pedido_at?'<b>Código '+fFecha(f.codigo_pedido_at)+'</b>':'<span class="nd">Sin actividad</span>';
   if(f.aplicada_at)fecha+='<small>Aplicado a la ficha '+fFecha(f.aplicada_at)+'</small>';
+  if(f.invitacion_at&&f.estado!=='respondido')fecha+='<small>'+I('correo','ic-cel')+'Invitación enviada '+fFecha(f.invitacion_at)+'</small>';
   var chips='<span class="estado gris mini pr-plan">'+esc(PLANES[f.plan]||f.plan||'—')+'</span>'+(f.regimen?'<span class="estado gris mini">'+esc(f.regimen)+'</span>':'')
     +(!f.correo_ok?'<span class="estado rojo mini">'+I('alerta','ic-roj')+'Sin correo válido en la ficha</span>':'')+(f.aplicacion_pendiente?'<span class="estado ambar mini">Esperando al Master</span>':'')
     +(f.habilitado===false&&f.correo_ok?'<span class="estado gris mini">Tanda no habilitada</span>':'')
@@ -205,6 +210,8 @@ function filaCartera(f){
   var obj=(f.objetivos||[]).slice(0,3).map(function(k){return OBJ[k]||k;}).join(' · ');
   var bot=f.estado==='respondido'||f.estado==='en_curso'?'<button type="button" class="btn chico'+(f.estado==='respondido'&&!f.aplicada_at?' mrc-destacar':'')+'" data-act="ver" data-cli="'+f.cliente_id+'">'+I('flecha-der')+(f.estado==='respondido'?'Ver respuesta':'Ver borrador')+'</button>'
     :'<button type="button" class="btn sec chico" data-act="ver" data-cli="'+f.cliente_id+'">'+I('ojo','ic-cel')+'Ver</button>';
+  // Invitar: solo si puede entrar y todavía no responde (la base vuelve a validar y limita a 3 al día).
+  if(f.habilitado&&f.estado!=='respondido')bot+='<button type="button" class="btn sec chico" data-act="invitar" data-cli="'+f.cliente_id+'" title="Envía el correo de Preparemos tu Renta al correo de la ficha">'+I('enviar','ic-mor')+(f.invitacion_at?'Reenviar invitación':'Enviar invitación')+'</button>';
   return '<tr class="mrc-fila p-'+sem+'"><td data-l="Cliente"><div class="mrc-cli"><b>'+esc(f.razon_social)+'</b><small class="mrc-mot">'+rutF(f.rut)+'</small><div class="pr-chips">'+chips+'</div>'
       +(obj?'<small class="mrc-sug">'+I('objetivo','ic-ama')+esc(obj)+'</small>':'')+'</div></td>'
     +'<td data-l="Responsable">'+window.GEquipo.celda(f.resp)+'</td>'
@@ -454,6 +461,17 @@ function reabrirOk(btn){
   API.rpc('prep_renta_reabrir',{p_respuesta_id:S.d.respuesta.id,p_motivo:($('prMotivo').value||'').trim()}).then(function(){cerrarModal();toast(I('check','ic-ver')+' Devuelta al cliente.');abrirDetalle(S.d.cliente.id);},
     function(e){btn.disabled=false;$('prMerr').innerHTML=textoError(e);});
 }
+function invitar(id){
+  var f=(S.cart.filas||[]).filter(function(x){return String(x.cliente_id)===String(id);})[0];if(!f)return;
+  modal((f.invitacion_at?'¿Reenviar':'¿Enviar')+' la invitación?','<p class="t2">Se envía desde <b>info@contadoor.cl</b> al correo de la ficha de <b>'+esc(f.razon_social)+'</b> el correo de Preparemos tu Renta: enlace, RUT de la empresa y fecha límite.</p>'
+    +(f.invitacion_at?'<p class="t3">Última invitación: '+fFecha(f.invitacion_at)+'.</p>':''),
+    '<button type="button" class="btn" data-act="invitar-ok" data-cli="'+f.cliente_id+'">'+I('enviar')+'Sí, enviar</button>');
+}
+function invitarOk(btn){
+  btn.disabled=true;
+  API.edge('renta-invitar',{cliente_id:+btn.getAttribute('data-cli')}).then(function(j){cerrarModal();toast(I('check','ic-ver')+' Invitación enviada a '+esc(j.correo||'el correo de la ficha')+'.');cargarCartera();},
+    function(e){btn.disabled=false;$('prMerr').innerHTML=textoError(e);});
+}
 function campana(){
   var k=S.cfg;if(!k)return;
   modal('Campaña Preparemos tu Renta '+(k.periodo||''),
@@ -494,6 +512,8 @@ document.addEventListener('click',function(e){
     case 'reabrir':reabrir();break;
     case 'reabrir-ok':reabrirOk(t);break;
     case 'campana-ok':campanaOk(t);break;
+    case 'invitar':invitar(t.getAttribute('data-cli'));break;
+    case 'invitar-ok':invitarOk(t);break;
     case 'descartar-clave':descartarClave(+t.getAttribute('data-clave'));break;
     case 'descartar-clave-ok':descartarClaveOk(t);break;
     case 'reconciliar-clave':reconciliarClave(+t.getAttribute('data-clave'));break;
