@@ -258,7 +258,6 @@
     var lf = el('label', 'chk'); var iFisc = el('input'); iFisc.type = 'checkbox'; iFisc.id = 'liva-fisc'; lf.appendChild(iFisc); lf.appendChild(doc.createTextNode('Detectado en fiscalización')); ctl.appendChild(lf);
     function boton(txt, ico, id, sec) { var b = el('button', 'liva-btn' + (sec ? ' sec' : '')); b.type = 'button'; b.id = id; b.appendChild(icono(ico)); b.appendChild(doc.createTextNode(txt)); ctl.appendChild(b); return b; }
     var bCalc = boton('Calcular', 'grafico', 'liva-calcular');
-    var bHist = boton('Pedir historial a Cartapra', 'repetir', 'liva-historial', true);
     var bPdf = boton('Exportar PDF', 'descargar', 'liva-pdf', true); bPdf.disabled = true;
     var LD = raiz.GestoorLevDetalle, bXls = null, bBor = null;
     if (LD) {   // DETALLE + BORRADOR F29 (levantamiento-detalle.js)
@@ -272,11 +271,11 @@
       bRect = boton('Si rectificamos todo', 'grafico', 'liva-rectificar-todo'); bRect.disabled = true;
       bRect.addEventListener('click', function () { if (vista && vista.datos) LR.abrir(contexto()); });
     }
-    if (raiz.GestoorHistoriaSII) {   // CARTAPRA-HISTORIA: varios años de compras y ventas de una vez (abre su propio diálogo encima)
-      var bHsii = boton('Historia SII', 'calendario', 'liva-historia-sii', true);
-      bHsii.addEventListener('click', function () { raiz.GestoorHistoriaSII.abrir(cliente, { desde: iDesde.value, hasta: iHasta.value }); });
-    }
     caja.appendChild(ctl);
+    // SII-HISTORIA-AUTO (4-dic): sin botones para traer datos. Gestoor trae solo la historia del SII al conectar la empresa;
+    // aquí solo se informa cuánto hay listo (public.sii_historia_estado). Si la RPC no está, la línea no aparece.
+    var est = el('div', 'liva-msg'); est.id = 'liva-estado-sii'; est.style.display = 'none'; caja.appendChild(est);
+    rpc('sii_historia_estado', { p_cliente_id: Number(cliente.id) }).then(function (e) { textoEstado(est, e); }).catch(function () {});
     var msg = el('div', 'liva-msg', 'Elige el rango y presiona Calcular. Por defecto: los últimos 36 meses cerrados.'); msg.id = 'liva-msg'; caja.appendChild(msg);
     var res = el('div'); res.id = 'liva-res'; caja.appendChild(res);
 
@@ -311,18 +310,6 @@
         });
       }
     }
-    bHist.addEventListener('click', function () {
-      bHist.disabled = true; aviso('Pidiendo a Cartapra lo que falta…');
-      rpc('sii_levantamiento_pedir_historial', { p_cliente_id: Number(cliente.id), p_desde: aAAAAMM(iDesde.value), p_hasta: aAAAAMM(iHasta.value) })
-        .then(function (j) {
-          bHist.disabled = false;
-          var om = j && Number(j.omitidos_no_disponibles) > 0 ? ' (' + j.omitidos_no_disponibles + ' lecturas no se repiten: Cartapra ya respondió que no las tiene)' : '';
-          if (j && j.estado === 'encolado') aviso('Listo: se pidieron ' + j.lecturas + ' lecturas a Cartapra' + om + '. Empiezan en unos 5 minutos y toman cerca de ' + j.minutos_estimados + ' min. Te avisaremos en la campana cuando termine.', 'ver');
-          else if (j && j.estado === 'ya_pedido') aviso('Ya hay un pedido de historial en curso para esta empresa. Te avisaremos en la campana cuando termine.', 'amb');
-          else aviso('No falta nada que pedir para ese rango' + om + ': lo que sigue sin datos, Cartapra no lo tiene.', 'amb');
-        })
-        .catch(function (e) { bHist.disabled = false; aviso(mensajeError(e), 'roj'); });
-    });
     // PDF: primero queda en la bitácora (quién y cuándo); si no se puede registrar, no se exporta (fail-closed).
     bPdf.addEventListener('click', function () {
       if (!vista || !vista.datos) return;
@@ -336,6 +323,18 @@
     doc.body.appendChild(velo);
   }
 
+  function mesTxt(p) { return p ? String(p).slice(4, 6) + '/' + String(p).slice(0, 4) : ''; }
+  function textoEstado(nodo, e) {
+    if (!e) return;
+    var t, c;
+    if (!e.conectada) { t = 'Esta empresa no está conectada al SII: conéctala desde su ficha («Conectar con el SII») y Gestoor traerá su historia solo.'; c = 'amb'; }
+    else {
+      var tot = Number(e.lecturas_total) || 0, ok = Number(e.lecturas_listas) || 0, pct = tot ? Math.floor(ok * 100 / tot) : 100;
+      if (pct >= 100) { t = 'Datos del SII completos desde ' + mesTxt(e.desde) + ' (compras, ventas y honorarios). El mes en curso se actualiza solo varias veces al día.'; c = 'ver'; }
+      else { t = 'Datos del SII: ' + pct + ' % listo desde ' + mesTxt(e.desde) + '. ' + (e.cargando ? 'Gestoor está trayendo lo que falta ahora; ' : 'Gestoor trae lo que falta solo, en las próximas horas; ') + 'vuelve a Calcular más tarde. Lo que el SII no tenga queda como «no disponible».'; c = 'amb'; }
+    }
+    nodo.className = 'liva-msg ' + c; nodo.textContent = t; nodo.style.display = '';
+  }
   function contar(d, e) { return Number((d && d.totales && d.totales.por_estado && d.totales.por_estado[e]) || 0); }
   function nm(n) { return n + (Number(n) === 1 ? ' mes' : ' meses'); }
   function nProv(d) { return contar(d, 'coincidencia_provisional') + contar(d, 'diferencia_preliminar') + contar(d, 'revisar_arrastre'); }

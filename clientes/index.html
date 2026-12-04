@@ -1395,7 +1395,6 @@ function verDetalle(id) {
      + '<small style="display:block;margin-top:4px;opacity:.8">Informe de inicio con el SII y la propuesta de trabajo, para imprimir o guardar en PDF.</small></div>';
   h += '<div id="det-liva"></div>';  // LEVANTAMIENTO-IVA: botón «Levantamiento de IVA» (levantamiento-iva.js; Master y equipo contable)
   h += '<div id="det-hon"></div>';   // HON-1: botón «Honorarios» (honorarios-sii.js; Master y analistas asignados)
-  h += '<div id="det-hist"></div>';  // CARTAPRA-HISTORIA: botón «Historia SII» (historia-sii.js; Master y equipo contable)
   h += '<div id="det-hcar"></div>';  // LIVA-DETALLE-F29: botón «Historial SII» (historial-sii-cargado.js: qué hay cargado por mes; Master y equipo contable)
   h += '<div id="det-sii"></div>';   // Cartapra F1: tarjeta "Datos del SII" (sii-cartapra.js)
   h += '<div id="det-sit"></div>';   // SII-PET (29-11): trámites y cartas del SII VIGENTES con «Marcar atendida» (sii-tramites-ficha.js)
@@ -1406,7 +1405,6 @@ function verDetalle(id) {
   if (window.GestoorSiiTram) GestoorSiiTram.montar(g('det-sit'), c.id);
   if (window.OnbFicha) OnbFicha.montar(g('det-onb'), c.id);
   if (window.GestoorLevIVA) GestoorLevIVA.montar(g('det-liva'), { id: c.id, razon: c.razon, rut: c.rut }, window._contadoorSesion);
-  if (window.GestoorHistoriaSII) GestoorHistoriaSII.montar(g('det-hist'), { id: c.id, razon: c.razon, rut: c.rut }, window._contadoorSesion);
   if (window.GestoorHonorariosSII) GestoorHonorariosSII.montar(g('det-hon'), { id: c.id, razon: c.razon, rut: c.rut }, window._contadoorSesion);
   if (window.GestoorHistorialSII) GestoorHistorialSII.montar(g('det-hcar'), { id: c.id, razon: c.razon, rut: c.rut }, window._contadoorSesion);
   if (window.MCAccesos) window.MCAccesos.montar(g('det-mc'), { id: c.id, razon: c.razon });
@@ -2213,7 +2211,6 @@ function precargarDesdeCotizacion() {
 <script src="levantamiento-rectificar.js"></script>
 <script src="levantamiento-informe.js"></script>
 <script src="historial-sii-cargado.js"></script>
-<script src="historia-sii.js"></script>
 <script src="honorarios-sii.js"></script>
 <script src="../assets/onboarding-pasos.js"></script>
 <script src="onboarding-ficha.js"></script>
