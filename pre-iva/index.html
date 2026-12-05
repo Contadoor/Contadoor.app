@@ -181,7 +181,7 @@
         </section>
 
         <!-- Datos del mes: libros y montos de entrada -->
-        <section class="card acc-DAT" aria-label="Datos del mes">
+        <section class="card acc-DAT" aria-label="Datos del mes" id="pio-datos-mes">
           <div class="h"><h2>Datos <span>del mes</span></h2><small>Al cambiar un dato se guarda solo</small></div>
           <!-- Carga manual de libros: respaldo TEMPORAL mientras se activa la conexión con el SII.
                Interruptor: PIO_CONFIG.cargaManual en operativa-vista.js ('auto' = se oculta cuando la conexión SII está activa). -->
@@ -1769,5 +1769,25 @@ function subirLocales(){
 <script src="operativa-datos.js"></script>
 <script src="operativa-vista.js"></script>
 <script>if(!window.PIO_DEMO)document.write('<script src="../notifications.js"><\/script><script src="../auth.js"><\/script>');</script>
+<script>
+/* 05-12 (Luciano): «Datos del mes» no agrega valor cuando los datos llegan solos del SII (Cartapra): repite lo mismo que el cálculo.
+   La sección se OCULTA si hay datos del SII, y solo aparece cuando hace falta trabajo manual:
+   · la empresa no tiene datos del SII (sin conexión / carga manual), o
+   · falta el remanente del mes anterior y hay que ingresarlo a mano.
+   Los campos siguen existiendo (los usa el cálculo); solo no se muestran. */
+(function(){
+  function sync(){
+    var sec=document.getElementById('pio-datos-mes'), sii=document.getElementById('pio-sii-cartapra'), rem=document.getElementById('pio-rem-man');
+    if(!sec||!sii)return;
+    sec.hidden=!sii.hidden&&!(rem&&!rem.hidden);
+  }
+  function iniciar(){
+    var obs=new MutationObserver(sync);
+    ['pio-sii-cartapra','pio-rem-man'].forEach(function(id){var e=document.getElementById(id);if(e)obs.observe(e,{attributes:true,attributeFilter:['hidden']});});
+    sync();
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',iniciar);else iniciar();
+})();
+</script>
 </body>
 </html>
