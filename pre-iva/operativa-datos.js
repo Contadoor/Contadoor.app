@@ -5,7 +5,7 @@
      · clientes (iva_condicion, regimen)                         → empresa exenta de IVA / caso de renta
      · RPC sapi_frescura (gestoor-backend PR #57, aún NO instalado) → estado de sincronización con el SII
          404 / PGRST202 / 42883 = "Conexión con el SII pendiente de activación" (no es un error)
-     · rcv_resumenes + rcv_documentos (snapshot más reciente por período y libro) → documentos y totales del SII
+     · 05-12: RPC sii_documentos_periodo (Cartapra) → documentos y totales del SII; sin la RPC, rcv_resumenes + rcv_documentos (antes)
      · reportes_mensuales (mes contable con estado_contable = 'completado'; procesado_at solo trazabilidad) y preiva_historial (enviados) → historial de 6 meses
      · renta_casos + RPC renta_e1_proyeccion_vigente (igual que pir/proyeccion.js) → proyección de renta de MiRenta
      · 27-11 PRE-IVA VIVO: RPC preiva_historial_vivo (pre-iva/preiva-vivo.js) → historial de 6 meses desde los datos del SII que trae
@@ -65,7 +65,54 @@ function mapDoc(d){
     fecha_acuse:d.fecha_acuse||null,fecha_reclamo:d.fecha_reclamo||null,acuse:d.acuse_recibo===true,estado:d.estado||'',
     neto:num(d.monto_neto)||0,exento:num(d.monto_exento)||0,iva:(compra&&num(d.monto_iva_recuperable)!=null?num(d.monto_iva_recuperable):num(d.monto_iva))||0,total:num(d.monto_total)||0};
 }
+/* 05-12 · Documentos desde Cartapra (sii.rcv_documentos) vía la RPC sii_documentos_periodo (la misma del Levantamiento de IVA):
+   ya no dependen de que alguien pida «Actualizar desde el SII». Mes actual + 6 anteriores (para las reglas de comportamiento).
+   Compras: registro = aceptada · reclamado = reclamada · pendiente = en plazo (Cartapra no trae la fecha de recepción: se usa la
+   de emisión, que deja el plazo igual o más corto, nunca más largo) · no_incluir = fuera (no forma parte del crédito).
+   Sin la RPC instalada (PGRST202/404) → lectura anterior (rcv_resumenes). */
+var TIPOS_DTE={29:'Factura de inicio',30:'Factura',32:'Factura exenta',33:'Factura electrónica',34:'Factura exenta electrónica',35:'Boleta',38:'Boleta exenta',
+  39:'Boleta electrónica',41:'Boleta exenta electrónica',43:'Liquidación factura',45:'Factura de compra',46:'Factura de compra electrónica',48:'Comprobante de pago',
+  52:'Guía de despacho',55:'Nota de débito',56:'Nota de débito electrónica',60:'Nota de crédito',61:'Nota de crédito electrónica',110:'Factura de exportación',
+  111:'Nota de débito de exportación',112:'Nota de crédito de exportación',914:'Declaración de ingreso (DIN)'};
+function abs(v){var x=num(v);return x==null?0:Math.abs(x);}
+function mapCartapra(x,per,libro){
+  var t=Number(x.tipo_dte), est=String(x.estado||''), compra=libro==='compras';
+  return {periodo:per,libro:libro,tipo_dte:t,label:TIPOS_DTE[t]||('Tipo '+t),folio:x.folio==null?'':String(x.folio),rut:x.rut||'',razon:x.razon_social||'',
+    fecha:x.fecha||null,fecha_recepcion:compra&&est==='pendiente'?(x.fecha||null):null,fecha_acuse:null,fecha_reclamo:null,
+    acuse:compra&&est==='registro',estado:est,neto:abs(x.neto),exento:abs(x.exento),iva:abs(x.iva),total:abs(x.total)};
+}
+function libroCartapra(cli,per,libro){
+  return rpc('sii_documentos_periodo',{p_cliente_id:Number(cli.id),p_periodo:per.replace('-',''),p_libro:libro==='compras'?'compra':'venta'}).then(function(r){
+    r=r||{};
+    var docs=(r.documentos||[]).filter(function(x){return !(libro==='compras'&&x.estado==='no_incluir');}).map(function(x){return mapCartapra(x,per,libro);});
+    var con=r.conexion&&r.conexion.estado;
+    return {docs:docs,datosAl:r.datos_al||null,truncado:!!r.truncado,hay:!!(r.datos_al||docs.length)&&con!=='sin_conexion'};
+  });
+}
+function resumenDe(lista){
+  var o={};lista.forEach(function(d){var t=o[d.tipo_dte]=o[d.tipo_dte]||{n:0,neto:0,exento:0,iva:0,total:0,label:d.label};
+    t.n++;t.neto+=d.neto;t.exento+=d.exento;t.iva+=d.iva;t.total+=d.total;});
+  return o;
+}
 function documentos(cli,per){
+  var pers=previos(per).concat([per]);
+  return Promise.all(pers.map(function(p){return Promise.all([libroCartapra(cli,p,'ventas'),libroCartapra(cli,p,'compras')]);})).then(function(rs){
+    var base={disponible:false,resumen:{},consultaAt:null,actual:{ventas:[],compras:[]},previos:{},meses:pers,fuente:'cartapra',truncado:false,incompleto:false};
+    rs.forEach(function(par,i){
+      var p=pers[i], v=par[0], c=par[1], hay=v.hay||c.hay;
+      if(v.truncado||c.truncado){base.truncado=true;base.incompleto=true;}
+      if(hay)base.resumen[p]={ventas:resumenDe(v.docs),compras:resumenDe(c.docs)};
+      if(p===per){base.actual={ventas:v.docs,compras:c.docs};base.disponible=hay;
+        base.consultaAt=[v.datosAl,c.datosAl].filter(Boolean).sort()[0]||null;}
+      else base.previos[p]={ventas:v.docs,compras:c.docs,conSnapshot:hay};
+    });
+    return base;
+  },function(e){
+    if(noInstalada(e))return documentosSnapshot(cli,per);
+    return {disponible:false,error:e.message||'error de lectura',actual:{ventas:[],compras:[]},previos:{},resumen:{}};
+  });
+}
+function documentosSnapshot(cli,per){
   var pers=previos(per).concat([per]);
   return get('rcv_resumenes?cliente_id=eq.'+encodeURIComponent(cli.id)+'&periodo=in.'+lista(pers)+'&select='+COLS_RES+'&order=snapshot_id.desc&limit=2000').then(function(res){
     res=res||[];
