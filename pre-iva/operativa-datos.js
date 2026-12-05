@@ -79,10 +79,10 @@ function mapCartapra(x,per,libro){
   var t=Number(x.tipo_dte), est=String(x.estado||''), compra=libro==='compras';
   return {periodo:per,libro:libro,tipo_dte:t,label:TIPOS_DTE[t]||('Tipo '+t),folio:x.folio==null?'':String(x.folio),rut:x.rut||'',razon:x.razon_social||'',
     fecha:x.fecha||null,fecha_recepcion:compra&&est==='pendiente'?(x.fecha||null):null,fecha_acuse:null,fecha_reclamo:null,
-    acuse:compra&&est==='registro',estado:est,neto:abs(x.neto),exento:abs(x.exento),iva:abs(x.iva),total:abs(x.total)};
+    acuse:compra&&est==='registro',estado:est,neto:abs(x.neto),exento:abs(x.exento),iva:abs(x.iva),total:abs(x.total),retencion:abs(x.retencion)};
 }
 function libroCartapra(cli,per,libro){
-  return rpc('sii_documentos_periodo',{p_cliente_id:Number(cli.id),p_periodo:per.replace('-',''),p_libro:libro==='compras'?'compra':'venta'}).then(function(r){
+  return rpc('sii_documentos_periodo',{p_cliente_id:Number(cli.id),p_periodo:per.replace('-',''),p_libro:libro==='compras'?'compra':libro==='honorarios'?'honorarios':'venta'}).then(function(r){
     r=r||{};
     var docs=(r.documentos||[]).filter(function(x){return !(libro==='compras'&&x.estado==='no_incluir');}).map(function(x){return mapCartapra(x,per,libro);});
     var con=r.conexion&&r.conexion.estado;
@@ -106,7 +106,9 @@ function documentos(cli,per){
         base.consultaAt=[v.datosAl,c.datosAl].filter(Boolean).sort()[0]||null;}
       else base.previos[p]={ventas:v.docs,compras:c.docs,conSnapshot:hay};
     });
-    return base;
+    // 05-12 · Boletas de honorarios recibidas del mes (solo listado; un error aquí no bota ventas ni compras)
+    return libroCartapra(cli,per,'honorarios').then(function(h){base.actual.honorarios=h.docs;if(h.truncado)base.honTruncado=true;return base;},
+      function(e){base.actual.honorarios=[];base.honError=e.message||'error de lectura';return base;});
   },function(e){
     if(noInstalada(e))return documentosSnapshot(cli,per);
     return {disponible:false,error:e.message||'error de lectura',actual:{ventas:[],compras:[]},previos:{},resumen:{}};

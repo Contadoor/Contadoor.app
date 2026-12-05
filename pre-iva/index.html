@@ -281,6 +281,7 @@
           <div class="g-seg pio-tabs" role="tablist" aria-label="Libro">
             <button type="button" class="fb on" role="tab" aria-selected="true" data-libro="ventas">Ventas emitidas <b id="pio-n-ventas">0</b></button>
             <button type="button" class="fb" role="tab" aria-selected="false" data-libro="compras">Compras recibidas <b id="pio-n-compras">0</b></button>
+            <button type="button" class="fb" role="tab" aria-selected="false" data-libro="honorarios">Honorarios <b id="pio-n-hon">0</b></button>
           </div>
           <input type="search" id="pio-docs-q" placeholder="Buscar folio, RUT o razón social…" aria-label="Buscar documentos">
           <select id="pio-docs-tipo" aria-label="Filtrar por tipo de documento"><option value="">Todos los tipos</option></select>
@@ -293,7 +294,7 @@
     </div>
 
     <!-- Nómina rápida del mes (la vista completa es la Cartera de Pre-IVA) -->
-    <details class="card pio-nom" id="anchor-nomina">
+    <details class="card pio-nom" id="anchor-nomina" hidden>
       <summary>Nómina rápida del mes <small>Planes Asesoría y Estratégico · la vista completa está en la Cartera</small><i class="pio-chev" aria-hidden="true"></i></summary>
       <div class="pio-nom-cuerpo">
         <div class="pio-nom-fil">

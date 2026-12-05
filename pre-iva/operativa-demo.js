@@ -155,6 +155,8 @@
       if(qs.get('cartapra')!=='1')return resp(404,{code:'PGRST202',message:'Could not find the function public.sii_documentos_periodo'});
       var bD={};try{bD=JSON.parse(opts.body||'{}');}catch(e){}
       var pD=String(bD.p_periodo), pDb=pD.slice(0,4)+'-'+pD.slice(4), libD=bD.p_libro==='compra'?'compras':'ventas', outD=[];
+      if(bD.p_libro==='honorarios'){var hD=String(bD.p_cliente_id)==='1'?[{folio:'412',fecha:pDb+'-03',rut:'DEMO-H01',razon_social:'Profesional Demo Uno',total:800000,retencion:122000,estado:'vigente'},{folio:'88',fecha:pDb+'-04',rut:'DEMO-H02',razon_social:'Profesional Demo Dos',total:450000,retencion:68625,estado:'vigente'},{folio:'89',fecha:pDb+'-04',rut:'DEMO-H02',razon_social:'Profesional Demo Dos',total:450000,retencion:68625,estado:'anulada'}]:[];
+        return resp(200,{cliente_id:bD.p_cliente_id,periodo:pD,libro:'honorarios',conexion:{estado:'conectada'},datos_al:new Date(hoy.getTime()-2*3600e3).toISOString(),total_documentos:hD.length,truncado:false,documentos:hD});}
       Object.keys(DOCS).forEach(function(s){DOCS[s].forEach(function(x){
         if(String(x.cliente_id)!==String(bD.p_cliente_id)||x.periodo!==pDb||x.tipo!==libD)return;
         outD.push({tipo_dte:x.tipo_dte,folio:x.folio,fecha:x.fecha_emision,rut:x.rut_contraparte,razon_social:x.razon_social_contraparte,
