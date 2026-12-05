@@ -134,7 +134,7 @@ body.g-mod-piv{--grad:linear-gradient(160deg,#A4599C,#803889);--lila:#C77BC9;--l
 .g-mod-piv .btn:disabled{opacity:.45;cursor:not-allowed;filter:none}
 .g-mod-piv .pvc-sii b{color:var(--t1)}
 /* Responsivo: en pantallas angostas cada fila pasa a tarjeta */
-@media (max-width:1240px){.g-mod-piv .pvc-tot{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:1000px){.g-mod-piv .pvc-tot{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:1100px){
   .g-mod-piv .pvc-tabla-box{border:0;background:none;overflow:visible}
   .g-mod-piv table.pvc-tabla,.g-mod-piv table.pvc-tabla tbody,.g-mod-piv table.pvc-tabla tr,.g-mod-piv table.pvc-tabla td{display:block;width:auto}

@@ -1177,6 +1177,19 @@ function buildReporteHTML(){
   }
   return html;
 }
+// 05-12 (Luciano): pie con la FOTO del analista del cliente + firma corporativa (plantilla aprobada 22-oct, correos_muestras/1_preiva).
+// Firma el analista contable asignado al cliente; si no hay, quien prepara el Pre-IVA. Sin foto → iniciales.
+function firmaAnalistaPreIVA(c,u){
+  var nom=(c&&c.analistaContable)||(u&&u.nombre)||'Equipo Contadoor';
+  var G=window.GEquipo, url=G&&G.foto?G.foto(nom):null, ini=G&&G.iniciales?G.iniciales(nom):'C';
+  var av=url?'<img src="'+hesc(new URL(url,location.href).href)+'" width="60" height="60" alt="'+hesc(nom)+'" style="display:block;width:60px;height:60px;border-radius:50%;object-fit:cover;border:2px solid #924893">'
+            :'<div style="width:60px;height:60px;border-radius:50%;background:#924893;color:#fff;font:800 20px/60px -apple-system,Segoe UI,sans-serif;text-align:center">'+hesc(ini)+'</div>';
+  return '<div style="padding:18px 28px;background:#FAF7FA;border-top:1px solid #EEE4EF"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>'
+    +'<td style="vertical-align:middle;padding-right:16px">'+av+'</td>'
+    +'<td style="vertical-align:middle"><div style="font-size:16px;font-weight:700;color:#1A0A1B">'+hesc(nom)+'</div>'
+    +'<div style="font-size:12.5px;color:#5C4A5D;margin-top:2px">Equipo contable · Contadoor</div>'
+    +'<div style="font-size:12.5px;font-weight:700;color:#924893;margin-top:4px">Responde este correo y me llega directo a mí.</div></td></tr></table></div>';
+}
 function htmlVistaPrevia(paraPdf){
   if(!_clienteActual){alert('Selecciona un cliente primero.');return null;}
   if(motivoBloqueoEnvio()){alert(motivoBloqueoEnvio());return null;}
@@ -1199,8 +1212,8 @@ function htmlVistaPrevia(paraPdf){
     +'<div style="padding:12px 28px;background:#FAF7FA;border-bottom:1px solid #EEE4EF;font-size:12.5px;color:#5C4A5D"><strong style="color:#1A0A1B">🏢 '+hesc(c.razonSocial||c.rut)+'</strong> · RUT '+hesc(c.rut)+' · 📅 '+perMin+'</div>'
     +'<div style="padding:22px 28px 18px;border-bottom:1px solid #eee"><p style="font-size:16px;color:#1A0A1B;font-weight:700;margin:0 0 6px">Hola '+hesc(contacto)+' 👋</p><p style="font-size:13.5px;color:#4A3B4D;line-height:1.65;margin:0 0 14px">Preparamos tu <strong style="color:#924893">Proyección de IVA · '+periodo+'</strong> con la información disponible a hoy, para que sepas <strong>cuánto pagarías</strong> y decidas <strong>a tiempo</strong>.</p><a href="https://wa.me/'+waNum+'?text='+waMsg+'" style="display:inline-block;border:1.5px solid #D9C6DC;color:#924893;border-radius:999px;padding:9px 18px;font-size:13px;font-weight:700;text-decoration:none">💬 WhatsApp</a></div>'
     +html
-    +'<div style="padding:16px 28px;background:#FAF7FA;border-top:1px solid #EEE4EF"><div style="font-size:15px;font-weight:700;color:#1A0A1B">'+hesc(u.nombre||'Contadoor')+'</div><div style="font-size:12.5px;color:#5C4A5D;margin-top:2px">Tu analista en Contadoor</div></div>'
-    +'<div style="padding:14px 28px;background:#17091A;color:#E3CFE5;font-size:11px;line-height:1.6"><strong style="color:#fff">Asesorías Contadoor Ltda.</strong> · contadoor.cl<br>Esta proyección es informativa y puede variar al cierre del período.</div>'
+    +firmaAnalistaPreIVA(c,u)
+    +'<div style="padding:14px 28px;background:#17091A;color:#E3CFE5;font-size:11px;line-height:1.6"><strong style="color:#fff">Asesorías Contadoor Ltda.</strong> · <a href="https://contadoor.cl" style="color:#E3B5E5;text-decoration:none">contadoor.cl</a><br>Esta proyección es informativa y puede variar al cierre del período.<br>Recibes esta información porque eres cliente de Contadoor.</div>'
     +'</div></body></html>';
   return full;
 }
