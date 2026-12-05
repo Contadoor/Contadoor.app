@@ -151,6 +151,16 @@
       var ac=bA.p_anio_tributario-1, ms=[];for(var g=1;g<=12;g++){var pp=ac+z(g), dec=pp<PER.replace('-','');ms.push({periodo:pp,f29:dec?{folio:9200000000+g,ppm:118750,base_ppm:9500000,tasa_ppm:1.25,montos:true}:null});}
       return resp(200,{conexion:{estado:'conectada'},anio_comercial:ac,meses:ms});
     }
+    if(tabla==='rpc/sii_documentos_periodo'){   // 05-12 (demo): documentos desde Cartapra; solo con &cartapra=1
+      if(qs.get('cartapra')!=='1')return resp(404,{code:'PGRST202',message:'Could not find the function public.sii_documentos_periodo'});
+      var bD={};try{bD=JSON.parse(opts.body||'{}');}catch(e){}
+      var pD=String(bD.p_periodo), pDb=pD.slice(0,4)+'-'+pD.slice(4), libD=bD.p_libro==='compra'?'compras':'ventas', outD=[];
+      Object.keys(DOCS).forEach(function(s){DOCS[s].forEach(function(x){
+        if(String(x.cliente_id)!==String(bD.p_cliente_id)||x.periodo!==pDb||x.tipo!==libD)return;
+        outD.push({tipo_dte:x.tipo_dte,folio:x.folio,fecha:x.fecha_emision,rut:x.rut_contraparte,razon_social:x.razon_social_contraparte,
+          neto:x.monto_neto,exento:x.monto_exento,iva:x.monto_iva,total:x.monto_total,estado:libD==='compras'?(x.fecha_acuse?'registro':'pendiente'):'registro',signo:+x.tipo_dte===61?-1:1});});});
+      return resp(200,{cliente_id:bD.p_cliente_id,periodo:pD,libro:bD.p_libro,conexion:{estado:'conectada'},datos_al:new Date(hoy.getTime()-2*3600e3).toISOString(),total_documentos:outD.length,truncado:false,documentos:outD});
+    }
     if(tabla==='rpc/sii_preiva_periodo'){   // SII-PREIVA-F2b (demo): solo con &cartapra=1; si no, como si la RPC no estuviera instalada
       if(qs.get('cartapra')!=='1')return resp(404,{code:'PGRST202',message:'Could not find the function public.sii_preiva_periodo'});
       var bS={};try{bS=JSON.parse(opts.body||'{}');}catch(e){}

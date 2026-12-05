@@ -408,13 +408,13 @@ function pintarDocs(x){
   var lista=(docs&&docs.actual&&docs.actual[libro])||[], res=((docs&&docs.resumen&&docs.resumen[x.P.db])||{})[libro]||{};
   pon('pio-n-ventas',String(((docs&&docs.actual&&docs.actual.ventas)||[]).length));pon('pio-n-compras',String(((docs&&docs.actual&&docs.actual.compras)||[]).length));
   if(!cambio('docs',[S.key,libro,S.q,S.tipo,S.acuse,S.lim,lista.length,docs&&docs.disponible,hoy]))return;
-  pon('pio-docs-fuente',docs&&docs.consultaAt?'RCV del SII · consulta del '+fDMH(docs.consultaAt):'RCV del SII');
+  pon('pio-docs-fuente',docs&&docs.consultaAt?'RCV del SII · datos al '+fDMH(docs.consultaAt):'RCV del SII');
   // Opciones de tipo
   var sel=$('pio-docs-tipo'), tipos={};lista.forEach(function(d){tipos[d.tipo_dte]=d.label;});Object.keys(res).forEach(function(k){if(!tipos[k])tipos[k]=res[k].label||('Tipo '+k);});
   if(sel){var cur=S.tipo;sel.innerHTML='<option value="">Todos los tipos</option>'+Object.keys(tipos).sort(function(a,b){return a-b;}).map(function(k){return '<option value="'+esc(k)+'"'+(String(cur)===k?' selected':'')+'>'+esc(k+' · '+tipos[k])+'</option>';}).join('');}
   var tot=$('pio-docs-tot');
   if(!docs||docs.error){tabla.innerHTML='<div class="aviso gris">'+icono('alerta')+'<span>No se pudieron leer los documentos del SII'+(docs&&docs.error?': '+esc(docs.error):'')+'.</span></div>';if(tot)tot.innerHTML='';return;}
-  if(!docs.disponible){tabla.innerHTML='<div class="aviso gris pio-vacio">'+icono('contable')+'<span>'+(S.D.sii&&S.D.sii.estado==='pendiente'?'<b>Disponible cuando se active la conexión con el SII.</b> Por ahora no hay documentos del SII para este período.':'<b>Sin documentos del SII para este período.</b> Actualiza desde el SII para traer el RCV.')+'</span></div>';if(tot)tot.innerHTML='';return;}
+  if(!docs.disponible){tabla.innerHTML='<div class="aviso gris pio-vacio">'+icono('contable')+'<span>'+(S.D.sii&&S.D.sii.estado==='pendiente'?'<b>Disponible cuando se active la conexión con el SII.</b> Por ahora no hay documentos del SII para este período.':'<b>Aún no hay documentos del SII para este período.</b> Se actualizan solos varias veces al día desde el SII (Cartapra).')+'</span></div>';if(tot)tot.innerHTML='';return;}
   // Estado de acuse (compras)
   var filas=lista.map(function(d){return {d:d,a:libro==='compras'&&R?R.estadoAcuse(d,hoy):null};});
   var q=S.q.toLowerCase();
