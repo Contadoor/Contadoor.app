@@ -188,3 +188,8 @@ body.g-mod-piv{--grad:linear-gradient(160deg,#A4599C,#803889);--lila:#C77BC9;--l
 .g-mod-piv table.pvc-tabla td.num{white-space:normal}
 .g-mod-piv table.pvc-tabla td.num b{white-space:nowrap}
 .g-mod-piv table.pvc-tabla td{padding-left:5px;padding-right:5px}
+/* 05-12: variación vs el mes anterior (▲ sube = rojo, ▼ baja = verde) */
+.g-mod-piv .pvc-col small.pvc-var{font:800 11.5px var(--txt);white-space:nowrap;padding:1px 7px;border-radius:999px;margin-top:2px}
+.g-mod-piv .pvc-col small.pvc-var.sube{color:var(--rojo);background:rgba(224,122,110,.12)}
+.g-mod-piv .pvc-col small.pvc-var.baja{color:var(--verde);background:rgba(95,207,156,.12)}
+.g-mod-piv .pvc-col small.pvc-var.igual{color:var(--t2);background:rgba(255,255,255,.06)}

@@ -126,7 +126,7 @@ var EST={
 };
 function vivoOk(){return S.vivoEstado==='ok'&&!!S.vivo;}
 var FILTROS=[['todos','Todos'],['pendientes','Pendientes'],['revisar','Por revisar'],['borradores','Borradores'],['enviados','Enviados'],['remanente','Con remanente'],['noinc','No incluidos']];
-var FILTROS_VIVO=[['todos','Todos'],['vivos','Estimados'],['enviados','Enviados'],['sinconexion','Sin conexión al SII'],['faltarem','Falta remanente'],['pendcompras','Compras pendientes'],['remanente','Con remanente'],['noinc','Fuera del plan']];
+var FILTROS_VIVO=[['todos','Todos'],['vivos','Estimados'],['enviados','Enviados'],['sinconexion','Sin conexión al SII'],['faltarem','Falta remanente'],['variacion','Variación notoria'],['pendcompras','Compras pendientes'],['remanente','Con remanente'],['noinc','Fuera del plan']];
 function filtrosActivos(){return vivoOk()?FILTROS_VIVO:FILTROS;}
 var NOTA_SII='Disponible cuando se active la conexión con el SII';
 var ORDENES=[['prioridad','Prioridad (pendientes primero)'],['f29','Mayor F29 estimado'],['iva','Mayor IVA · así vamos'],['ivaEst','Mayor IVA estimado a fin de mes'],['envio','Envío más reciente'],['nombre','Cliente (A–Z)'],['resp','Responsable']];
@@ -186,6 +186,32 @@ function cargarAnterior(per,tok){
   },function(){});
 }
 function conPagar(){return S.per===perHoy();}
+/* 05-12 (Luciano): flecha tipo bolsa en el F29 estimado vs el F29 del MES ANTERIOR (declarado en el SII si ya está; si no, su estimado).
+   Sube = paga más (rojo) · baja = paga menos (verde). Ojo: el mes en curso es «a la fecha», el anterior es el mes completo. */
+function f29Anterior(f){
+  var a=S.vivoAnt?(S.vivoAnt.porId[f.id]||null):null;if(!a)return null;
+  if(a.f29Declarado&&a.f29Declarado.montos&&a.f29Declarado.total!=null)return a.f29Declarado.total;
+  if(!a.conectado||!a.hayDatos)return null;
+  return f.exenta&&a.ppm!=null?a.ppm:(a.total!=null?a.total:null);
+}
+/* Alerta de variación NOTORIA (05-12, Luciano). El mes en curso es «a la fecha» y el anterior es el mes completo, por eso:
+   · SUBE ≥ 30 % y ≥ $100.000 → alerta siempre (ya supera el mes anterior completo).
+   · BAJA ≥ 50 % y ≥ $100.000 → alerta solo desde el día 24 (antes es normal que vaya más bajo). */
+var ALERTA_SUBE=30, ALERTA_BAJA=50, ALERTA_MIN=100000, ALERTA_DIA_BAJA=24;
+function variacionMes(f){
+  var cur=f.f29, ant=f29Anterior(f);if(cur==null||ant==null||!(ant>0))return null;
+  var p=Math.round((cur-ant)/ant*100), dif=cur-ant, dia=+(new Date().toLocaleString('en-CA',{timeZone:'America/Santiago',day:'numeric'}));
+  var alerta=(p>=ALERTA_SUBE&&dif>=ALERTA_MIN)||(p<=-ALERTA_BAJA&&-dif>=ALERTA_MIN&&(S.per!==perHoy()||dia>=ALERTA_DIA_BAJA));
+  return {p:p,ant:ant,alerta:alerta};
+}
+function flechaMes(f){
+  var cur=f.f29, ant=f29Anterior(f), mes=MESES[+perMover(S.per,-1).slice(5,7)-1].slice(0,3).toLowerCase();
+  if(cur==null||ant==null)return '';
+  if(!(ant>0))return cur>0?'<small class="pvc-var sube" title="El mes anterior fue $0">▲ nuevo vs '+esc(mes)+'</small>':'';
+  var p=Math.round((cur-ant)/ant*100), txt=(p>0?'+':p<0?'−':'')+Math.abs(p).toLocaleString('es-CL')+' %';
+  var cls=p>0?'sube':p<0?'baja':'igual', fl=p>0?'▲':p<0?'▼':'=';
+  return '<small class="pvc-var '+cls+'" title="F29 de '+esc(mes)+': '+esc(clpT(ant))+'">'+fl+' '+txt+' vs '+esc(mes)+'</small>';
+}
 function celdaPagar(f){
   var a=S.vivoAnt?(S.vivoAnt.porId[f.id]||null):null, pa=perMover(S.per,-1), d=diasA(vencF29(pa));
   if(!a)return '<span class="nd">No disponible</span>';
@@ -272,6 +298,8 @@ function filas(){
       if(f.estado==='SIN_CONEXION')f.motivos.push('conecta la empresa en Cartapra para tener su Pre-IVA vivo');
       else if(f.v.conectado&&!f.v.hayDatos)f.motivos.push('Cartapra aún no trae compras ni ventas de este mes');
       if(f.remFalta)f.motivos.push('remanente: '+f.remFalta);
+      var vm=f.v.conectado&&f.v.hayDatos?variacionMes(f):null;f.alertaVar=!!(vm&&vm.alerta);
+      if(f.alertaVar)f.motivos.push('⚠ el F29 '+(vm.p>0?'sube':'baja')+' '+Math.abs(vm.p).toLocaleString('es-CL')+' % vs '+MESES[+perMover(S.per,-1).slice(5,7)-1]+' ('+clpT(vm.ant)+'): revisar');
       if(f.v.pendientes.n>0)f.motivos.push(f.v.pendientes.n+' compra'+(f.v.pendientes.n===1?'':'s')+' pendiente'+(f.v.pendientes.n===1?'':'s')+' en el SII');
       if(f.v.conectado&&f.v.hayDatos&&!f.v.coberturaCompleta)f.motivos.push('el SII aún no entrega completo este mes');
       if(f.estado!=='ENVIADO'&&f.estado!=='NO_INCLUIDO'){if(dias<0)f.motivos.push('el F29 de este mes ya venció');else if(dias<=3)f.motivos.push(dias===0?'el F29 vence hoy':'el F29 vence en '+dias+' día'+(dias===1?'':'s'));}
@@ -303,6 +331,7 @@ function pasaFiltro(f,filtro){
     case 'vivos':return f.estado==='VIVO';
     case 'sinconexion':return f.estado==='SIN_CONEXION';
     case 'faltarem':return !!f.remFalta;
+    case 'variacion':return !!f.alertaVar;
     case 'pendcompras':return !!(f.v&&f.v.pendientes.n>0);
   }
   return true;
@@ -332,7 +361,7 @@ function visibles(todas){
 }
 function totales(fs){
   var t={n:fs.length,env:0,bor:0,pend:0,noinc:0,sinc:0,rev:0,iva:0,rem:0,f29:0,nIva:0,nF29:0,conFila:0,vivo:0,sinCon:0,faltaRem:0,
-    enPlan:0,envPlan:0,porEnviar:0,sinDatos:0,atencion:0,fuera:0};
+    enPlan:0,envPlan:0,porEnviar:0,sinDatos:0,atencion:0,fuera:0,varN:0};
   fs.forEach(function(f){
     if(f.estado==='ENVIADO')t.env++;else if(f.estado==='BORRADOR')t.bor++;else if(f.estado==='CALCULADO'||f.estado==='ACUSE')t.rev++;else if(f.estado==='PENDIENTE')t.pend++;else if(f.estado==='NO_INCLUIDO')t.noinc++;
     else if(f.estado==='VIVO')t.vivo++;else if(f.estado==='SIN_CONEXION')t.sinCon++;else t.sinc++;
@@ -340,7 +369,8 @@ function totales(fs){
     // 05-12: indicadores de gestión (cantidades, no montos)
     if(f.incluye===false)t.fuera++;else{t.enPlan++;if(f.estado==='ENVIADO')t.envPlan++;else if(f.estado!=='NO_INCLUIDO')t.porEnviar++;}
     if(f.v&&f.v.conectado&&!f.v.hayDatos)t.sinDatos++;
-    if(f.estado==='SIN_CONEXION'||f.remFalta||(f.v&&f.v.conectado&&!f.v.hayDatos))t.atencion++;
+    if(f.alertaVar)t.varN++;
+    if(f.estado==='SIN_CONEXION'||f.remFalta||f.alertaVar||(f.v&&f.v.conectado&&!f.v.hayDatos))t.atencion++;
     if(f.v?f.v.hayDatos:f.h){t.conFila++;   // con el Pre-IVA vivo cuentan las empresas con datos del SII (no solo las guardadas)
       if(f.iva!=null){t.nIva++;if(f.iva>0)t.iva+=f.iva;else if(f.iva<0)t.rem+=-f.iva;}
       if(f.f29!=null){t.nF29++;t.f29+=f.f29;}
@@ -392,7 +422,7 @@ function render(){
     +'<div class="pvc-k '+(dias<0?'rojo':dias<=3?'ambar':'lila')+'"><small>Días al vencimiento del F29</small><b>'+vencTxt+'</b><span>'+esc(vencSub)+'</span></div>'
     +'<div class="pvc-k '+(t.porEnviar?'ambar':'verde')+'"><small>Faltan por enviar</small><b>'+entero(t.porEnviar)+'</b><span>de '+entero(t.enPlan)+' cliente'+(t.enPlan===1?'':'s')+' con Pre-IVA en su plan'+(rNom?' · '+esc(rNom):'')+'</span></div>'
     +'<div class="pvc-k verde"><small>Enviados</small><b>'+entero(t.envPlan)+'</b><span>'+(t.enPlan?Math.floor(t.envPlan/t.enPlan*100).toLocaleString('es-CL')+' % de los que van al cliente':'ya los tiene el cliente')+'</span></div>'
-    +(VV?'<div class="pvc-k '+(t.atencion?'rojo':'verde')+'"><small>Requieren atención</small><b>'+entero(t.atencion)+'</b><span>'+([t.sinCon?entero(t.sinCon)+' sin conexión al SII':'',t.faltaRem?entero(t.faltaRem)+' sin remanente del mes anterior':'',t.sinDatos?entero(t.sinDatos)+' sin datos del mes':''].filter(Boolean).join(' · ')||'todo en orden')+'</span></div>'
+    +(VV?'<div class="pvc-k '+(t.atencion?'rojo':'verde')+'"><small>Requieren atención</small><b>'+entero(t.atencion)+'</b><span>'+([t.sinCon?entero(t.sinCon)+' sin conexión al SII':'',t.faltaRem?entero(t.faltaRem)+' sin remanente del mes anterior':'',t.sinDatos?entero(t.sinDatos)+' sin datos del mes':'',t.varN?entero(t.varN)+' con variación notoria':''].filter(Boolean).join(' · ')||'todo en orden')+'</span></div>'
         :'<div class="pvc-k rojo"><small>Pendientes</small><b>'+entero(t.pend)+'</b><span>sin Pre-IVA este mes'+(t.bor?' · '+entero(t.bor)+' borrador'+(t.bor===1?'':'es'):'')+'</span></div>')
     +'<div class="pvc-k ancho"><small>Avance del mes</small>'
       +(VV?'<div class="pvc-av"><div class="pvc-av-barra" role="img" aria-label="'+esc(entero(t.env)+' enviados, '+entero(t.vivo)+' estimados desde Cartapra y '+entero(t.sinCon)+' sin conexión al SII de '+entero(incluidos)+' clientes con Pre-IVA')+'">'
@@ -420,7 +450,7 @@ function render(){
     +'<button type="button" class="btn sec chico" data-act="csv">'+I('descargar','ic-ver')+'Descargar cartera (Excel/CSV)</button></div>';
   if(!fs.length)h+='<div class="aviso gris">'+I('info','ic-cel')+'<span>'+(todas.length?'Ningún cliente coincide con la búsqueda o el filtro.':'No hay clientes activos en tu cartera.')+'</span></div>';
   else h+='<div class="pvc-tabla-box"><table class="pvc-tabla"><caption class="sr">Cartera de Pre-IVA de '+esc(perTxt(S.per))+': una fila por cliente</caption><thead><tr>'
-    +'<th scope="col">Cliente</th><th scope="col">'+(VV?'Estado del cálculo':'Último guardado o envío')+'</th><th scope="col">Fuente · SII</th><th scope="col" class="num">'+(S.per===perHoy()?'📍 Pre-IVA · así vamos ('+esc(MESES[+S.per.slice(5,7)-1])+')':'IVA del mes')+'</th><th scope="col" class="num">PPM del mes</th><th scope="col" class="num">'+(S.per===perHoy()?'Pre-IVA · F29 estimado':'F29')+'</th>'+(conPagar()?'<th scope="col" class="num pvc-pagar">💰 IVA a pagar · '+esc(MESES[+perMover(S.per,-1).slice(5,7)-1])+'<br><small>vence el '+esc(fDia(vencF29(perMover(S.per,-1))).slice(0,5))+'</small></th>':'')+'<th scope="col">Responsable</th><th scope="col"><span class="sr">Acciones</span></th></tr></thead><tbody>'
+    +'<th scope="col">Cliente</th><th scope="col">'+(VV?'Estado del cálculo':'Último guardado o envío')+'</th><th scope="col" class="num">'+(S.per===perHoy()?'📍 Pre-IVA · así vamos ('+esc(MESES[+S.per.slice(5,7)-1])+')':'IVA del mes')+'</th><th scope="col" class="num">PPM del mes</th><th scope="col" class="num">'+(S.per===perHoy()?'Pre-IVA · F29 estimado':'F29')+'</th>'+(conPagar()?'<th scope="col" class="num pvc-pagar">💰 IVA a pagar · '+esc(MESES[+perMover(S.per,-1).slice(5,7)-1])+'<br><small>vence el '+esc(fDia(vencF29(perMover(S.per,-1))).slice(0,5))+'</small></th>':'')+'<th scope="col">Responsable</th><th scope="col"><span class="sr">Acciones</span></th></tr></thead><tbody>'
     +fs.map(filaHtml).join('')+'</tbody></table></div>';
   if(VV)h+='<p class="nota">📍 Así vamos · IVA del mes = débito de las ventas − crédito de las compras registradas − remanente del mes anterior (cód. 504 del F29 del SII), con el RCV del SII que trae Cartapra, a la fecha (sin proyectar). PPM = (ventas netas + exentas) × tasa del último F29 (o la de la ficha). F29 estimado = IVA a pagar + PPM: el mismo cálculo que ve el cliente en MiContadoor. Las compras pendientes y reclamadas no suman crédito. Sin remanente conocido el IVA y el F29 quedan sin calcular (nunca $0). '
     +'Semáforo: lila estimado · verde enviado · rojo sin conexión al SII · gris no incluido en el plan. El F29 vence el día 20 del mes siguiente (si cae fin de semana, el lunes; los feriados no se consideran).</p>';
@@ -472,7 +502,6 @@ function filaHtml(f){
       +(f.motivos.length?'<small class="pvc-mot">'+esc(f.motivos.join(' · '))+'</small>':'')
       +f.chips.map(function(c){return '<span class="estado '+c[0]+' pvc-chip">'+esc(c[1])+'</span>';}).join('')+'</div></td>'
     +'<td data-l="Último guardado"><div class="pvc-col">'+guard+'</div></td>'
-    +'<td data-l="Fuente · SII"><div class="pvc-col pvc-fuente">'+fuente+'</div></td>'
     +'<td data-l="IVA del mes" class="num"><div class="pvc-col der">'+iva+'</div></td>'
     +'<td data-l="PPM del mes" class="num"><div class="pvc-col der">'+ppm+'</div></td>'
     +'<td data-l="F29 estimado" class="num"><div class="pvc-col der">'+f29+'</div></td>'
@@ -491,6 +520,7 @@ function filaHtmlVivo(f,e,guard){
   var f29=sinDato?'<span class="nd">'+ndTxt+'</span>':montoCol(f.f29,f.remFalta?'Falta remanente':'No disponible',false)+(f.f29!=null?'<small class="pvc-ref">Estimado</small>':'');
   if(v.f29Declarado&&v.f29Declarado.montos&&v.f29Declarado.total!=null)f29+='<small class="pvc-ref">F29 presentado en el SII: '+clpT(v.f29Declarado.total)+'</small>';
   else if(v.f29Declarado)f29+='<small class="pvc-ref">F29 ya presentado (folio '+esc(v.f29Declarado.folio)+')</small>';
+  if(!sinDato)f29+=flechaMes(f);   // 05-12: ▲/▼ % vs el F29 del mes anterior (como en la bolsa)
   if(f.h&&f.h.fecha_envio&&f.f29Guardado!=null&&f.f29!=null&&Math.round(f.f29Guardado)!==Math.round(f.f29))f29+='<small class="pvc-ref">enviado al cliente: '+clpT(f.f29Guardado)+'</small>';
   var fuente=v.conectado?'<span class="estado cel pvc-chip">SII · Cartapra</span>'+(v.sincronizadoTxt?'<small>Sincronizado: '+esc(v.sincronizadoTxt)+'</small>':'<small>Aún sin sincronizar este mes</small>')
     :'<span class="estado gris pvc-chip">Sin conexión</span><small>Conéctala en Cartapra</small>';
@@ -507,7 +537,6 @@ function filaHtmlVivo(f,e,guard){
       +(f.motivos.length?'<small class="pvc-mot">'+esc(f.motivos.join(' · '))+'</small>':'')
       +f.chips.map(function(c){return '<span class="estado '+c[0]+' pvc-chip">'+esc(c[1])+'</span>';}).join('')+'</div></td>'
     +'<td data-l="Estado del cálculo"><div class="pvc-col">'+guard+'</div></td>'
-    +'<td data-l="Fuente · SII"><div class="pvc-col pvc-fuente">'+fuente+'</div></td>'
     +'<td data-l="IVA del mes" class="num"><div class="pvc-col der">'+iva+'</div></td>'
     +'<td data-l="PPM del mes" class="num"><div class="pvc-col der">'+ppm+'</div></td>'
     +'<td data-l="F29 estimado" class="num"><div class="pvc-col der">'+f29+'</div></td>'
