@@ -389,3 +389,6 @@ body.g-mod-pio{--grad:linear-gradient(160deg,#A4599C,#803889);--lila:#C77BC9;--l
 .g-mod-pio .pio-rem-man-form{display:flex;flex-direction:column;gap:10px}
 .g-mod-pio .pio-rem-man-acc{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .g-mod-pio button:disabled{opacity:.5;cursor:not-allowed}
+
+/* 05-12: si «Datos del mes» está oculta (datos del SII), «Cómo se calcula tu F29» usa todo el ancho */
+.g-mod-pio .pio-g2:has(> #pio-datos-mes[hidden]){grid-template-columns:minmax(0,1fr)}
