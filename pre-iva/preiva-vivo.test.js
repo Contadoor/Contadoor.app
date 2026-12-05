@@ -149,8 +149,9 @@ test('CARTERA VIVA · todas las conectadas con su cálculo vivo, sin abrir nada;
   await page.waitForSelector('tr.pvc-fila', { timeout: 15000 });
   const uno = await filaDe(page, 'Uno'), dos = await filaDe(page, 'Dos'), tres = await filaDe(page, 'Tres');
   assert.match(uno, /Enviado/i); assert.match(uno, /\$1\.039\.265/); assert.match(uno, /\$26\.250/); assert.match(uno, /\$1\.065\.515/);   // manda el vivo
-  assert.match(uno, /enviado al cliente: \$900\.000/); assert.match(uno, /SII · Cartapra/); assert.match(uno, /Sincronizado: 22-10-2026 · 08:05/);
-  assert.match(uno, /Facturas recibidas: 5 registradas · 2 pendientes \(IVA \$95\.000\) · 1 reclamadas/);
+  assert.match(uno, /enviado al cliente: \$900\.000/);
+  // 05-12: la columna «Fuente · SII» salió de la cartera (se ve en el detalle del cliente)
+  assert.doesNotMatch(uno, /Sincronizado:|Facturas recibidas:/);
   assert.match(dos, /Estimado · Cartapra/i); assert.match(dos, /Estimado al 22-10-2026 · 08:04/); assert.match(dos, /Falta remanente/); assert.match(dos, /falta el F29 de septiembre 2026 en el SII/);
   assert.match(tres, /Sin conexión al SII/i);
   const body = await page.evaluate(() => document.body.innerText);
