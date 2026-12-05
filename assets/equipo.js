@@ -19,7 +19,7 @@
    ============================================================ */
 (function(){
 'use strict';
-var FOTOS=['catalina-armingol','daniela-caceres','diego-moya','fernanda-montero','gabriela-moreno','leandro-sanchez',
+var FOTOS=['benedicta-navarrete','catalina-armingol','daniela-caceres','diego-moya','fernanda-montero','gabriela-moreno','leandro-sanchez',
   'leticia-romero','luciano-duarte','mauro-pizarro','viviana-garcia'];
 // Carpeta de fotos resuelta desde la ubicación de este archivo (sirve igual en /pir/, /pre-iva/ o la raíz)
 var BASE=(function(){try{var s=document.currentScript&&document.currentScript.src;return s?new URL('equipo/',s).href:'assets/equipo/';}catch(e){return 'assets/equipo/';}})();
@@ -99,7 +99,7 @@ document.addEventListener('error',function(e){
 },true);
 
 window.GEquipo={avatar:avatar,celda:celda,clave:clave,opciones:opciones,filtroHtml:filtroHtml,leerUrl:leerUrl,escribirUrl:escribirUrl,
-  pasa:pasa,nombreDe:nombreDe,valida:valida,slug:slug,iniciales:iniciales,TODOS:TODOS,SIN:SIN,
+  pasa:pasa,nombreDe:nombreDe,valida:valida,slug:slug,iniciales:iniciales,foto:foto,TODOS:TODOS,SIN:SIN,
   // Solo modo demo local: registra una foto GENÉRICA para un responsable ficticio
   fotoDemo:function(nombre,url){var h=location.hostname;if(h==='localhost'||h==='127.0.0.1'||h==='[::1]')EXTRA[slug(nombre)]=url;}};
 })();

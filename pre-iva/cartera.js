@@ -126,7 +126,7 @@ var EST={
 };
 function vivoOk(){return S.vivoEstado==='ok'&&!!S.vivo;}
 var FILTROS=[['todos','Todos'],['pendientes','Pendientes'],['revisar','Por revisar'],['borradores','Borradores'],['enviados','Enviados'],['remanente','Con remanente'],['noinc','No incluidos']];
-var FILTROS_VIVO=[['todos','Todos'],['vivos','Estimados'],['enviados','Enviados'],['sinconexion','Sin conexión al SII'],['faltarem','Falta remanente'],['pendcompras','Compras pendientes'],['remanente','Con remanente'],['noinc','No incluidos']];
+var FILTROS_VIVO=[['todos','Todos'],['vivos','Estimados'],['enviados','Enviados'],['sinconexion','Sin conexión al SII'],['faltarem','Falta remanente'],['pendcompras','Compras pendientes'],['remanente','Con remanente'],['noinc','Fuera del plan']];
 function filtrosActivos(){return vivoOk()?FILTROS_VIVO:FILTROS;}
 var NOTA_SII='Disponible cuando se active la conexión con el SII';
 var ORDENES=[['prioridad','Prioridad (pendientes primero)'],['f29','Mayor F29 estimado'],['iva','Mayor IVA · así vamos'],['ivaEst','Mayor IVA estimado a fin de mes'],['envio','Envío más reciente'],['nombre','Cliente (A–Z)'],['resp','Responsable']];
@@ -264,7 +264,7 @@ function filas(){
         f.iva=f.exenta?null:v.iva;f.ivaEst=null;f.sinLibros=false;f.sinTasa=v.sinTasa;f.ppm=v.ppm;f.f29=v.total;f.remFalta=f.exenta?null:v.remanenteFalta;
         if(f.exenta&&v.ppm!=null)f.f29=v.ppm;   // exenta: el F29 es solo el PPM
       }else{f.iva=null;f.ivaEst=null;f.ppm=null;f.f29=null;}
-      f.estado=h&&h.fecha_envio?'ENVIADO':(!h&&incluye===false)?'NO_INCLUIDO':v.conectado?'VIVO':h?'BORRADOR':'SIN_CONEXION';
+      f.estado=h&&h.fecha_envio?'ENVIADO':v.conectado?'VIVO':h?'BORRADOR':'SIN_CONEXION';   // 05-12 (Luciano): TODAS las empresas tienen Pre-IVA en la cartera; el plan solo limita lo que ve el cliente
       f.motivos=[];
     }
     // Motivos (orientación) y vencimiento
@@ -286,7 +286,7 @@ function filas(){
       else if(dias<=3)f.motivos.push(dias===0?'el F29 vence hoy':'el F29 vence en '+dias+' día'+(dias===1?'':'s'));
     }
     if(f.exenta)f.chips.push(['lila','Exenta · solo PPM']);
-    if(h&&incluye===false)f.chips.push(['gris','Fuera del plan ('+(f.planNombre||f.plan)+')']);
+    if(incluye===false&&(h||f.v))f.chips.push(['gris','Fuera del plan ('+(f.planNombre||f.plan)+')'+(f.v?' · el cliente no lo ve':'')]);
     if(incluye===null)f.chips.push(['gris',S.errPlanes?'Plan sin confirmar (no se pudo leer la tabla de planes)':(f.plan?'Plan "'+f.plan+'" sin regla de Pre-IVA':'Sin plan en la ficha')]);
     f.prio=EST[f.estado][2];
     return f;
@@ -299,7 +299,7 @@ function pasaFiltro(f,filtro){
     case 'revisar':return f.estado==='CALCULADO'||f.estado==='ACUSE';
     case 'enviados':return f.estado==='ENVIADO';
     case 'remanente':return f.iva!=null&&f.iva<0;
-    case 'noinc':return f.estado==='NO_INCLUIDO';
+    case 'noinc':return f.v?f.incluye===false:f.estado==='NO_INCLUIDO';
     case 'vivos':return f.estado==='VIVO';
     case 'sinconexion':return f.estado==='SIN_CONEXION';
     case 'faltarem':return !!f.remFalta;
@@ -331,11 +331,16 @@ function visibles(todas){
   return r.sort(cmp);
 }
 function totales(fs){
-  var t={n:fs.length,env:0,bor:0,pend:0,noinc:0,sinc:0,rev:0,iva:0,rem:0,f29:0,nIva:0,nF29:0,conFila:0,vivo:0,sinCon:0,faltaRem:0};
+  var t={n:fs.length,env:0,bor:0,pend:0,noinc:0,sinc:0,rev:0,iva:0,rem:0,f29:0,nIva:0,nF29:0,conFila:0,vivo:0,sinCon:0,faltaRem:0,
+    enPlan:0,envPlan:0,porEnviar:0,sinDatos:0,atencion:0,fuera:0};
   fs.forEach(function(f){
     if(f.estado==='ENVIADO')t.env++;else if(f.estado==='BORRADOR')t.bor++;else if(f.estado==='CALCULADO'||f.estado==='ACUSE')t.rev++;else if(f.estado==='PENDIENTE')t.pend++;else if(f.estado==='NO_INCLUIDO')t.noinc++;
     else if(f.estado==='VIVO')t.vivo++;else if(f.estado==='SIN_CONEXION')t.sinCon++;else t.sinc++;
     if(f.remFalta)t.faltaRem++;
+    // 05-12: indicadores de gestión (cantidades, no montos)
+    if(f.incluye===false)t.fuera++;else{t.enPlan++;if(f.estado==='ENVIADO')t.envPlan++;else if(f.estado!=='NO_INCLUIDO')t.porEnviar++;}
+    if(f.v&&f.v.conectado&&!f.v.hayDatos)t.sinDatos++;
+    if(f.estado==='SIN_CONEXION'||f.remFalta||(f.v&&f.v.conectado&&!f.v.hayDatos))t.atencion++;
     if(f.v?f.v.hayDatos:f.h){t.conFila++;   // con el Pre-IVA vivo cuentan las empresas con datos del SII (no solo las guardadas)
       if(f.iva!=null){t.nIva++;if(f.iva>0)t.iva+=f.iva;else if(f.iva<0)t.rem+=-f.iva;}
       if(f.f29!=null){t.nF29++;t.f29+=f.f29;}
@@ -380,17 +385,15 @@ function render(){
   var incluidos=t.n-t.noinc, sinIva=t.conFila-t.nIva, sinF29=t.conFila-t.nF29;
   var pct=function(x){return incluidos>0?(x/incluidos*100):0;};
   var VV=vivoOk(), deN=VV?'de '+entero(t.conFila)+' empresa'+(t.conFila===1?'':'s')+' con datos del SII (Cartapra)':'de '+entero(t.conFila)+' Pre-IVA guardado'+(t.conFila===1?'':'s');
-  h+='<section class="pvc-tot" aria-label="Totales de la cartera">'
-    +'<div class="pvc-k"><small>Clientes</small><b>'+entero(t.n)+'</b><span>'+(rNom?'de '+esc(rNom)+' · ':'')+entero(incluidos)+' con Pre-IVA en su plan'+(t.noinc?' · '+entero(t.noinc)+' no incluido'+(t.noinc===1?'':'s'):'')+'</span></div>'
-    +'<div class="pvc-k verde"><small>Enviados</small><b>'+entero(t.env)+'</b><span>ya los tiene el cliente</span></div>'
-    +(VV?'<div class="pvc-k lila"><small>Estimados · Cartapra</small><b>'+entero(t.vivo)+'</b><span>calculados solos con el SII, sin revisión'+(t.faltaRem?' · '+entero(t.faltaRem)+' sin remanente del mes anterior':'')+(t.bor?' · '+entero(t.bor)+' borrador'+(t.bor===1?'':'es')+' sin conexión':'')+'</span></div>'
-        +'<div class="pvc-k rojo"><small>Sin conexión al SII</small><b>'+entero(t.sinCon)+'</b><span>no están conectadas en Cartapra: sin Pre-IVA vivo</span></div>'
-       :'<div class="pvc-k ambar"><small>Borradores</small><b>'+entero(t.bor)+'</b><span>guardados, falta enviarlos'+(t.rev?' · '+entero(t.rev)+' por revisar (SII)':'')+'</span></div>'
-        +'<div class="pvc-k rojo"><small>Pendientes</small><b>'+entero(t.pend)+'</b><span>sin Pre-IVA este mes'+(t.sinc?' · '+entero(t.sinc)+' sin confirmar':'')+'</span></div>')
-    +'<div class="pvc-k"><small>IVA total estimado a pagar</small><b>'+(t.nIva?clpT(t.iva):'No disponible')+'</b><span>'+deN+', solo saldos a pagar'+(sinIva?' · '+entero(sinIva)+' sin dato':'')+'</span></div>'
-    +'<div class="pvc-k verde"><small>Remanentes a favor</small><b>'+(t.nIva?clpT(t.rem):'No disponible')+'</b><span>crédito mayor que el débito'+(sinIva?' · '+entero(sinIva)+' sin dato':'')+'</span></div>'
-    +'<div class="pvc-k lila"><small>F29 total estimado</small><b>'+(t.nF29?clpT(t.f29):'No disponible')+'</b><span>'+deN+(t.pend?' · sin los '+entero(t.pend)+' pendientes':'')+(sinF29?' · '+entero(sinF29)+' sin dato':'')+'</span></div>'
-    +'<div class="pvc-k '+(dias<0?'rojo':dias<=3?'ambar':'')+'"><small>Días al vencimiento del F29</small><b>'+vencTxt+'</b><span>'+esc(vencSub)+'</span></div>'
+  // 05-12 (Luciano): sin totales en pesos (no sirven para gestionar). Solo cuánto falta: días y cantidades.
+  var den=VV?t.n:incluidos;
+  pct=function(x){return den>0?(x/den*100):0;};
+  h+='<section class="pvc-tot" aria-label="Avance de la cartera">'
+    +'<div class="pvc-k '+(dias<0?'rojo':dias<=3?'ambar':'lila')+'"><small>Días al vencimiento del F29</small><b>'+vencTxt+'</b><span>'+esc(vencSub)+'</span></div>'
+    +'<div class="pvc-k '+(t.porEnviar?'ambar':'verde')+'"><small>Faltan por enviar</small><b>'+entero(t.porEnviar)+'</b><span>de '+entero(t.enPlan)+' cliente'+(t.enPlan===1?'':'s')+' con Pre-IVA en su plan'+(rNom?' · '+esc(rNom):'')+'</span></div>'
+    +'<div class="pvc-k verde"><small>Enviados</small><b>'+entero(t.envPlan)+'</b><span>'+(t.enPlan?Math.floor(t.envPlan/t.enPlan*100).toLocaleString('es-CL')+' % de los que van al cliente':'ya los tiene el cliente')+'</span></div>'
+    +(VV?'<div class="pvc-k '+(t.atencion?'rojo':'verde')+'"><small>Requieren atención</small><b>'+entero(t.atencion)+'</b><span>'+([t.sinCon?entero(t.sinCon)+' sin conexión al SII':'',t.faltaRem?entero(t.faltaRem)+' sin remanente del mes anterior':'',t.sinDatos?entero(t.sinDatos)+' sin datos del mes':''].filter(Boolean).join(' · ')||'todo en orden')+'</span></div>'
+        :'<div class="pvc-k rojo"><small>Pendientes</small><b>'+entero(t.pend)+'</b><span>sin Pre-IVA este mes'+(t.bor?' · '+entero(t.bor)+' borrador'+(t.bor===1?'':'es'):'')+'</span></div>')
     +'<div class="pvc-k ancho"><small>Avance del mes</small>'
       +(VV?'<div class="pvc-av"><div class="pvc-av-barra" role="img" aria-label="'+esc(entero(t.env)+' enviados, '+entero(t.vivo)+' estimados desde Cartapra y '+entero(t.sinCon)+' sin conexión al SII de '+entero(incluidos)+' clientes con Pre-IVA')+'">'
           +(t.env?'<i class="verde" style="width:'+pct(t.env).toFixed(2)+'%"></i>':'')+(t.vivo?'<i class="lila" style="width:'+pct(t.vivo).toFixed(2)+'%"></i>':'')+(t.bor?'<i class="ambar" style="width:'+pct(t.bor).toFixed(2)+'%"></i>':'')+(t.sinCon?'<i class="rojo" style="width:'+pct(t.sinCon).toFixed(2)+'%"></i>':'')+'</div></div>'
