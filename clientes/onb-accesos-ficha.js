@@ -146,5 +146,7 @@
       pintar(cont, clienteId, d, o);
     }).catch(function () { if (mio === seq) cont.textContent = ''; /* sin permiso o sin instalar: la ficha sigue igual */ });
   }
-  window.OnbAccesosFicha = { montar: montar };
+  /* ONB-4: «Nuevo onboarding» envía el enlace apenas crea el caso. */
+  function invitarCaso(casoId) { return edge('onb-accesos-invitar', { caso_id: Number(casoId), recordatorio: false }); }
+  window.OnbAccesosFicha = { montar: montar, invitarCaso: invitarCaso, mensaje: msg };
 })();

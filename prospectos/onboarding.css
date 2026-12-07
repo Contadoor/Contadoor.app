@@ -6,6 +6,7 @@
 .g-mod-com .onb-lead p{margin:2px 0;font-size:13.5px;color:var(--t1)}
 .g-mod-com .onb-sit{color:var(--t2)!important;font-style:italic}
 .g-mod-com .onb-sl{display:block;font-size:12px;color:var(--t2);margin:6px 0 4px}
+.g-mod-com .onb-nuevo-btn{margin-left:auto}
 .g-mod-com .onb-check{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13.5px;color:var(--t1)}
 .g-mod-com .onb-check input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--verde)}
 .g-mod-com .cs-ficha .onb-mini{width:64px!important;min-height:32px!important;padding:4px 8px!important;text-align:center}

@@ -159,6 +159,16 @@ var F={
   onb_descartar:function(a){var c=C.filter(function(x){return x.id===a.p_id;})[0];if(!c)return err('NO_EXISTE');var m=String(a.p_motivo||'').trim();
     if(m.length<5)return err('MOTIVO_OBLIGATORIO');Object.assign(c,{estado:'descartado',motivo_descarte:m,actualizado:ahora()});return ok(item(c));}
 };
+// ONB-4 (08-12): «Nuevo onboarding» crea un caso por iniciar con lo escrito (mismas validaciones básicas que la base).
+F.onb_caso_nuevo=function(a){var d=a.p_datos||{},m=String(d.email||'').trim().toLowerCase();
+  if(String(d.empresa||'').trim().length<2)return Promise.reject(new Error('DATOS_INVALIDOS:empresa'));
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m))return Promise.reject(new Error('DATOS_INVALIDOS:email'));
+  var ya=C.filter(function(x){return x.estado!=='descartado'&&String(x.email||'').toLowerCase()===m;})[0];if(ya)return Promise.reject(new Error('YA_EN_ONBOARDING:'+ya.id));
+  var id=Math.max.apply(null,C.map(function(x){return x.id;}))+1;
+  C.unshift({id:id,lead_id:300+id,estado:'por_iniciar',lead:{nombre:d.contacto,empresa:d.empresa,rut:null,email:m,tel:d.tel||null,situacion:d.nota||null},
+    razon_social:d.empresa,rut:null,contacto:d.contacto,email:m,tel:d.tel||null,plan:null,valor_uf:null,gestion_laboral:false,valor_trab_uf:0.39,fecha_inicio:null,
+    analista_contable_id:null,analista_rrhh_id:null,notas:null,cliente_id:null,creado_at:ahora(),actualizado:ahora(),responsable:'Usuario Demo'});
+  return Promise.resolve({caso_id:id,lead_id:300+id});};
 // ONB-ACCESOS-3 (08-12): avance del enlace de accesos en el caso 1 (el cliente ya escribió el RUT y entregó 2 claves); los demás, sin enlace.
 F.onb_accesos_estado_caso=function(a){var c=C.filter(function(x){return x.id===Number(a.p_caso_id);})[0];if(!c)return Promise.reject(new Error('NO_EXISTE'));
   if(c.id!==1)return Promise.resolve({caso_id:c.id,cliente_id:c.cliente_id,estado_caso:c.estado,invitacion:null,accesos:null});
