@@ -71,6 +71,7 @@
         : (inv.envio_estado === 'enviado' ? 'Enlace enviado el ' + fecha(inv.envio_at) : inv.envio_estado === 'error' ? 'El correo del enlace falló' : 'Enlace creado')
           + ' · vence el ' + fecha(inv.expira_at);
       info.textContent = est + (inv.abierta_at ? ' · el cliente ya lo abrió' : inv.vigente ? ' · aún no lo abre' : '');
+      if (inv.recordatorios > 0 && !acc.completo) info.textContent += ' · ' + inv.recordatorios + (inv.recordatorios === 1 ? ' recordatorio automático enviado' : ' recordatorios automáticos enviados') + ' (sigue a diario hasta que complete)';
     }
     card.appendChild(info);
 
