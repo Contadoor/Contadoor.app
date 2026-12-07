@@ -6,6 +6,9 @@
    · «Anular enlace» → RPC onb_accesos_anular (pide motivo).
    · Todo dato del servidor se pinta con textContent. Estilos en clientes/onb-accesos-ficha.css (sin estilos en línea).
    Uso: OnbAccesosFicha.montar(elemento, clienteId)
+   · ONB-ACCESOS-3 (08-12): también en el CASO de Onboarding (cliente nuevo, sin ficha): OnbAccesosFicha.montar(elemento, casoId, { caso: true }).
+     Estado por onb_accesos_estado_caso, envío con { caso_id } y anular con onb_accesos_anular_caso (Master y equipo Comercial).
+     Lo que el cliente escribe (RUT, razón social, contacto, correo) llena el caso; «Crear cliente» pasa todo a la ficha.
    ============================================================ */
 (function () {
   'use strict';
@@ -18,7 +21,7 @@
   var ERR = { RP_CLIENTE_SIN_CORREO: 'La ficha no tiene un correo válido del cliente.', RP_CLIENTE_SIN_RUT: 'La ficha no tiene un RUT válido.',
               RP_LIMITE: 'Demasiados envíos en la última hora. Prueba más tarde.', CORREO_NO_ENVIADO: 'No se pudo enviar el correo. Intenta de nuevo.',
               SIN_PERMISO: 'Solo el Master o un administrador puede hacerlo.', SIN_SESION: 'Tu sesión venció. Vuelve a entrar.',
-              RP_MOTIVO_REQUERIDO: 'Escribe un motivo (5 a 200 caracteres).' };
+              RP_MOTIVO_REQUERIDO: 'Escribe un motivo (5 a 200 caracteres).', RP_CASO_CERRADO: 'Este caso ya se cerró.' };
 
   function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
   function rpc(fn, args) {
@@ -50,8 +53,9 @@
   }
   function msg(e) { var c = e && e.codigo; return ERR[c] || ('No se pudo completar (' + (c || 'error') + ').'); }
 
-  function pintar(cont, clienteId, d) {
+  function pintar(cont, clienteId, d, o) {
     cont.textContent = '';
+    var caso = !!(o && o.caso);
     var inv = d.invitacion, acc = d.accesos || {};
     var card = el('div', 'oac-card');
     var hd = el('div', 'oac-hd');
@@ -64,7 +68,9 @@
     card.appendChild(hd);
 
     var info = el('div', 'oac-info');
-    if (!inv) info.textContent = 'Todavía no le enviamos el enlace para que entregue sus claves (SII, Previred, licencias, caja) y su correo de notificaciones.';
+    if (!inv) info.textContent = caso
+      ? 'Todavía no le enviamos el enlace. Ahí el cliente escribe el RUT y la razón social de su empresa, su contacto, sus claves (SII, Previred, licencias, caja) y su correo de notificaciones.'
+      : 'Todavía no le enviamos el enlace para que entregue sus claves (SII, Previred, licencias, caja) y su correo de notificaciones.';
     else {
       var est = inv.anulada_at ? 'Enlace anulado el ' + fecha(inv.anulada_at)
         : !inv.vigente ? 'El enlace venció el ' + fecha(inv.expira_at)
@@ -82,7 +88,7 @@
         var li = el('li', e[1]);
         var t = el('div', 't');
         t.appendChild(el('b', null, (NOMBRE[it.acceso] || it.acceso) + (it.acceso === 'sii_socio' && it.titular_nombre ? ' · ' + it.titular_nombre : '')));
-        var sub = e[0];
+        var sub = caso && it.estado === 'entregada' ? 'Entregada · pasa a la ficha al crear el cliente' : e[0];
         if (it.estado === 'entregada' && it.vence_at) sub += ' (vence el ' + fecha(it.vence_at) + ')';
         t.appendChild(el('small', null, sub));
         li.appendChild(t); ul.appendChild(li);
@@ -96,7 +102,10 @@
       if (dt && dt.tiene_caja != null) pie.appendChild(el('div', null, 'Caja de compensación: ' + (dt.tiene_caja ? 'Sí' + (dt.caja_nombre ? ' · ' + dt.caja_nombre : '') : 'No')));
       if (dt && dt.contador_nombre) pie.appendChild(el('div', null, 'Contador anterior: ' + dt.contador_nombre + [dt.contador_correo, dt.contador_telefono].filter(Boolean).map(function (x) { return ' · ' + x; }).join('')));
       card.appendChild(pie);
-      if (acc.por_pasar_a_ficha) card.appendChild(el('div', 'oac-nota', 'Las claves entregadas se pasan a la ficha con la herramienta del Mac (la misma de Renta). Caducan a los 60 días.'));
+      if (caso) card.appendChild(el('div', 'oac-nota', acc.empresa_completa
+          ? 'Lo que escribió el cliente ya está en este caso (recarga para verlo). Al «Crear cliente», sus datos y claves pasan a la ficha; ahí se promueven con la herramienta del Mac.'
+          : 'Falta que el cliente escriba el RUT y la razón social de su empresa.'));
+      else if (acc.por_pasar_a_ficha) card.appendChild(el('div', 'oac-nota', 'Las claves entregadas se pasan a la ficha con la herramienta del Mac (la misma de Renta). Caducan a los 60 días.'));
     }
 
     var accs = el('div', 'oac-acc'), out = el('div', 'oac-msg');
@@ -105,9 +114,10 @@
     bEnv.onclick = function () {
       if (vig && !window.confirm('Se enviará un enlace NUEVO y el anterior dejará de servir. ¿Seguimos?')) return;
       bEnv.disabled = true; out.className = 'oac-msg'; out.textContent = 'Enviando…';
-      edge('onb-accesos-invitar', { cliente_id: Number(clienteId), recordatorio: !!inv }).then(function (r) {
+      var body = caso ? { caso_id: Number(clienteId), recordatorio: !!inv } : { cliente_id: Number(clienteId), recordatorio: !!inv };
+      edge('onb-accesos-invitar', body).then(function (r) {
         out.className = 'oac-msg ok'; out.textContent = 'Listo: enlace enviado a ' + r.correo + '.';
-        setTimeout(function () { montar(cont, clienteId); }, 1200);
+        setTimeout(function () { montar(cont, clienteId, o); }, 1200);
       }).catch(function (e) { bEnv.disabled = false; out.className = 'oac-msg err'; out.textContent = msg(e); });
     };
     accs.appendChild(bEnv);
@@ -117,7 +127,8 @@
         var m = window.prompt('¿Por qué anulas el enlace? (5 a 200 caracteres)');
         if (m == null) return;
         bAn.disabled = true;
-        rpc('onb_accesos_anular', { p_cliente_id: Number(clienteId), p_motivo: String(m) }).then(function () { montar(cont, clienteId); })
+        (caso ? rpc('onb_accesos_anular_caso', { p_caso_id: Number(clienteId), p_motivo: String(m) }) : rpc('onb_accesos_anular', { p_cliente_id: Number(clienteId), p_motivo: String(m) }))
+          .then(function () { montar(cont, clienteId, o); })
           .catch(function (e) { bAn.disabled = false; out.className = 'oac-msg err'; out.textContent = msg({ codigo: /RP_MOTIVO/.test(e && e.codigo) ? 'RP_MOTIVO_REQUERIDO' : e && e.codigo }); });
       };
       accs.appendChild(bAn);
@@ -126,12 +137,13 @@
     cont.appendChild(card);
   }
 
-  function montar(cont, clienteId) {
+  function montar(cont, clienteId, o) {
     if (!cont) return;
-    var mio = ++seq;
-    rpc('onb_accesos_estado', { p_cliente_id: Number(clienteId) }).then(function (d) {
+    var mio = ++seq, caso = !!(o && o.caso);
+    (caso ? ((o && o.rpc) || rpc)('onb_accesos_estado_caso', { p_caso_id: Number(clienteId) }) : rpc('onb_accesos_estado', { p_cliente_id: Number(clienteId) })).then(function (d) {
       if (mio !== seq || !d) return;
-      pintar(cont, clienteId, d);
+      if (caso && d.estado_caso !== 'por_iniciar') { cont.textContent = ''; return; } /* creado o descartado: el avance sigue en la ficha */
+      pintar(cont, clienteId, d, o);
     }).catch(function () { if (mio === seq) cont.textContent = ''; /* sin permiso o sin instalar: la ficha sigue igual */ });
   }
   window.OnbAccesosFicha = { montar: montar };

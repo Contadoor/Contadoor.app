@@ -159,5 +159,14 @@ var F={
   onb_descartar:function(a){var c=C.filter(function(x){return x.id===a.p_id;})[0];if(!c)return err('NO_EXISTE');var m=String(a.p_motivo||'').trim();
     if(m.length<5)return err('MOTIVO_OBLIGATORIO');Object.assign(c,{estado:'descartado',motivo_descarte:m,actualizado:ahora()});return ok(item(c));}
 };
+// ONB-ACCESOS-3 (08-12): avance del enlace de accesos en el caso 1 (el cliente ya escribió el RUT y entregó 2 claves); los demás, sin enlace.
+F.onb_accesos_estado_caso=function(a){var c=C.filter(function(x){return x.id===Number(a.p_caso_id);})[0];if(!c)return Promise.reject(new Error('NO_EXISTE'));
+  if(c.id!==1)return Promise.resolve({caso_id:c.id,cliente_id:c.cliente_id,estado_caso:c.estado,invitacion:null,accesos:null});
+  var t=Date.now();return Promise.resolve({caso_id:1,cliente_id:null,estado_caso:c.estado,
+    invitacion:{vigente:true,envio_estado:'enviado',envio_at:new Date(t-864e5*2).toISOString(),expira_at:new Date(t+864e5*12).toISOString(),abierta_at:new Date(t-864e5).toISOString(),recordatorios:1,anulada_at:null},
+    accesos:{empresa_completa:true,faltan:3,completo:false,por_pasar_a_ficha:2,items:[
+      {acceso:'sii_empresa',estado:'entregada',vence_at:new Date(t+864e5*58).toISOString()},{acceso:'sii_socio',titular_nombre:'Camila Rojas',estado:'entregada',vence_at:new Date(t+864e5*58).toISOString()},
+      {acceso:'previred',estado:'pendiente'},{acceso:'licencias',estado:'por_telefono'},{acceso:'caja',estado:'no_aplica'}],
+      datos:{correo_notificaciones:null,contacto_nombre:'Camila Rojas',contacto_telefono:'+56 9 1234 5678',tiene_trabajadores:true,tiene_caja:false}}});};
 window.ComDemo.rpc=function(fn,a){return F[fn]?F[fn](a||{}):base(fn,a);};
 })();

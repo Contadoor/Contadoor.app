@@ -8,6 +8,8 @@
      onb_activar) y la lista muestra el avance de cada uno (onb_tablero). Filtro «En marcha» = creados que aún no están activos.
    · V2 (23-11): los casos nuevos (lista 2) empiezan el onboarding al ACEPTAR la propuesta: aparecen en «En marcha» desde el día 0 (aunque el
      cliente aún no esté creado) con sus dos tramos (Activación 3 días · Diagnóstico 7 días hábiles); los casos antiguos (lista 1) siguen igual.
+   · ONB-ACCESOS-3 (08-12): en un caso por iniciar, tarjeta «Accesos del cliente» (../clientes/onb-accesos-ficha.js): se le manda al cliente el enlace
+     donde escribe RUT, razón social, contacto, correo y claves; eso llena el caso y «Crear cliente» lo pasa todo a la ficha.
    ============================================================ */
 (function(){
 'use strict';
@@ -73,6 +75,7 @@ function pintar(){
   app().querySelectorAll('.onb-row').forEach(function(b){b.onclick=function(){S.sel=Number(b.getAttribute('data-id'));pintar();
     if(window.innerWidth<=980){var f=document.getElementById('onbFicha');if(f)f.scrollIntoView({block:'start'});}};});
   enlazar();
+  var ac=document.getElementById('onbAcc');if(ac&&window.OnbAccesosFicha)window.OnbAccesosFicha.montar(ac,S.sel,{caso:true,rpc:D.DEMO?D.rpc:null});
   var cs=caso(S.sel);if(cs&&(cs.estado==='cliente_creado'||esV2(cs)&&cs.estado==='por_iniciar'))cargarPasos(cs.id);
 }
 function cargarPasos(id){
@@ -101,6 +104,7 @@ function ficha(c){
   }else if(c.estado==='descartado'){
     h+='<p class="cs-nota">Descartado: '+esc(c.motivo_descarte||'')+'</p>';
   }
+  if(c.estado==='por_iniciar')h+='<div id="onbAcc"></div>';
   var anC=S.analistas.filter(function(a){return a.rol==='contable'||a.rol==='master';}), anR=S.analistas.filter(function(a){return a.rol==='rrhh'||a.rol==='master';});
   h+='<span class="cs-l">Empresa</span><div class="cs-dos"><div><label class="onb-sl" for="oRaz">Razón social</label><input id="oRaz" maxlength="200" value="'+esc(c.razon_social||'')+'"'+dis+'></div>'
     +'<div><label class="onb-sl" for="oRut">RUT</label><input id="oRut" maxlength="12" placeholder="76.123.456-7" value="'+esc(rutFmt(c.rut))+'"'+dis+'></div></div>';
