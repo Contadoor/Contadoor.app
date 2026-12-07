@@ -49,7 +49,7 @@ function fechaHora(iso){if(!iso)return '—';var d=new Date(iso);return d.toLoca
 function iniciales(n){var p=String(n||'').trim().split(/\s+/).filter(Boolean);if(!p.length)return '?';return ((p[0][0]||'')+(p.length>1?p[p.length-1][0]:'')).toUpperCase();}
 function origen(l){
   var o=String(l&&l.origen||'').toLowerCase(), cam=l&&l.campana?String(l.campana):'';
-  var base=o==='manual'?'Sin reserva':/whats/.test(o+cam.toLowerCase())?'WhatsApp':/insta|ig|manychat/.test(o+cam.toLowerCase())?'Instagram':o==='agenda'?'Agenda web':(o?o:'Sin dato');
+  var base=o==='manual'?'Sin reserva':/whats/.test(o+cam.toLowerCase())?'WhatsApp':/insta|ig|manychat/.test(o+cam.toLowerCase())?'Instagram':o==='agenda'?'Agenda web':o==='referido'?'Referido':o==='otro'?'Otro':(o?o:'Sin dato');
   return {txt:base,campana:cam};
 }
 var ESTADO_RES={confirmada:['Confirmada','cel'],realizada:['Realizada','verde'],no_asistio:['No asistió','rojo'],cancelada:['Cancelada','gris'],inconsistente:['Revisar en Outlook','ambar']};

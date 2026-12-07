@@ -10,6 +10,8 @@
      cliente aún no esté creado) con sus dos tramos (Activación 3 días · Diagnóstico 7 días hábiles); los casos antiguos (lista 1) siguen igual.
    · ONB-ACCESOS-3 (08-12): en un caso por iniciar, tarjeta «Accesos del cliente» (../clientes/onb-accesos-ficha.js): se le manda al cliente el enlace
      donde escribe RUT, razón social, contacto, correo y claves; eso llena el caso y «Crear cliente» lo pasa todo a la ficha.
+   · ONB-4 (08-12): «➕ Nuevo onboarding» para un cliente que llega por fuera (Instagram, referido, WhatsApp): RPC onb_caso_nuevo crea el
+     prospecto ya Ganado (queda en el CRM con su origen) y abre el caso; si se marca, envía el enlace de accesos al tiro.
    ============================================================ */
 (function(){
 'use strict';
@@ -22,7 +24,8 @@ var MSJ={RUT_INVALIDO:'El RUT no es válido (revisa el dígito verificador).',RU
   CLAVE_PROHIBIDA:'No anotes claves aquí: la clave del SII se conecta con Cartapra desde la ficha del cliente.',SIN_PERMISO:'Onboarding es solo para el Master y el equipo Comercial.',
   SIN_PERMISO_ESCRITURA:'Tu usuario puede ver pero no editar.',NO_EXISTE:'No encontramos ese caso.'};
 function msg(e){var m=String(e&&e.message||e||'');for(var k in MSJ)if(m.indexOf(k)>=0)return MSJ[k];return D.mensaje(e);}
-var S={casos:[],analistas:[],yo:null,sel:null,filtro:'por_iniciar',tab:{}};
+var S={casos:[],analistas:[],yo:null,sel:null,filtro:'por_iniciar',tab:{},nuevo:false};
+var ORIGENES=[['instagram','Instagram'],['referido','Referido'],['whatsapp','WhatsApp'],['otro','Otro']];
 var app=function(){return document.getElementById('csApp');};
 function q(){try{return new URLSearchParams(location.search);}catch(e){return new URLSearchParams('');}}
 function caso(id){return S.casos.filter(function(c){return c.id===id;})[0]||null;}
@@ -62,18 +65,21 @@ function pintar(){
   var h='<div class="cs-wrap"><div>';
   h+='<div class="cs-chips"><button type="button" class="cs-chip'+(S.filtro==='por_iniciar'?' on':'')+'" data-f="por_iniciar">Por iniciar<i>'+por.length+'</i></button>'
     +'<button type="button" class="cs-chip'+(S.filtro==='en_marcha'?' on':'')+'" data-f="en_marcha">En marcha<i>'+mar.length+'</i></button>'
-    +'<button type="button" class="cs-chip'+(S.filtro==='todos'?' on':'')+'" data-f="todos">Todos<i>'+S.casos.length+'</i></button></div>';
+    +'<button type="button" class="cs-chip'+(S.filtro==='todos'?' on':'')+'" data-f="todos">Todos<i>'+S.casos.length+'</i></button>'
+    +(S.yo&&S.yo.escribe?'<button type="button" class="btn p sm onb-nuevo-btn" id="oNuevo">➕ Nuevo onboarding</button>':'')+'</div>';
   if(!vis.length&&S.filtro==='en_marcha')h+='<div class="cs-lista"><div class="onb-vacio">No hay clientes en onboarding.<small>Cuando un cliente acepta la propuesta, su onboarding aparece aquí con sus dos tramos.</small></div></div>';
   else if(!vis.length)h+='<div class="cs-lista"><div class="onb-vacio">🎉 No hay clientes por iniciar.<small>Cuando marques un prospecto como <b>Ganado</b>, aparece aquí solo.</small></div></div>';
   else h+='<div class="cs-lista">'+vis.map(function(c){var l=c.lead||{};
     return '<button type="button" class="cs-row onb-row'+(c.id===S.sel?' sel':'')+'" data-id="'+Number(c.id)+'"><span><b>'+esc(c.razon_social||l.empresa||l.nombre||('Prospecto #'+c.lead_id))+'</b><small>'+esc(l.nombre||'')+(c.responsable?' · ganado con '+esc(c.responsable.split(' ')[0]):'')+'</small></span>'
       +'<span><small>'+esc(planTxt(c.plan))+(c.valor_uf?' · '+esc(String(c.valor_uf).replace('.',','))+' UF':'')+'</small></span>'
       +'<span><small>📅 '+esc(D.fechaHora(c.creado_at))+'</small></span><span>'+chipEst(c)+'</span></button>';}).join('')+'</div>';
-  h+='</div><aside class="cs-ficha" id="onbFicha" aria-live="polite">'+ficha(caso(S.sel))+'</aside></div>';
+  h+='</div><aside class="cs-ficha" id="onbFicha" aria-live="polite">'+(S.nuevo?formNuevo():ficha(caso(S.sel)))+'</aside></div>';
   app().innerHTML=h;
   app().querySelectorAll('[data-f]').forEach(function(b){b.onclick=function(){S.filtro=b.getAttribute('data-f');pintar();};});
-  app().querySelectorAll('.onb-row').forEach(function(b){b.onclick=function(){S.sel=Number(b.getAttribute('data-id'));pintar();
+  app().querySelectorAll('.onb-row').forEach(function(b){b.onclick=function(){S.sel=Number(b.getAttribute('data-id'));S.nuevo=false;pintar();
     if(window.innerWidth<=980){var f=document.getElementById('onbFicha');if(f)f.scrollIntoView({block:'start'});}};});
+  var bn=document.getElementById('oNuevo');if(bn)bn.onclick=function(){S.nuevo=true;pintar();var f=document.getElementById('nEmp');if(f)f.focus();};
+  if(S.nuevo){enlazarNuevo();return;}
   enlazar();
   var ac=document.getElementById('onbAcc');if(ac&&window.OnbAccesosFicha)window.OnbAccesosFicha.montar(ac,S.sel,{caso:true,rpc:D.DEMO?D.rpc:null});
   var cs=caso(S.sel);if(cs&&(cs.estado==='cliente_creado'||esV2(cs)&&cs.estado==='por_iniciar'))cargarPasos(cs.id);
@@ -127,6 +133,54 @@ function ficha(c){
   h+='<div class="cs-msg" id="oMsg" role="status"></div>';
   if(c.estado==='por_iniciar'&&esV2(c))h+='<div id="onbPasos"><p class="nd">Cargando los pasos…</p></div>';
   return h;
+}
+/* ── ONB-4 · Nuevo onboarding (cliente que llega por fuera de la agenda) ── */
+function formNuevo(){
+  return '<h2>➕ Nuevo onboarding</h2><p class="cs-sub">Para un cliente que llegó por Instagram, WhatsApp o una referencia. Queda también en el CRM como prospecto ganado.</p>'
+    +'<span class="cs-l">Empresa y contacto</span>'
+    +'<label class="onb-sl" for="nEmp">Nombre de la empresa</label><input id="nEmp" maxlength="160" placeholder="Ferretería Los Aromos">'
+    +'<div class="cs-dos"><div><label class="onb-sl" for="nCon">Nombre del contacto</label><input id="nCon" maxlength="120" autocomplete="off"></div>'
+    +'<div><label class="onb-sl" for="nTel">Teléfono (opcional)</label><input id="nTel" maxlength="16" placeholder="+56 9 1234 5678"></div></div>'
+    +'<label class="onb-sl" for="nMail">Correo del contacto</label><input id="nMail" type="email" maxlength="200" placeholder="nombre@empresa.cl">'
+    +'<p class="nd">A este correo le llega el enlace para que entregue el RUT, sus datos y sus claves.</p>'
+    +'<span class="cs-l">¿Cómo llegó?</span><div class="cs-dos"><div><label class="onb-sl" for="nOri">Origen</label><select id="nOri">'+ORIGENES.map(function(o){return opt(o[0],o[1],'instagram');}).join('')+'</select></div>'
+    +'<div><label class="onb-sl" for="nNota">Detalle (opcional)</label><input id="nNota" maxlength="500" placeholder="Ej.: lo refirió Juan Pérez"></div></div>'
+    +'<label class="onb-check"><input type="checkbox" id="nEnviar" checked> Enviar el enlace de accesos ahora</label>'
+    +'<div class="cs-acc"><button type="button" class="btn p" id="nCrear">Crear onboarding</button><button type="button" class="btn" id="nCancelar">Cancelar</button></div>'
+    +'<div class="cs-msg" id="oMsg" role="status"></div>';
+}
+var MSJ_NUEVO={'DATOS_INVALIDOS:empresa':'Escribe el nombre de la empresa (2 a 160 letras).','DATOS_INVALIDOS:contacto':'Escribe el nombre del contacto.',
+  'DATOS_INVALIDOS:email':'Revisa el correo.','DATOS_INVALIDOS:tel':'Revisa el teléfono (ej.: +56 9 1234 5678) o déjalo vacío.','DATOS_INVALIDOS:nota':'El detalle es muy largo o tiene caracteres no permitidos.'};
+function enlazarNuevo(){
+  document.getElementById('nCancelar').onclick=function(){S.nuevo=false;pintar();};
+  var b=document.getElementById('nCrear');
+  b.onclick=function(){
+    var d={empresa:val('nEmp'),contacto:val('nCon'),email:val('nMail'),tel:val('nTel'),origen:val('nOri'),nota:val('nNota')};
+    if(d.empresa.length<2)return aviso(MSJ_NUEVO['DATOS_INVALIDOS:empresa'],'err');
+    if(d.contacto.length<2)return aviso(MSJ_NUEVO['DATOS_INVALIDOS:contacto'],'err');
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email))return aviso(MSJ_NUEVO['DATOS_INVALIDOS:email'],'err');
+    var enviar=document.getElementById('nEnviar').checked;
+    b.disabled=true;aviso('Creando…');
+    D.rpc('onb_caso_nuevo',{p_datos:d}).then(function(r){
+      var id=Number(r.caso_id);S.nuevo=false;S.filtro='por_iniciar';
+      return cargar(id).then(function(){
+        if(!enviar||!window.OnbAccesosFicha||D.DEMO){aviso(D.DEMO&&enviar?'✅ Onboarding creado (en la demostración no se envían correos).':'✅ Onboarding creado. Envía el enlace desde «Accesos del cliente».','ok');return;}
+        aviso('✅ Onboarding creado. Enviando el enlace…');
+        return window.OnbAccesosFicha.invitarCaso(id).then(function(x){
+          aviso('✅ Onboarding creado y enlace enviado a '+x.correo+'.','ok');
+          var ac=document.getElementById('onbAcc');if(ac)window.OnbAccesosFicha.montar(ac,id,{caso:true});
+        },function(e){aviso('Onboarding creado, pero el enlace no salió: '+window.OnbAccesosFicha.mensaje(e)+' Reintenta desde «Accesos del cliente».','err');});
+      });
+    }).catch(function(e){
+      b.disabled=false;var m=String(e&&e.message||'');
+      var ya=m.match(/YA_EN_ONBOARDING:(\d+)/), pr=m.match(/PROSPECTO_EXISTE:(\d+)/);
+      if(ya){S.nuevo=false;cargar(Number(ya[1])).then(function(){aviso('Ese correo ya tiene un onboarding: te lo abrimos.','ok');});return;}
+      if(pr){var box=document.getElementById('oMsg');box.className='cs-msg err';box.textContent='Ese correo ya es un prospecto en el CRM. Ábrelo y márcalo como Ganado: ';
+        var a=document.createElement('a');a.href='crm.html?lead='+Number(pr[1])+(D.DEMO?'&demo=1':'');a.textContent='abrir prospecto';box.appendChild(a);return;}
+      for(var k in MSJ_NUEVO)if(m.indexOf(k)>=0)return aviso(MSJ_NUEVO[k],'err');
+      aviso(msg(e),'err');
+    });
+  };
 }
 function val(id){var e=document.getElementById(id);return e?e.value.trim():'';}
 function datos(){
