@@ -403,16 +403,17 @@ function pintarTendencias(x){
 function pintarDocs(x){
   var tabla=$('pio-docs-tabla');if(!tabla)return;
   var D=S.D, docs=D&&D.docs, libro=S.libro, hoy=hoyIso(), R=window.PreIvaRecos;
-  oculto($('pio-docs-acuse'),libro!=='compras');
+  oculto($('pio-docs-acuse'),libro!=='compras');oculto($('pio-docs-tipo'),libro==='honorarios');
   if(!D){if(cambio('docs','c')){tabla.innerHTML='<p class="nota">Cargando documentos del SII…</p>';pon('pio-docs-tot','');}return;}
   var lista=(docs&&docs.actual&&docs.actual[libro])||[], res=((docs&&docs.resumen&&docs.resumen[x.P.db])||{})[libro]||{};
-  pon('pio-n-ventas',String(((docs&&docs.actual&&docs.actual.ventas)||[]).length));pon('pio-n-compras',String(((docs&&docs.actual&&docs.actual.compras)||[]).length));
+  pon('pio-n-ventas',String(((docs&&docs.actual&&docs.actual.ventas)||[]).length));pon('pio-n-hon',String(((docs&&docs.actual&&docs.actual.honorarios)||[]).length));pon('pio-n-compras',String(((docs&&docs.actual&&docs.actual.compras)||[]).length));
   if(!cambio('docs',[S.key,libro,S.q,S.tipo,S.acuse,S.lim,lista.length,docs&&docs.disponible,hoy]))return;
   pon('pio-docs-fuente',docs&&docs.consultaAt?'RCV del SII · datos al '+fDMH(docs.consultaAt):'RCV del SII');
   // Opciones de tipo
   var sel=$('pio-docs-tipo'), tipos={};lista.forEach(function(d){tipos[d.tipo_dte]=d.label;});Object.keys(res).forEach(function(k){if(!tipos[k])tipos[k]=res[k].label||('Tipo '+k);});
   if(sel){var cur=S.tipo;sel.innerHTML='<option value="">Todos los tipos</option>'+Object.keys(tipos).sort(function(a,b){return a-b;}).map(function(k){return '<option value="'+esc(k)+'"'+(String(cur)===k?' selected':'')+'>'+esc(k+' · '+tipos[k])+'</option>';}).join('');}
   var tot=$('pio-docs-tot');
+  if(libro==='honorarios'&&docs&&!docs.error){pintarHonorarios(docs,lista,tabla,tot);return;}
   if(!docs||docs.error){tabla.innerHTML='<div class="aviso gris">'+icono('alerta')+'<span>No se pudieron leer los documentos del SII'+(docs&&docs.error?': '+esc(docs.error):'')+'.</span></div>';if(tot)tot.innerHTML='';return;}
   if(!docs.disponible){tabla.innerHTML='<div class="aviso gris pio-vacio">'+icono('contable')+'<span>'+(S.D.sii&&S.D.sii.estado==='pendiente'?'<b>Disponible cuando se active la conexión con el SII.</b> Por ahora no hay documentos del SII para este período.':'<b>Aún no hay documentos del SII para este período.</b> Se actualizan solos varias veces al día desde el SII (Cartapra).')+'</span></div>';if(tot)tot.innerHTML='';return;}
   // Estado de acuse (compras)
@@ -443,6 +444,26 @@ function pintarDocs(x){
         +(libro==='compras'?'<td>'+(a?'<span class="estado '+a[0]+'">'+esc(a[1])+(f.a.estado==='pendiente'?' · '+f.a.quedan+' día'+(f.a.quedan===1?'':'s'):'')+'</span>'+(f.a.vence?'<small class="t3">plazo '+esc(fDM(f.a.vence))+'</small>':''):'')+'</td>':'')+'</tr>';}).join('')
     +'</tbody></table></div>'+(filas.length>ver.length?'<button type="button" class="btn sec chico pio-mas" id="pio-docs-mas">Mostrar '+Math.min(CFG.filasDocs,filas.length-ver.length)+' más (de '+filas.length+')</button>':'')
     +(docs.truncado?'<p class="nota">⚠ Hay más documentos de los que se pueden leer de una vez: se muestran los primeros.</p>':'');
+}
+
+/* 05-12 · Boletas de honorarios recibidas (Cartapra): bruto, retención (va al código 151 del F29) y líquido. Anuladas no suman. */
+function pintarHonorarios(docs,lista,tabla,tot){
+  if(docs.honError){tabla.innerHTML='<div class="aviso gris">'+icono('alerta')+'<span>No se pudieron leer las boletas de honorarios: '+esc(docs.honError)+'.</span></div>';if(tot)tot.innerHTML='';return;}
+  function anulada(d){return /anu|nul/i.test(d.estado||'');}
+  function bruto(d){return d.total||d.neto||0;}
+  var q=S.q.toLowerCase(), filas=lista.filter(function(d){return !q||(d.folio+' '+d.rut+' '+d.razon).toLowerCase().indexOf(q)>=0;});
+  var vig=lista.filter(function(d){return !anulada(d);}), B=0,Rt=0;vig.forEach(function(d){B+=bruto(d);Rt+=d.retencion||0;});
+  if(tot)tot.innerHTML='<div class="pio-tbox"><table class="pio-t"><thead><tr><th>Boletas de honorarios recibidas</th><th class="num">Boletas</th><th class="num">Bruto</th><th class="num">Retención</th><th class="num">Líquido</th></tr></thead>'
+    +'<tfoot><tr><td>Total vigentes'+(lista.length>vig.length?' <small class="t3">('+(lista.length-vig.length)+(lista.length-vig.length===1?' anulada, no se suma)':' anuladas, no se suman)')+'</small>':'')+'</td><td class="num">'+vig.length+'</td><td class="num">'+clp(B)+'</td><td class="num">'+clp(Rt)+'</td><td class="num">'+clp(B-Rt)+'</td></tr></tfoot></table></div>';
+  if(!lista.length){tabla.innerHTML='<p class="nota">Sin boletas de honorarios recibidas en este período.</p>';return;}
+  if(!filas.length){tabla.innerHTML='<p class="nota">Sin boletas que calcen con la búsqueda.</p>';return;}
+  var ver=filas.slice(0,S.lim);
+  tabla.innerHTML='<div class="pio-tbox"><table class="pio-t pio-t-docs"><thead><tr><th>N°</th><th>Emisor</th><th>Fecha</th><th class="num">Bruto</th><th class="num">Retención</th><th class="num">Líquido</th><th>Estado</th></tr></thead><tbody>'
+    +ver.map(function(d){var an=anulada(d), b=bruto(d), r=d.retencion||0;
+      return '<tr'+(an?' class="nc"':'')+'><td>'+esc(d.folio)+'</td><td><b>'+esc(d.razon||'—')+'</b><small class="t3">'+esc(d.rut)+'</small></td><td>'+esc(fDM(d.fecha)||'—')+'</td>'
+        +'<td class="num">'+clp(b)+'</td><td class="num">'+clp(r)+'</td><td class="num">'+clp(b-r)+'</td><td>'+(an?'<span class="estado rojo">Anulada</span>':'<span class="estado verde">Vigente</span>')+'</td></tr>';}).join('')
+    +'</tbody></table></div>'+(filas.length>ver.length?'<button type="button" class="btn sec chico pio-mas" id="pio-docs-mas">Mostrar '+Math.min(CFG.filasDocs,filas.length-ver.length)+' más (de '+filas.length+')</button>':'')
+    +(docs.honTruncado?'<p class="nota">⚠ Hay más boletas de las que se pueden leer de una vez: se muestran las primeras.</p>':'');
 }
 
 var pend=false;
