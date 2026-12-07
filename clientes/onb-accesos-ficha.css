@@ -1,0 +1,21 @@
+/* clientes/onb-accesos-ficha.css — ONB-ACCESOS-1 (07-12): tarjeta «Accesos del cliente» en la ficha (tema noche, misma línea que sii-tramites-ficha). */
+.oac-card{margin-top:14px;border:1px solid #4A2B50;border-radius:18px;background:rgba(42,20,48,.72);padding:14px 16px;color:#F3E9F4}
+.oac-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.oac-hd h3{font:800 15px var(--g-titulo,Montserrat,sans-serif);margin:0;flex:1;min-width:180px}
+.oac-sem{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700}
+.oac-sem::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.oac-sem.rojo{background:rgba(255,138,122,.16);color:#FF8A7A}.oac-sem.ambar{background:rgba(255,200,90,.16);color:#FFC85A}
+.oac-sem.verde{background:rgba(70,214,154,.16);color:#46D69A}
+.oac-info{font-size:12.5px;color:#C9A8CC;margin-bottom:6px}
+.oac-lista{list-style:none;margin:4px 0 0;padding:0}
+.oac-lista>li{padding:7px 0 7px 12px;border-top:1px solid #3A2140;border-left:3px solid rgba(201,168,204,.3);margin-top:-1px}
+.oac-lista>li:first-child{border-top:0}
+.oac-lista>li.rojo{border-left-color:#FF8A7A}.oac-lista>li.ambar{border-left-color:#FFC85A}.oac-lista>li.verde{border-left-color:#46D69A}
+.oac-lista .t b{display:block;font-size:13px;overflow-wrap:anywhere}.oac-lista .t small{display:block;color:#C9A8CC;font-size:12px}
+.oac-datos{margin-top:8px;font-size:12.5px;line-height:1.55;color:#E9DCEB;overflow-wrap:anywhere}
+.oac-nota{margin-top:6px;font-size:12px;color:#FFC85A}
+.oac-acc{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.oac-btn{display:inline-flex;align-items:center;min-height:32px;padding:0 14px;border-radius:999px;font-weight:700;font-size:12px;cursor:pointer;border:1.5px solid #6B4672;background:transparent;color:#F3E9F4}
+.oac-btn.ok{border-color:transparent;background:linear-gradient(135deg,#A4599C,#924893 55%,#803889);color:#fff}
+.oac-btn[disabled]{opacity:.55;cursor:wait}
+.oac-msg{margin-top:6px;font-size:12px;color:#C9A8CC}.oac-msg.ok{color:#46D69A}.oac-msg.err{color:#FF8A7A}
