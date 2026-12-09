@@ -7,6 +7,11 @@
   'use strict';
 
   var AC_DEFECTO = 2026;
+  // Regímenes con motor de proyección: cada uno con su RPC, su motor y su pantalla de resultado.
+  var REGIMENES = {
+    '14D3': { nombre: 'Pro Pyme General (14 D N°3)', motor: 'T1_RLI_14D3', proyectar: 'renta_e1_proyectar', pantalla: 'proyeccion.html' },
+    '14D8': { nombre: 'Pro Pyme Transparente (14 D N°8)', motor: 'T1_RLI_14D8', proyectar: 'renta_t8_proyectar', pantalla: 'proyeccion-14d8.html' }
+  };
 
   // Bloqueos y avisos de renta_e1_entrada → texto simple. Los que tienen ":" llevan detalle (cuenta, regla, ítem).
   var BLOQUEOS = {
@@ -101,10 +106,10 @@
     if (!d.cliente) p1.detalle.push('Elige el cliente.');
     else if (!d.rc || d.rc.estado !== 'OPERATIONAL') { p1.estado = d.rc ? 'en_curso' : 'pendiente'; p1.detalle.push(d.rc ? 'El cliente está esperando que el Master lo active en MiRenta.' : 'El cliente todavía no está habilitado en MiRenta.'); }
     else if (!d.caso) p1.detalle.push('Falta crear el caso del año comercial ' + ac + '.');
-    else if (d.caso.regimen !== '14D3') { p1.estado = 'problema'; p1.detalle.push('La proyección de esta versión es solo para Pro Pyme General (14 D N°3). Este caso está en ' + d.caso.regimen + '.'); }
+    else if (!REGIMENES[d.caso.regimen]) { p1.estado = 'problema'; p1.detalle.push('La proyección es para Pro Pyme General (14 D N°3) y Pro Pyme Transparente (14 D N°8). Este caso está en ' + d.caso.regimen + '.'); }
     else if (['DRAFT', 'IN_PROGRESS'].indexOf(d.caso.estado) < 0) { p1.estado = 'problema'; p1.detalle.push('El caso está ' + d.caso.estado + ': ya no admite cambios.'); }
-    else { p1.estado = 'listo'; p1.detalle.push('Caso año comercial ' + d.caso.anio_comercial + ' · AT ' + d.caso.anio_tributario + ' · régimen 14 D N°3.'); }
-    if (!d.caso && reg && reg !== '14D3' && d.cliente) { p1.estado = 'problema'; p1.detalle.push('La ficha del cliente indica régimen ' + reg + ': esta versión proyecta solo 14 D N°3.'); }
+    else { p1.estado = 'listo'; p1.detalle.push('Caso año comercial ' + d.caso.anio_comercial + ' · AT ' + d.caso.anio_tributario + ' · ' + REGIMENES[d.caso.regimen].nombre + '.'); }
+    if (!d.caso && reg && !REGIMENES[reg] && d.cliente) { p1.estado = 'problema'; p1.detalle.push('La ficha del cliente indica régimen ' + reg + ': la proyección es solo para 14 D N°3 y 14 D N°8.'); }
     P.push(p1);
     var casoOk = p1.estado === 'listo';
 
@@ -121,6 +126,7 @@
     var apAct = av2.working || av2.effective, apVieja = !!(apAct && f22 && apAct.fuente_f22 && apAct.fuente_f22.id !== f22.id);
     p2.aperturaVieja = apVieja;
     if (!casoOk) p2.estado = 'bloqueado';
+    else if (d.caso.regimen === '14D8') { p2.estado = 'opcional'; p2.recomendado = false; p2.detalle.push('En el 14 D N°8 el F22 del año anterior todavía no se trae solo (siguiente etapa). La proyección se calcula igual; la pérdida de años anteriores queda como alerta.'); }
     else if (apVieja && lec && lec.estado === 'PROPUESTA') { p2.estado = 'revisar'; p2.detalle.push('El F22 cambió (rectificatoria): confirma los saldos de la versión nueva.'); }
     else if (av2.effective && !av2.working) { p2.estado = 'listo'; p2.detalle.push('Apertura tributaria verificada.'); }
     else if (av2.working || av2.effective) { p2.estado = 'listo'; p2.detalle.push('Saldos confirmados. Falta que otra persona Master los verifique (necesario solo para la proyección FINAL).'); }
@@ -138,7 +144,7 @@
                                   : 'La lectura del F22 no se pudo completar (' + (lec.error_codigo || lec.estado) + '). Revisa que sea el Compacto del AT correcto.');
     }
     // Plan B (PDF): solo si el SII no tiene el F22, si falló, si el F22 vigente ya es un PDF o si la lectura del SII quedó bloqueada.
-    p2.planB = casoOk && (!apAct || apVieja) && (
+    p2.planB = casoOk && d.caso.regimen !== '14D8' && (!apAct || apVieja) && (
       (!f22 && !!(sii && sii.error)) || (f22 && !p2.desdeSii && (!lec || lec.estado !== 'PROPUESTA')) || (p2.desdeSii && !!lec && lec.estado === 'BLOQUEADO'));
     P.push(p2);
 
@@ -290,6 +296,8 @@
       [/SNAPSHOT_DESACTUALIZADO/, 'El mapeo cambió mientras confirmabas. Recarga y vuelve a intentarlo.'],
       [/exige un motivo/, 'Para cambiar la clasificación propuesta escribe un motivo.'],
       [/CORTE_INVALIDO/, 'La fecha de corte no está cubierta por el Balance cargado. Elige un mes anterior.'],
+      [/PGRST202|Could not find the function public\.renta_t8_/, 'El motor del 14 D N°8 todavía no está instalado (espera la aprobación de ChatGPT).'],
+      [/FICHA_SII_AUSENTE|FICHA_SIN_SOCIOS/, 'La ficha SII del cliente (Cartapra) no trae socios vigentes: no se pudo leer la composición.'],
       [/LAYOUT_AUSENTE|LAYOUT_INVALIDO/, 'Falta el formato F22 vigente del año tributario (lo carga el Master).'],
       [/APERTURA_CONTABLE_INVALIDA/, 'Falta el asiento de apertura del Libro Diario.'],
       [/42501|No autorizado|SIN_ACCESO|Sin acceso|RENTA_SIN_PERMISO/i, 'No tienes permiso para esta acción en este cliente (Master o analista contable asignado).']
@@ -298,7 +306,7 @@
     return 'No se pudo completar la acción. ' + m.replace(/^[A-Z_]+:\s*/, '').slice(0, 220);
   }
 
-  var api = { AC_DEFECTO: AC_DEFECTO, ARCHIVOS: ARCHIVOS, pasos: pasos, pasoActivo: pasoActivo, pasoInicial: pasoInicial, confirmableEnBloque: confirmableEnBloque, motivoObligatorio: motivoObligatorio, textoBloqueo: textoBloqueo, ETIQUETA_ESTADO: ETIQUETA_ESTADO,
+  var api = { AC_DEFECTO: AC_DEFECTO, REGIMENES: REGIMENES, ARCHIVOS: ARCHIVOS, pasos: pasos, pasoActivo: pasoActivo, pasoInicial: pasoInicial, confirmableEnBloque: confirmableEnBloque, motivoObligatorio: motivoObligatorio, textoBloqueo: textoBloqueo, ETIQUETA_ESTADO: ETIQUETA_ESTADO,
               archivoVigente: archivoVigente, esF22Sii: esF22Sii, debeTraerF22Sii: debeTraerF22Sii, puedeConfirmarEnUnClic: puedeConfirmarEnUnClic, itemsParaDeclarar: itemsParaDeclarar, textoSii: textoSii, motivoUnClic: motivoUnClic, estadoArchivo: estadoArchivo, periodoDeFuente: periodoDeFuente, cortes: cortes, fecha: fecha, rutaFuente: rutaFuente, mensajeError: mensajeError };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   raiz.ProyectarLogica = api;

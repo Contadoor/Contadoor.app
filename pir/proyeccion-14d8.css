@@ -1,0 +1,51 @@
+/* MiRenta · Proyección 14 D N°8 (T1-D) — complementa proyeccion.css (misma línea visual; maqueta aprobada 08-12-2026) */
+.g-mod-t8 .t8-chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px}
+.g-mod-t8 .t8-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font:700 11.5px var(--txt);border:1px solid var(--borde);color:var(--t2)}
+.g-mod-t8 .t8-chip.lila{border-color:rgba(199,123,201,.5);color:var(--lila2)}
+.g-mod-t8 .t8-chip.verde{border-color:rgba(95,207,156,.5);color:var(--verde)}
+.g-mod-t8 .t8-chip.ambar{border-color:rgba(255,200,90,.5);color:var(--ambar)}
+.g-mod-t8 .t8-cab .aviso+.aviso{margin-top:8px}
+.g-mod-t8 .t8-sec{margin-top:20px}
+.g-mod-t8 .t8-h{display:flex;align-items:center;gap:8px;font:800 19px var(--tit);margin:0 0 10px}.g-mod-t8 .t8-h span{color:var(--lila2)}
+.g-mod-t8 .t8-g2{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;margin-top:14px}
+.g-mod-t8 .t8-sec.t8-g2{margin-top:20px}
+.g-mod-t8 .t8-nombre b{display:block}.g-mod-t8 .t8-nombre small{color:var(--t3);font-size:11.5px}
+.g-mod-t8 .t8-pagar{color:#F5C2BB;font-weight:800}.g-mod-t8 .t8-dev{color:var(--verde);font-weight:800}
+.g-mod-t8 .t8-socios tbody tr{cursor:pointer;transition:background-color .15s ease}
+@media (hover:hover) and (pointer:fine){.g-mod-t8 .t8-socios tbody tr:hover td{background:rgba(199,123,201,.05)}}
+.g-mod-t8 .t8-socios tbody tr:focus-visible{outline:2px solid var(--lila);outline-offset:-2px}
+.g-mod-t8 .t8-sel td{background:rgba(199,123,201,.09)}
+.g-mod-t8 .t8-sel td:first-child{box-shadow:inset 3px 0 0 var(--lila)}
+.g-mod-t8 .t8-paso td:first-child{width:28px;text-align:center;color:var(--lila2);font-weight:800}
+.g-mod-t8 .t8-interno td{color:var(--t3)}
+.g-mod-t8 .t8-nota{font-size:12px;color:var(--t3);margin:10px 0 0;line-height:1.5}
+.g-mod-t8 .t8-checks{display:flex;gap:16px;flex-wrap:wrap}.g-mod-t8 .t8-checks label{display:inline-flex;gap:6px;align-items:center;color:var(--t2);cursor:pointer}
+.g-mod-t8 .in{width:100%;box-sizing:border-box;min-width:0;min-height:38px;padding:8px 10px;border-radius:10px;border:1px solid var(--borde);background:rgba(255,255,255,.03);color:var(--t1);font:500 13px var(--txt)}
+.g-mod-t8 .in:focus{outline:2px solid rgba(199,123,201,.6);outline-offset:1px}
+.g-mod-t8 .in.num{text-align:right;font-variant-numeric:tabular-nums}
+.g-mod-t8 .in:disabled{opacity:.45}
+.g-mod-t8 select.in option{background:#1B0D20}
+.g-mod-t8 .t8-form{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(0,1.5fr) minmax(0,.9fr) 30px;gap:8px;align-items:center}
+.g-mod-t8 .t8-form .cab{font:700 10.5px var(--txt);letter-spacing:1px;text-transform:uppercase;color:var(--t2)}.g-mod-t8 .t8-form .der{text-align:right}
+.g-mod-t8 .t8-x{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--t3);cursor:pointer}
+.g-mod-t8 .t8-x svg{width:15px;height:15px}
+@media (hover:hover) and (pointer:fine){.g-mod-t8 .t8-x:hover{color:#F5C2BB;border-color:rgba(224,122,110,.4)}}
+.g-mod-t8 .t8-doc{display:flex;flex-direction:column;gap:6px;margin-top:12px;font:700 11px var(--txt);letter-spacing:1px;text-transform:uppercase;color:var(--t2)}
+.g-mod-t8 .t8-doc .in{text-transform:none;letter-spacing:0}
+.g-mod-t8 .t8-modal{width:min(820px,calc(100% - 32px))}
+.g-mod-t8 .t8-acr td{vertical-align:middle}.g-mod-t8 .t8-acr .in{min-width:110px}.g-mod-t8 .t8-acr td:nth-child(2) .in{min-width:0;width:80px}
+.g-mod-t8 .t8-marca-agua{display:none}
+@media (max-width:1100px){.g-mod-t8 .t8-g2{grid-template-columns:1fr}}
+@media (max-width:640px){.g-mod-t8 .t8-form{grid-template-columns:minmax(0,1fr) 30px}.g-mod-t8 .t8-form .cab{display:none}.g-mod-t8 .t8-form select.in,.g-mod-t8 .t8-form input.in{grid-column:1}}
+
+/* PDF interno (Imprimir → Guardar como PDF): fondo blanco, marca de agua, todos los socios, sin botones ni formularios. */
+@media print{
+  .g-mod-t8 .sidebar,.g-mod-t8 .topbar,.g-mod-t8 .mrp-acciones,.g-mod-t8 .t8-no-imp,.g-mod-t8 .mrp-velo,.g-mod-t8 .mrp-modal{display:none!important}
+  .g-mod-t8 .t8-g2{grid-template-columns:1fr}
+  .g-mod-t8.t8-imprimiendo .t8-app>.t8-sec.t8-g2{display:none}          /* el detalle del socio elegido se reemplaza por el de todos */
+  .g-mod-t8 .t8-ant{display:none!important}                              /* sin formulario de antecedentes */
+  body.g-mod-t8,.g-mod-t8 .main,.g-mod-t8 .content,.g-mod-t8 .card,.g-mod-t8 .kpi,.g-mod-t8 .aviso,.g-mod-t8 td,.g-mod-t8 th{background:#fff!important;box-shadow:none!important}
+  .g-mod-t8 .mrp-app,.g-mod-t8 .mrp-app *{color:#22172A!important;border-color:#D9CCDD!important}
+  .g-mod-t8 .t8-marca-agua{display:block;position:fixed;top:45%;left:0;right:0;text-align:center;transform:rotate(-24deg);font:900 64px Montserrat,sans-serif;color:rgba(146,72,147,.13);z-index:0;pointer-events:none}
+  .g-mod-t8 .card,.g-mod-t8 tr{break-inside:avoid}
+}
