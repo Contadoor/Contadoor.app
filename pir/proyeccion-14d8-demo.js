@@ -24,7 +24,7 @@ var D={
     {propietario_uid:'d3m0b2',rut:'12345670-K',nombre:'Socio Demo Dos',tipo:'PN',residencia:'RESIDENTE',pct_utilidades_sii:1,pct_capital_sii:1,pct_usado:1,pct_fundamento:'UTILIDADES_PACTO',validado_at:'2026-12-05T14:10:00Z'}
   ],
   ants:{d3m0a1:{antecedentes_id:1,creado_at:'2026-12-06T12:00:00Z',huella:'x',evidencia:{documento:'Certificados de sueldo y retenciones 2026 (enviados por la socia)'},
-    datos:{completo:true,sin_otras_rentas:false,items:[{tipo:'RENTA_AFECTA',glosa:'Sueldos 2026 reajustados',monto:24000000},{tipo:'REBAJA',glosa:'Intereses dividendo hipotecario',monto:1500000},
+    datos:{completo:true,sin_otras_rentas:false,creditos_empresa:'SIN_CREDITOS',items:[{tipo:'RENTA_AFECTA',glosa:'Sueldos 2026 reajustados',monto:24000000},{tipo:'REBAJA',glosa:'Intereses dividendo hipotecario',monto:1500000},
       {tipo:'CREDITO_SIN_DEVOLUCION',glosa:'Crédito según certificado',monto:1200000},{tipo:'CREDITO_CON_DEVOLUCION',glosa:'Retenciones según certificado',monto:300000}]}}},
   corrida:null, sello:null, siguiente:4410
 };
@@ -52,7 +52,7 @@ function proyectar(corte){
     out.push(o(k('igc_solo_empresa'),i1,0,ok?rz.concat(['PARCIAL_SOLO_EMPRESA']):[ep]),o(k('saldo_solo_empresa'),i1==null?null:i1-pf[u],0,ok?rz.concat(['PARCIAL_SOLO_EMPRESA']):[ep]));
     var a=D.ants[u], s=function(t){return a?a.datos.items.filter(function(i){return i.tipo===t;}).reduce(function(x,i){return x+i.monto;},0):0;};
     var bp=ok&&a?Math.max(bf[u]+s('RENTA_AFECTA')-s('REBAJA'),0):null, i2=bp==null?null:igc(bp);
-    var r2=!ok?[ep]:!a?['MISSING_DATA:antecedentes_personales']:rz.concat(a.datos.completo?[]:['CONSOLIDADA_INCOMPLETA']);
+    var r2=!ok?[ep]:!a?['MISSING_DATA:antecedentes_personales']:rz.concat(a.datos.completo&&a.datos.creditos_empresa==='SIN_CREDITOS'?[]:['CONSOLIDADA_INCOMPLETA']);
     out.push(o(k('base_personal'),bp,0,r2),o(k('igc_consolidado'),i2,0,r2),o(k('saldo_consolidado'),i2==null?null:i2-Math.min(s('CREDITO_SIN_DEVOLUCION'),i2)-s('CREDITO_CON_DEVOLUCION')-pf[u],0,r2));
   });
   var bl=[{codigo:'RESULTADO_PRELIMINAR'},{codigo:'CPTS_NO_CALCULADO'},{codigo:'ART21_NO_CALCULADO'},{codigo:'RELACIONADAS_14A_NO_REVISADAS'},{codigo:'LAYOUT_NO_CERTIFICADO'},

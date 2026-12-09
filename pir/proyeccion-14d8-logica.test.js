@@ -102,7 +102,7 @@ test('acreditación: suma 100 exacta y residencia confirmada solo para el cierre
 });
 
 test('antecedentes registrados DESPUÉS de la corrida: se sigue mostrando «solo esta empresa» y se pide recalcular', () => {
-  const b = L.modelo(PV, PR, { ...AN, b: { datos: { completo: true, sin_otras_rentas: false, items: [{ tipo: 'RENTA_AFECTA', glosa: 'H', monto: 18000000 }] } } }).socios[1];
+  const b = L.modelo(PV, PR, { ...AN, b: { datos: { completo: true, sin_otras_rentas: false, creditos_empresa: 'SIN_CREDITOS', items: [{ tipo: 'RENTA_AFECTA', glosa: 'H', monto: 18000000 }] } } }).socios[1];
   assert.equal(b.completitud, 'PARCIAL_SOLO_EMPRESA');
   assert.equal(b.impuesto, 0);
   assert.equal(b.saldo, -36000);
@@ -115,4 +115,9 @@ test('revisión V2: «completos» sin partidas exige «no tiene otras rentas»; 
   assert.ok(L.armarAntecedentes([], true, false).errores.some((e) => /sin partidas/.test(e)));
   assert.equal(L.armarAntecedentes([], true, true).errores.length, 0);
   assert.ok(L.armarAcreditacion([{ nombre: 'A', pct: '0', propietario_uid: 'a' }, { nombre: 'B', pct: '100', propietario_uid: 'b' }], false).errores.some((e) => /mayor que 0/.test(e)));
+});
+
+test('revisión V3: créditos recibidos por la empresa (TR8-02) — solo «No recibió» + completo da COMPLETOS', () => {
+  assert.equal(L.armarAntecedentes([], true, true, 'SIN_CREDITOS').datos.creditos_empresa, 'SIN_CREDITOS');
+  assert.equal('creditos_empresa' in L.armarAntecedentes([], true, true, '').datos, false);
 });

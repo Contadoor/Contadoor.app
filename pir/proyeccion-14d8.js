@@ -86,7 +86,7 @@ function cargar(){
 function formDe(x){
   var a=x.antecedentes&&x.antecedentes.datos;
   return {filas:a&&a.items&&a.items.length?a.items.map(function(i){return {tipo:i.tipo,glosa:i.glosa,monto:Number(i.monto).toLocaleString('es-CL')};}):[{tipo:'RENTA_AFECTA',glosa:'',monto:''}],
-          completo:!!(a&&a.completo),sinOtras:!!(a&&a.sin_otras_rentas),doc:(x.antecedentes&&x.antecedentes.evidencia&&x.antecedentes.evidencia.documento)||'',sucio:false};
+          completo:!!(a&&a.completo),sinOtras:!!(a&&a.sin_otras_rentas),creditos:(a&&a.creditos_empresa)||'',doc:(x.antecedentes&&x.antecedentes.evidencia&&x.antecedentes.evidencia.documento)||'',sucio:false};
 }
 
 /* ── Render ── */
@@ -220,6 +220,10 @@ function formAntecedentes(x){
     +'<div class="mrp-acciones"><button type="button" class="btn sec chico" data-act="ant-agregar"'+(f.sinOtras?' disabled':'')+'>'+I('mas')+'Agregar partida</button></div>'
     +'<p class="t8-nota t8-checks"><label><input type="checkbox" data-ant="completo"'+(f.completo||f.sinOtras?' checked':'')+(f.sinOtras?' disabled':'')+'> Están todas sus rentas del año</label>'
     +'<label><input type="checkbox" data-ant="sinOtras"'+(f.sinOtras?' checked':'')+'> No tiene otras rentas</label></p>'
+    +'<p class="t8-nota">No vuelvas a ingresar la renta ni los PPM de esta empresa: ya están incluidos automáticamente.</p>'
+    +'<label class="t8-doc">¿La empresa recibió créditos de otras empresas (DJ 1947)?<select class="in" data-ant="creditos">'
+    +[['','Sin confirmar'],['SIN_CREDITOS','No recibió créditos'],['CON_CREDITOS','Sí recibió (MiRenta no los reparte)']].map(function(o){return '<option value="'+o[0]+'"'+(o[0]===f.creditos?' selected':'')+'>'+o[1]+'</option>';}).join('')
+    +'</select></label>'
     +'<label class="t8-doc">Respaldo (obligatorio)<input class="in" data-ant="doc" value="'+esc(f.doc)+'" maxlength="300" placeholder="Certificados de sueldo y retenciones 2026, F22 personal, declaración del socio…"></label>'
     +'<div class="mrp-acciones"><button type="button" class="btn" data-act="ant-guardar"'+dis()+'>'+(ocup('ant','Guardando…')||I('check')+'Guardar antecedentes')+'</button>'
     +(f.sucio?'<button type="button" class="btn sec chico" data-act="ant-descartar"'+dis()+'>Descartar cambios</button>':'')+'</div>'
@@ -285,7 +289,7 @@ function accAcreditar(){
 }
 function accGuardarAnt(){
   var f=S.form[S.sel];if(!f)return;
-  var r=L.armarAntecedentes(f.filas,f.completo,f.sinOtras), doc=String(f.doc||'').trim();
+  var r=L.armarAntecedentes(f.filas,f.completo,f.sinOtras,f.creditos), doc=String(f.doc||'').trim();
   if(!doc)r.errores.push('Escribe el respaldo de los antecedentes.');
   if(r.errores.length){S.aviso={tipo:'rojo',texto:esc(r.errores.join(' '))};render();return;}
   S.ocupado='ant';S.aviso=null;render();
@@ -342,6 +346,7 @@ function campoForm(el){
   var k=el.getAttribute('data-ant'), i=+el.getAttribute('data-i');
   if(k==='tipo'||k==='glosa'||k==='monto')f.filas[i][k]=el.value;
   else if(k==='doc')f.doc=el.value;
+  else if(k==='creditos')f.creditos=el.value;
   else if(k==='completo')f.completo=el.checked;
   else if(k==='sinOtras'){f.sinOtras=el.checked;if(el.checked){f.completo=true;f.filas=[{tipo:'RENTA_AFECTA',glosa:'',monto:''}];}render();}
   f.sucio=true;

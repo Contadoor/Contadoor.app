@@ -42,7 +42,9 @@
     PPM_SIN_EVIDENCIA_PAGO: ['ambar', 'Hay PPM registrados sin evidencia de pago (no se reparten): '],
     PPM_SIN_REAJUSTE: ['gris', 'El PPM se reparte a valor nominal: falta activar la regla de reajuste.'],
     INGRESO_DIFERIDO_PENDIENTE: ['rojo', 'Hay ingreso diferido pendiente del cambio de régimen: la asignación a los socios queda bloqueada (fuera del alcance v1).'],
-    INGRESO_DIFERIDO_NO_CONFIRMADO: ['gris', 'Confirma en la apertura tributaria que no hay ingreso diferido pendiente.'],
+    INGRESO_DIFERIDO_NO_CONFIRMADO: ['ambar', 'Falta confirmar en la apertura tributaria el saldo de ingreso diferido (0 si no hay): mientras tanto no se reparte a los socios.'],
+    CREDITOS_RECIBIDOS_NO_ASIGNADOS: ['ambar', 'La empresa recibió créditos de otras empresas (DJ 1947) que MiRenta no reparte: el saldo de ese socio queda incompleto.'],
+    CREDITOS_RECIBIDOS_SIN_CONFIRMAR: ['gris', 'Falta indicar, en los antecedentes de cada socio, si la empresa recibió créditos de otras empresas (DJ 1947).'],
     ASIGNACION_BLOQUEADA: ['rojo', 'No se pudo repartir la base entre los socios: '],
     COMPOSICION_PROYECTADA: ['ambar', 'La composición de socios al 31-12 aún no está acreditada por el analista (los montos de los socios son estimados).'],
     PROPIETARIO_ALERTA_PJ: ['ambar', 'Un socio es empresa: posible incompatibilidad con el 14 D N°8 (sus dueños deben pagar impuestos finales). Revísalo antes de seguir.'],
@@ -132,7 +134,7 @@
       ppmActual: monto(o, k('ppm_asignado_actual')), ppm: monto(o, k('ppm_asignado_forecast')),
       completitud: cpl, antecedentes: an || null, antecedentesEnCalculo: ad || null,
       pendienteRecalculo: en && sinAnt && !!(an && an.datos),
-      estadoAntecedentes: !an || !an.datos ? 'SIN_REGISTRAR' : an.datos.completo ? 'COMPLETOS' : 'INCOMPLETOS',
+      estadoAntecedentes: !an || !an.datos ? 'SIN_REGISTRAR' : an.datos.completo && an.datos.creditos_empresa === 'SIN_CREDITOS' ? 'COMPLETOS' : 'INCOMPLETOS',
       rentasAfectas: sumaItems(ad, 'RENTA_AFECTA'), rebajas: sumaItems(ad, 'REBAJA'),
       creditoSinDev: csd, creditoSinDevUsado: imp == null ? null : Math.min(csd, imp), creditoConDev: sumaItems(ad, 'CREDITO_CON_DEVOLUCION'),
       basePersonal: con ? n(oBp.monto) : monto(o, k('base_asignada_forecast')),
@@ -201,7 +203,7 @@
     if (!/^\d+$/.test(s)) return null;
     var v = Number(s); return v <= 1e13 ? v : null;
   }
-  function armarAntecedentes(filas, completo, sinOtras) {
+  function armarAntecedentes(filas, completo, sinOtras, creditos) {
     var errores = [], items = [];
     (filas || []).forEach(function (f, i) {
       var vacio = !String(f.glosa || '').trim() && !String(f.monto || '').trim();
@@ -218,7 +220,10 @@
     if (sinOtras && !completo) completo = true;   // sin otras rentas = antecedentes completos
     // «Completos» sin partidas exige marcar expresamente «No tiene otras rentas» (una lista vacía no es esa declaración)
     if (completo && !sinOtras && !items.length) errores.push('Marcaste «Están todas sus rentas» sin partidas: agrega las partidas o marca «No tiene otras rentas».');
-    return { datos: { completo: !!completo, sin_otras_rentas: !!sinOtras, items: items }, errores: errores };
+    var datos = { completo: !!completo, sin_otras_rentas: !!sinOtras, items: items };
+    // TR8-02: créditos recibidos por la empresa (DJ 1947). Sin responder = sin confirmar (el resultado nunca queda «completo»).
+    if (creditos === 'SIN_CREDITOS' || creditos === 'CON_CREDITOS') datos.creditos_empresa = creditos;
+    return { datos: datos, errores: errores };
   }
 
   // Acreditación: valida el formulario antes de enviarlo (la base vuelve a validar todo).
