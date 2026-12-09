@@ -110,3 +110,9 @@ test('antecedentes registrados DESPUÉS de la corrida: se sigue mostrando «solo
   assert.equal(b.pendienteRecalculo, true);
   assert.equal(b.estadoAntecedentes, 'COMPLETOS');
 });
+
+test('revisión V2: «completos» sin partidas exige «no tiene otras rentas»; % 0 no se acepta', () => {
+  assert.ok(L.armarAntecedentes([], true, false).errores.some((e) => /sin partidas/.test(e)));
+  assert.equal(L.armarAntecedentes([], true, true).errores.length, 0);
+  assert.ok(L.armarAcreditacion([{ nombre: 'A', pct: '0', propietario_uid: 'a' }, { nombre: 'B', pct: '100', propietario_uid: 'b' }], false).errores.some((e) => /mayor que 0/.test(e)));
+});

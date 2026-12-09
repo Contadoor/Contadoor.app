@@ -45,7 +45,8 @@
     INGRESO_DIFERIDO_NO_CONFIRMADO: ['gris', 'Confirma en la apertura tributaria que no hay ingreso diferido pendiente.'],
     ASIGNACION_BLOQUEADA: ['rojo', 'No se pudo repartir la base entre los socios: '],
     COMPOSICION_PROYECTADA: ['ambar', 'La composición de socios al 31-12 aún no está acreditada por el analista (los montos de los socios son estimados).'],
-    PROPIETARIO_ALERTA_PJ: ['ambar', 'Un socio es empresa: su parte no tributa en Global Complementario (revisar aparte).'],
+    PROPIETARIO_ALERTA_PJ: ['ambar', 'Un socio es empresa: posible incompatibilidad con el 14 D N°8 (sus dueños deben pagar impuestos finales). Revísalo antes de seguir.'],
+    PPM_REGLA_REAJUSTE_INVALIDA: ['ambar', 'La regla de reajuste del PPM está incompleta: no se usa y el PPM va a valor nominal.'],
     PROPIETARIO_OUT_OF_SCOPE_NO_RESIDENTE: ['ambar', 'Un socio es no residente: su parte tributa con Impuesto Adicional (fuera del alcance v1).'],
     PROPIETARIO_BLOQUEADO_RESIDENCIA: ['ambar', 'Falta confirmar la residencia de un socio: su impuesto personal no se calcula.']
   };
@@ -215,6 +216,8 @@
     if (items.length > 50) errores.push('Máximo 50 partidas por socio.');
     if (sinOtras && items.length) errores.push('Marcaste «No tiene otras rentas» pero hay partidas: quita las partidas o desmarca la opción.');
     if (sinOtras && !completo) completo = true;   // sin otras rentas = antecedentes completos
+    // «Completos» sin partidas exige marcar expresamente «No tiene otras rentas» (una lista vacía no es esa declaración)
+    if (completo && !sinOtras && !items.length) errores.push('Marcaste «Están todas sus rentas» sin partidas: agrega las partidas o marca «No tiene otras rentas».');
     return { datos: { completo: !!completo, sin_otras_rentas: !!sinOtras, items: items }, errores: errores };
   }
 
@@ -223,7 +226,7 @@
     var errores = [], suma = 0;
     var out = (filas || []).map(function (f) {
       var p = Number(String(f.pct == null ? '' : f.pct).replace(',', '.'));
-      if (!isFinite(p) || p < 0 || p > 100) errores.push((f.nombre || 'Socio') + ': el % debe estar entre 0 y 100.');
+      if (!isFinite(p) || p <= 0 || p > 100) errores.push((f.nombre || 'Socio') + ': el % debe ser mayor que 0 y hasta 100.');
       else if (Math.round(p * 1e6) / 1e6 !== p) errores.push((f.nombre || 'Socio') + ': el % admite hasta 6 decimales.');
       suma += isFinite(p) ? p : 0;
       return { propietario_uid: f.propietario_uid, pct_usado: p, pct_fundamento: f.pct_fundamento, tipo: f.tipo, residencia: f.residencia };
