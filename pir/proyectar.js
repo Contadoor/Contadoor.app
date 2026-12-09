@@ -87,7 +87,8 @@ function cargarCartera(){
 }
 function casoDe(cid){
   var ks=S.casosTodos.filter(function(k){return k.cliente_id===cid&&k.anio_comercial===L.AC_DEFECTO;});
-  return ks.filter(function(k){return k.regimen==='14D3';})[0]||ks[0]||null;
+  var c=S.clientes.filter(function(x){return x.id===cid;})[0], reg=c&&L.REGIMENES[c.regimen]?c.regimen:'14D3';
+  return ks.filter(function(k){return k.regimen===reg;})[0]||ks.filter(function(k){return L.REGIMENES[k.regimen];})[0]||ks[0]||null;
 }
 function elegirCliente(cid,inicial){
   S.cliente=S.clientes.filter(function(c){return c.id===+cid;})[0]||null;S.abierto=null;S.aviso=null;S.verTodas=false;S.corte=null;
@@ -106,7 +107,7 @@ function recargar(){
     S.casosTodos=S.casosTodos.filter(function(k){return k.cliente_id!==cid;}).concat(r[1]||[]);
     S.caso=casoDe(cid);
     var d={yo:S.yo,cliente:S.cliente,rc:S.rc,caso:S.caso};
-    if(!S.caso||S.caso.regimen!=='14D3')return d;
+    if(!S.caso||!L.REGIMENES[S.caso.regimen])return d;
     var id=S.caso.id;
     return Promise.all([
       getTodo('renta_fuentes?select=id,tipo_fuente,origen,nombre_original,estado,metadatos,sha256_estado,cargado_at&caso_id=eq.'+id+'&order=id.asc'),
@@ -116,7 +117,7 @@ function recargar(){
       API.rpc('renta_e1_entrada',{p_caso_id:id}).catch(function(){return null;}),
       API.get('renta_mapeo_snapshots?select=id,catalogo_version,corrida_diario,corrida_balance,cuentas_usadas,cuentas_mapeadas,cuentas_resueltas,cuentas_unknown,creado_at&caso_id=eq.'+id+'&estado=eq.VIGENTE'),
       API.get('renta_supuestos_forecast?select=id,version,forecast_method,parameters,estado&caso_id=eq.'+id+'&estado=eq.ACTIVE'),
-      API.get('renta_motor_corridas?select=id,cutoff_date,estado,resultado_estado,final_bloqueos,finalizado_at,error_codigo&caso_id=eq.'+id+'&motor=eq.T1_RLI_14D3&order=id.desc&limit=1')
+      API.get('renta_motor_corridas?select=id,cutoff_date,estado,resultado_estado,final_bloqueos,finalizado_at,error_codigo&caso_id=eq.'+id+'&motor=eq.'+L.REGIMENES[S.caso.regimen].motor+'&order=id.desc&limit=1')
     ]).then(function(x){
       d.fuentes=x[0];d.corridas=x[1];d.lecturas=x[2];d.aperturaVigente=x[3];d.entrada=x[4];d.snapshot=(x[5]||[])[0]||null;d.supuesto=(x[6]||[])[0]||null;d.motor=(x[7]||[])[0]||null;
       var extras=[];
@@ -180,7 +181,7 @@ function selectorCliente(){
   var filas=fs.slice(0,60).map(function(c){
     var k=casoDe(c.id), rc=S.rcTodos.filter(function(x){return x.cliente_id===c.id;})[0];
     var est=!rc?'<span class="estado gris">Sin habilitar en MiRenta</span>':rc.estado!=='OPERATIONAL'?'<span class="estado ambar">Habilitación pendiente</span>':!k?'<span class="estado ambar">Sin caso '+L.AC_DEFECTO+'</span>':'<span class="estado verde">'+I('check')+'Caso '+L.AC_DEFECTO+'</span>';
-    return '<button type="button" class="pry-cli" data-act="cliente" data-id="'+c.id+'"><b>'+esc(c.razon_social||('Cliente #'+c.id))+'</b><span class="pry-cli-e">'+(c.regimen&&c.regimen!=='14D3'?'<span class="estado gris">Régimen '+esc(c.regimen)+'</span>':'')+est+'</span>'+I('flecha-der','ic-mor')+'</button>';
+    return '<button type="button" class="pry-cli" data-act="cliente" data-id="'+c.id+'"><b>'+esc(c.razon_social||('Cliente #'+c.id))+'</b><span class="pry-cli-e">'+(c.regimen==='14D8'?'<span class="estado lila">14 D N°8</span>':c.regimen&&c.regimen!=='14D3'?'<span class="estado gris">Régimen '+esc(c.regimen)+'</span>':'')+est+'</span>'+I('flecha-der','ic-mor')+'</button>';
   }).join('');
   return '<section class="card"><div class="h"><h2>Paso 1 · ¿A qué <span>cliente</span> vas a proyectar?</h2></div>'
     +'<label class="pry-buscar">'+I('lupa','ic-cel')+'<input type="search" id="pryBuscar" placeholder="Buscar por razón social…" value="'+esc(S.q)+'" autocomplete="off" aria-label="Buscar cliente"></label>'
@@ -190,10 +191,10 @@ function selectorCliente(){
 function cabecera(){
   var k=S.caso;
   return '<section class="pry-cab"><div class="pry-cab-cli">'+I('persona','ic-mor')+'<div><b>'+esc(S.cliente.razon_social||('Cliente #'+S.cliente.id))+'</b><small>'
-    +(k?'Año comercial '+k.anio_comercial+' · AT '+k.anio_tributario+' · '+(k.regimen==='14D3'?'Pro Pyme General (14 D N°3)':esc(k.regimen)):'Año comercial '+L.AC_DEFECTO+' · AT '+(L.AC_DEFECTO+1))+'</small></div></div>'
+    +(k?'Año comercial '+k.anio_comercial+' · AT '+k.anio_tributario+' · '+(L.REGIMENES[k.regimen]?L.REGIMENES[k.regimen].nombre:esc(k.regimen)):'Año comercial '+L.AC_DEFECTO+' · AT '+(L.AC_DEFECTO+1))+'</small></div></div>'
     +'<div class="pry-cab-acc">'+(S.cargando?'<span class="mrp-spin" aria-label="Actualizando"></span>':'')
     +'<button type="button" class="btn sec chico" data-act="cambiar">Cambiar cliente</button>'
-    +(S.d&&S.d.motor&&S.d.motor.estado==='COMPLETED'?'<a class="btn chico" href="proyeccion.html?'+(DEMO?'demo=1&':'')+'caso='+k.id+'">'+I('tendencia')+'Ver proyección</a>':'')+'</div></section>';
+    +(S.d&&S.d.motor&&S.d.motor.estado==='COMPLETED'?'<a class="btn chico" href="'+pantallaDe(k)+'?'+(DEMO?'demo=1&':'')+'caso='+k.id+'">'+I('tendencia')+'Ver proyección</a>':'')+'</div></section>';
 }
 function stepper(){
   return '<ol class="pry-stepper" aria-label="Pasos para proyectar">'+S.P.map(function(p){
@@ -223,13 +224,14 @@ var CUERPO={
       h+=es?'<div class="mrp-acciones"><button type="button" class="btn" data-act="activar">'+(ocup('activar','Activando…')||I('check')+(S.rc.estado==='PENDING_MASTER_APPROVAL'?'Aprobar y activar':'Activar'))+'</button></div>':'<div class="aviso ambar">'+I('reloj','ic-amb')+'<span>Esperando que el Master active al cliente.</span></div>';
     } else if(!S.caso){
       var reg=S.cliente.regimen;
-      if(reg&&reg!=='14D3')return h+'<div class="aviso gris">'+I('info','ic-cel')+'<span>Cuando el motor incluya otros regímenes podrás proyectarlo aquí.</span></div>';
-      h+='<div class="mrp-acciones"><button type="button" class="btn" data-act="crear-caso">'+(ocup('crear','Creando…')||I('mas')+'Crear caso '+L.AC_DEFECTO+' · Pro Pyme General (14 D N°3)')+'</button></div>'
+      if(reg&&!L.REGIMENES[reg])return h+'<div class="aviso gris">'+I('info','ic-cel')+'<span>Cuando el motor incluya otros regímenes podrás proyectarlo aquí.</span></div>';
+      h+='<div class="mrp-acciones"><button type="button" class="btn" data-act="crear-caso">'+(ocup('crear','Creando…')||I('mas')+'Crear caso '+L.AC_DEFECTO+' · '+L.REGIMENES[regCrear()].nombre)+'</button></div>'
         +(reg?'':'<p class="nota">La ficha del cliente no indica régimen: confirma que es Pro Pyme General antes de crear el caso.</p>');
     } else if(p.estado==='listo') h+='<div class="mrp-acciones"><button type="button" class="btn" data-paso="2">Continuar '+I('flecha-der')+'</button></div>';
     return h;
   },
   f22:function(p){
+    if(S.caso&&S.caso.regimen==='14D8')return '<div class="mrp-acciones"><button type="button" class="btn" data-paso="3">Continuar con la contabilidad '+I('flecha-der')+'</button></div>';
     var h=detalles(p,1), lec=p.lectura, k=S.caso;
     var vig=S.d.aperturaVigente||{}, tiene=(vig.effective||vig.working)&&!p.aperturaVieja;
     if(p.desdeSii)h+=tarjetaSii(p,lec);
@@ -359,7 +361,7 @@ function filaMapeo(r){
 function resultado(m){
   var fin=m.resultado_estado==='FINAL', bl=(S.P[4].bloqueos||[]);
   var h='<div class="pry-res '+(fin?'fin':'pre')+'"><div class="pry-res-h">'+I(fin?'check':'tendencia',fin?'ic-ver':'ic-amb')+'<div><b>Proyección '+(fin?'FINAL':'PRELIMINAR')+' calculada</b><small>Contabilidad al '+L.fecha(m.cutoff_date)+' · corrida #'+m.id+' · '+L.fecha(m.finalizado_at)+'</small></div>'
-    +'<a class="btn" href="proyeccion.html?'+(DEMO?'demo=1&':'')+'caso='+S.caso.id+'">'+I('flecha-der')+'Ver la proyección</a></div>';
+    +'<a class="btn" href="'+pantallaDe(S.caso)+'?'+(DEMO?'demo=1&':'')+'caso='+S.caso.id+'">'+I('flecha-der')+'Ver la proyección</a></div>';
   if(!fin&&bl.length){
     var vis=bl.slice(0,8);
     h+='<p class="t2">Para que sea FINAL falta:</p><ul class="pry-falta">'+vis.map(function(b){return '<li>'+esc(L.textoBloqueo(b))+'</li>';}).join('')+'</ul>'+(bl.length>vis.length?'<p class="nota">y '+(bl.length-vis.length)+' más (ver en la proyección, modo técnico).</p>':'');
@@ -368,6 +370,8 @@ function resultado(m){
 }
 
 /* ── Acciones ── */
+function regCrear(){return S.cliente&&S.cliente.regimen==='14D8'?'14D8':'14D3';}
+function pantallaDe(k){return (k&&L.REGIMENES[k.regimen]||L.REGIMENES['14D3']).pantalla;}
 function hecho(tipo,texto){S.ocupado=null;S.aviso={tipo:tipo,texto:texto};return recargar();}
 function fallo(e){S.ocupado=null;S.aviso={tipo:'rojo',texto:esc(L.mensajeError(e&&e.message||e))};render();}
 function rpc(fn,args){return API.rpc(fn,args);}
@@ -393,7 +397,7 @@ function accActivar(){
 }
 function accCrearCaso(){
   S.ocupado='crear';render();
-  rpc('renta_caso_crear',{p_cliente_id:S.cliente.id,p_anio_comercial:L.AC_DEFECTO,p_regimen:'14D3'}).then(function(){S.abierto=2;return hecho('verde','Caso '+L.AC_DEFECTO+' creado. Buscando el F22 del año anterior en el SII…');}).catch(fallo);
+  rpc('renta_caso_crear',{p_cliente_id:S.cliente.id,p_anio_comercial:L.AC_DEFECTO,p_regimen:regCrear()}).then(function(){S.abierto=regCrear()==='14D8'?3:2;return hecho('verde','Caso '+L.AC_DEFECTO+' creado.'+(regCrear()==='14D8'?' Sigue con la contabilidad del año.':' Buscando el F22 del año anterior en el SII…'));}).catch(fallo);
 }
 // Sube un archivo al bucket privado y lo registra como fuente del caso (reintenta si Storage aún no informa el tamaño).
 function subirFuente(archivo,tipo,origen,reemplazaA,metadatos){
@@ -518,9 +522,14 @@ function accProyectar(){
   var p=Promise.resolve();
   if(!S.P[4].supuesto&&sup)p=rpc('renta_supuesto_forecast_crear',{p_caso_id:S.caso.id,p_metodo:'MANUAL',p_parametros:{metodo:'LINEAL_PROMEDIO_V1'},p_motivo:'Supuesto estándar del asistente Proyectar: meses restantes con el promedio del año'})
     .then(function(r){return rpc('renta_supuesto_forecast_activar',{p_supuesto_id:r.id,p_motivo:'Supuesto estándar del asistente Proyectar'});});
-  p.then(function(){return rpc('renta_e1_proyectar',{p_caso_id:S.caso.id,p_corte:c,p_supuesto_id:null});}).then(function(r){
+  // 14 D N°8: antes de proyectar se toma la composición de socios de la ficha SII (idempotente: si la ficha no cambió, no escribe).
+  //   Si la ficha no trae socios, se proyecta igual: la empresa sale calculada y la asignación a socios queda pendiente (aviso).
+  var R=L.REGIMENES[S.caso.regimen], avisoSocios='';
+  if(S.caso.regimen==='14D8')p=p.then(function(){return rpc('renta_t8_propietarios_capturar',{p_caso_id:S.caso.id}).catch(function(e){
+    var m=String(e&&e.message||e);if(/FICHA_/.test(m)){avisoSocios=' '+L.mensajeError(m)+' Los socios quedan pendientes.';return null;}throw e;});});
+  p.then(function(){return rpc(R.proyectar,{p_caso_id:S.caso.id,p_corte:c,p_supuesto_id:null});}).then(function(r){
     if(r&&r.estado==='FALLIDA')throw new Error((r.mensaje||r.codigo||'La corrida falló'));
-    return hecho('verde',r&&r.reutilizada?'Sin cambios: la proyección vigente ya corresponde a estos datos.':'Proyección calculada (corrida #'+(r&&r.corrida_id)+').');
+    return hecho(avisoSocios?'ambar':'verde',(r&&r.reutilizada?'Sin cambios: la proyección vigente ya corresponde a estos datos.':'Proyección calculada (corrida #'+(r&&r.corrida_id)+').')+esc(avisoSocios));
   }).catch(function(e){S.ocupado=null;S.aviso={tipo:'rojo',texto:esc(L.mensajeError(e&&e.message||e))};return recargar();});   // recarga: la corrida FALLIDA (o el supuesto recién creado) queda a la vista
 }
 

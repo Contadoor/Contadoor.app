@@ -23,9 +23,11 @@ test('cliente no habilitado y sin caso', () => {
   assert.match(P[0].detalle[0], /no está habilitado/);
 });
 
-test('régimen distinto de 14D3 es problema', () => {
-  const P = L.pasos({ yo: YO, cliente: { ...CLI, regimen: '14D8' }, rc: RC, caso: null });
+test('régimen sin motor (presunta, 14A) es problema; 14D8 ya no', () => {
+  const P = L.pasos({ yo: YO, cliente: { ...CLI, regimen: 'presunta' }, rc: RC, caso: null });
   assert.equal(P[0].estado, 'problema');
+  const P8 = L.pasos({ yo: YO, cliente: { ...CLI, regimen: '14D8' }, rc: RC, caso: null });
+  assert.notEqual(P8[0].estado, 'problema');
   const P2 = L.pasos({ yo: YO, cliente: CLI, rc: RC, caso: { ...CASO, regimen: '14A' } });
   assert.equal(P2[0].estado, 'problema');
 });
@@ -212,4 +214,18 @@ test('rectificatoria aceptada: la apertura es de otro F22 → revisar y un clic 
   const p = L.pasos({ ...baseSii, fuentes: [fSii(2)], lecturas: [lp], aperturaVigente: av })[1];
   assert.equal(p.estado, 'revisar'); assert.equal(p.aperturaVieja, true); assert.equal(p.unClic, true); assert.match(p.detalle[0], /rectificatoria/);
   assert.equal(L.puedeConfirmarEnUnClic(lp, { working: { fuente_f22: { id: 2 } } }), false);
+});
+
+test('14D8: caso listo, el F22 anterior queda opcional (sin plan B) y la contabilidad sigue el mismo flujo', () => {
+  const P = L.pasos({ yo: YO, cliente: { ...CLI, regimen: '14D8' }, rc: RC, caso: { ...CASO, regimen: '14D8' }, fuentes: [], corridas: [] });
+  assert.equal(P[0].estado, 'listo');
+  assert.match(P[0].detalle[0], /14 D N°8/);
+  assert.equal(P[1].estado, 'opcional');
+  assert.equal(P[1].planB, false);
+  assert.notEqual(P[2].estado, 'bloqueado');
+  assert.equal(L.debeTraerF22Sii({ caso: { ...CASO, regimen: '14D8' }, rc: RC, fuentes: [] }), false);
+  assert.equal(L.REGIMENES['14D8'].proyectar, 'renta_t8_proyectar');
+});
+test('mensaje claro si el motor 14D8 aún no está instalado', () => {
+  assert.match(L.mensajeError('PGRST202 Could not find the function public.renta_t8_proyectar'), /todavía no está instalado/);
 });
