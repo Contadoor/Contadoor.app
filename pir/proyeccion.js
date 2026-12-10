@@ -125,8 +125,56 @@ var RAZON={
   GASTO_SIN_PAGO_IDENTIFICABLE:'Gasto sin pago identificable',CATEGORIA_SIN_CODIGO:'Categoría con movimiento sin partida en el F22',
   LAYOUT_SIN_ITEM_APERTURA:'El formato F22 no tiene partida para saldos de apertura',NO_DETERMINADO:'No determinado',
   POR_PAGAR_AL_CORTE:'Por pagar al corte (va al año siguiente)',ASIENTO:'Asiento',APERTURA_IVA:'IVA de la apertura en la contrapartida',MARCA:'Marca del analista',
-  SIN_MESES_RESTANTES:'No quedan meses en el año'
+  SIN_MESES_RESTANTES:'No quedan meses en el año',APERTURA_PAGO_INCOMPLETO:'El saldo inicial de la cuenta no aparece pagado completo'
 };
+/* ── «Por qué faltan montos» (09-12): las razones de las partidas del F22 «No disponible», agrupadas y en simple, con qué hacer.
+   Solo presenta los unknown_reasons del motor (no calcula nada). Las reglas faltantes ya salen en el Radar (final_bloqueos). */
+var CAUSA={
+  APERTURA_NO_DISTINGUIBLE:['No sabemos si lo cobrado o pagado en una cuenta viene del año anterior','Revisa la apertura contable de esa cuenta: separa el saldo que viene del año anterior de lo que es de este año.'],
+  INGRESO_SIN_COBRO_IDENTIFICABLE:['Un ingreso no tiene un cobro asociado','Revisa el asiento: si no es un ingreso de verdad (por ejemplo, el reajuste del remanente de IVA), corrige su cuenta; si se cobró, registra el cobro con caja o banco.'],
+  GASTO_SIN_PAGO_IDENTIFICABLE:['Un gasto no tiene un pago asociado','Revisa el asiento: registra su pago con caja o banco, o corrige la cuenta si no es un gasto del año.'],
+  F29_CENTRALIZACION_NO_SIMPLE:['La centralización del F29 mezcla varios impuestos en una sola cuenta','En la centralización del F29, deja en cuentas separadas el IVA, el impuesto único y las retenciones de honorarios.'],
+  F29_DEBITO_NO_EXPLICADO:['Hay movimientos en impuestos por pagar que no calzan con un F29','Revisa los pagos de esa cuenta contra los F29 del año.'],
+  F29_SIN_CALCE:['Hay un pago de F29 sin su centralización','Registra la centralización del F29 de ese mes o revisa el pago.'],
+  APERTURA_PAGO_INCOMPLETO:['El saldo inicial de una cuenta no aparece pagado completo','Revisa el saldo inicial de esa cuenta y sus pagos del año: debe quedar claro qué se pagó.'],
+  APERTURA_SIN_COMPONENTES:['El saldo inicial de impuestos no dice de qué se compone','Declara en la apertura qué parte es IVA, impuesto único y retenciones.'],
+  PAGO_SIN_CAJA:['Hay pagos sin caja ni banco','Revisa esos asientos: el pago debe pasar por caja o banco.'],
+  COBRO_SIN_CAJA:['Hay cobros sin caja ni banco','Revisa esos asientos: el cobro debe pasar por caja o banco.'],
+  ASIGNACION_AMBIGUA:['Un pago se reparte entre varias partidas','Separa el asiento para que cada pago quede en una sola partida.'],
+  PAGO_MIXTO:['Un pago mezcla conceptos distintos','Separa el asiento por concepto.'],
+  CAJA_AMBOS_LADOS:['Un asiento tiene caja o banco en el debe y en el haber','Revisa el asiento y sepáralo si corresponde.'],
+  CXP_MULTIFAMILIA:['Una cuenta por pagar mezcla gastos de distinto tipo','Usa cuentas por pagar separadas para cada tipo de gasto.'],
+  MAPEO_UNKNOWN:['Hay cuentas sin clasificar','Clasifica esas cuentas en el mapeo (Proyectar, paso del mapeo).'],
+  MES_NO_ACREDITADO:['Hay meses sin movimientos ni declaración','Declara los meses sin movimiento o carga su contabilidad.'],
+  SIN_APERTURA_TRIBUTARIA:['Falta la apertura tributaria','Carga los saldos del F22 del año anterior.'],
+  IVA_A_COSTO_SIN_PRUEBA:['IVA pasado a costo sin prueba de pago','Revisa el asiento de ajuste del IVA.'],
+  IVA_APERTURA_A_COSTO_SIN_RESOLVER:['IVA del año anterior pasado a costo sin resolver','Revisa el asiento de ajuste del IVA del año anterior.']
+};
+var CAUSA_FUERA={PARAM_NO_ACTIVA:1,FUERA_DE_ALCANCE_V1:1,POR_PAGAR_AL_CORTE:1,NO_DETERMINADO:1};
+function causasFaltan(){
+  var g={}, orden=[];
+  Object.keys(S.O).filter(function(k){return /^actual\.f22\./.test(k)&&S.O[k].estado_dato==='PENDING';}).forEach(function(k){
+    var x=S.O[k], t=S.T[k]||{};
+    if(t.tipo&&t.tipo!=='PARTIDA')return;   // los totales heredan los motivos de sus partidas
+    (x.unknown_reasons||[]).forEach(function(r){
+      var c=String(r).split(':')[0]; if(CAUSA_FUERA[c])return;
+      if(!g[c]){g[c]={c:c,refs:[],partidas:[]};orden.push(c);}
+      var ref=String(r).slice(c.length+1); if(ref&&g[c].refs.indexOf(ref)<0)g[c].refs.push(ref);
+      var n=x.explicacion||k; if(g[c].partidas.indexOf(n)<0)g[c].partidas.push(n);
+    });
+  });
+  return orden.map(function(c){return g[c];});
+}
+function refTxt(ref){
+  var m=/^A(\d+)$/.exec(ref); if(m){var s=S.asientos[+m[1]];return s?'asiento N° '+s.numero+' («'+s.glosa+'»'+(s.fecha?', '+fFecha(s.fecha):'')+')':'asiento '+m[1];}
+  return /^\d+$/.test(ref)?'cuenta '+ref:ref;
+}
+function causaCard(x,i){
+  var d=CAUSA[x.c]||[RAZON[x.c]||x.c,'Haz clic en la cifra «No disponible» para ver el detalle.'];
+  var donde=x.refs.length?'Dónde: '+x.refs.map(refTxt).join(' · '):'';
+  return '<div class="rad riesgo"><span class="n">'+(i+1)+'</span><small>Falta un dato</small><b>'+esc(d[0])+'</b><p>'+esc(d[1])+'</p>'
+    +(donde?'<p class="t3">'+esc(donde)+'</p>':'')+'<p class="t3">Afecta: '+esc(x.partidas.join(' · '))+'</p></div>';
+}
 function razonTxt(r){var p=String(r).split(':'), k=p[0], resto=p.slice(1).join(':');if(k!=='ASIENTO'&&k!=='MARCA'&&/^-?\d+(\.\d+)?$/.test(resto))resto=clpT(+resto);return (RAZON[k]||k)+(p.length>1?' · '+esc(resto):'');}
 var FUENTE={CAJA_DIRECTA:'Pagado o cobrado directo con caja/banco',CUENTA_SALDADA:'Cuenta saldada al corte: lo devengado quedó pagado/cobrado',
   PAGO_PARCIAL:'Pago parcial de la cuenta',DEVENGO:'Devengo del año',APERTURA:'Saldo de apertura pagado/cobrado en el año',
@@ -244,6 +292,7 @@ function cargarCaso(){
       ((cor&&cor.final_bloqueos)||[]).forEach(function(a){if(a.asiento_id)aids.push(a.asiento_id);});
       S.marcas.forEach(function(m){aids.push(m.asiento_id);});
       Object.keys(S.T).forEach(function(k){(S.T[k].excluidos||[]).forEach(function(x){aids.push(x);});});
+      Object.keys(S.O).forEach(function(k){(S.O[k].unknown_reasons||[]).forEach(function(x){var m=/:A(\d+)$/.exec(x);if(m)aids.push(+m[1]);});});   // «Por qué faltan montos»
       aids=aids.filter(function(x,i,a){return x&&a.indexOf(x)===i&&!S.asientos[x];});
       if(!aids.length)return;
       return API.get('renta_asientos?select=id,numero,glosa,fecha&id=in.('+aids.join(',')+')').then(function(r){(r||[]).forEach(function(a){S.asientos[a.id]=a;});});
@@ -331,7 +380,9 @@ function vResumen(){
     +'<div class="card"><div class="h"><h2>Hoy vs <span>diciembre</span></h2><small class="t2">lo real al corte y hacia dónde vamos</small></div><div class="tabla-box"><table class="cmp"><thead><tr><th></th><th class="num">Hoy ('+esc(MES3[(m||1)-1])+')</th><th class="num">Diciembre (proyectado)</th></tr></thead><tbody>'
     +filaHD('Base imponible','actual.f22.1440','forecast.f22.1440')+filaHD('Impuesto (IDPC)','actual.idpc','forecast.idpc')+filaHD('PPM','actual.ppm.imputable','forecast.ppm.imputable')+filaHD('Saldo de abril','actual.saldo_abril','forecast.saldo_abril',true)
     +'</tbody></table></div></div></div>';
-  var al=radarItems().filter(function(x){return x.nivel!=='info';}).slice(0,3);
+  var al=radarItems().filter(function(x){return x.nivel!=='info';}).slice(0,3), cf=causasFaltan();
+  if(cf.length)h+='<div class="card"><div class="h"><h2>Por qué <span>faltan montos</span></h2><small class="t2">resuélvelo en la contabilidad y vuelve a proyectar</small></div>'
+    +'<div class="mrp-radar-g">'+cf.map(causaCard).join('')+'</div></div>';
   h+='<div class="card"><div class="h"><h2>Lo que necesita <span>tu atención</span></h2><button type="button" class="link" data-sec="radar">Ver Radar completo →</button></div>'
     +(al.length?'<div class="mrp-radar-g">'+al.map(radarCard).join('')+'</div>':'<p class="t2">No hay alertas de riesgo ni de revisión en esta corrida.</p>')+'</div>';
   h+=calidadCard();
