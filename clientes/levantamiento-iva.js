@@ -204,6 +204,15 @@
       '.liva-chip.cond{margin-left:4px;background:transparent;border:1px dashed #FFC85A;color:#FFC85A}.liva-t td.prov{color:#FFC85A}',
       '.liva-ctl select{min-height:38px;border-radius:10px;border:1px solid #4A2B50;background:#140B17;color:#F3E9F4;padding:0 10px;font:inherit;font-size:13px}',
       '.liva-aviso{margin-top:12px;font-size:11.5px;color:#FFC85A;line-height:1.5}',
+      // LIVA-CALC (11-12): monto clicable → «¿Cómo se calculó?» (reajuste, intereses y multa paso a paso)
+      '.liva-calc{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}.liva-calc:hover,.liva-calc:focus-visible{color:#E39BE5;outline:none}',
+      '.liva-cv{position:fixed;inset:0;z-index:470;background:rgba(12,7,14,.7);display:flex;align-items:center;justify-content:center;padding:16px}',
+      '.liva-cv .cj{width:560px;max-width:100%;max-height:90vh;overflow:auto;background:#1E1222;color:#F2EAF4;border:1px solid #6B4672;border-radius:16px;padding:16px 18px;box-shadow:0 30px 80px rgba(0,0,0,.6)}',
+      '.liva-cv h4{margin:0 0 2px;font:800 15px var(--g-titulo,Montserrat,sans-serif)}.liva-cv .sub{color:#C9A8CC;font-size:12px;margin-bottom:10px}',
+      '.liva-cv table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}.liva-cv td{padding:7px 4px;border-top:1px solid #33203A;vertical-align:top}',
+      '.liva-cv td.m{text-align:right;white-space:nowrap;font-weight:700}.liva-cv td small{display:block;color:#C9A8CC;font-size:11.5px;line-height:1.45;margin-top:2px}',
+      '.liva-cv tr.tot td{border-top:2px solid #6B4672;font-weight:800;font-size:13.5px}.liva-cv tr.mul td{background:rgba(255,138,122,.07)}.liva-cv tr.cond td{color:#46D69A}',
+      '.liva-cv .pie{margin-top:10px;font-size:11.5px;color:#FFC85A;line-height:1.5}.liva-cv .cerrar{float:right}',
       '.liva-sup{margin:6px 0 0;padding-left:18px;font-size:11.5px;color:#C9A8CC;line-height:1.5}',
       '.liva-f29{margin-top:10px;font-size:11.5px;color:#FFC85A;line-height:1.5}',
       '.liva-t td.orig{text-align:left;color:#C9A8CC;font-size:11.5px}',
@@ -467,6 +476,74 @@
     return t + ' · ' + (es.calidad === 'completa' ? 'estimación completa' : es.calidad === 'provisional' ? 'estimación provisional' : 'total no calculable');
   }
 
+  /** LIVA-CALC (11-12): «¿Cómo se calculó?» — paso a paso de reajuste, intereses y multa de UNA estimación, con los datos que ya entrega el servidor. */
+  function pct(x, dec) { var n = num(x); return n == null ? '—' : (n * 100).toLocaleString('es-CL', { maximumFractionDigits: dec == null ? 2 : dec }) + ' %'; }
+  function tasa(x) { var n = num(x); return n == null ? '—' : n.toLocaleString('es-CL', { maximumFractionDigits: 6 }) + ' %'; }
+  function utm(x) { var n = num(x); return n == null ? '—' : '$' + n.toLocaleString('es-CL', { maximumFractionDigits: 2 }); }
+  function botonCalculo(td, texto, es, titulo) {
+    var b = el('button', 'liva-calc', texto); b.type = 'button'; b.title = 'Ver cómo se calculó'; b.setAttribute('aria-label', texto + ': ver cómo se calculó');
+    b.addEventListener('click', function (ev) { ev.stopPropagation(); verCalculo(es, titulo); });
+    b.addEventListener('dblclick', function (ev) { ev.stopPropagation(); });
+    td.textContent = ''; td.appendChild(b); return td;
+  }
+  function verCalculo(es, titulo) {
+    var prev = doc.getElementById('liva-cv'); if (prev) prev.remove();
+    var velo = el('div', 'liva-cv'); velo.id = 'liva-cv'; velo.setAttribute('role', 'dialog'); velo.setAttribute('aria-modal', 'true');
+    var cj = el('div', 'cj'); velo.appendChild(cj);
+    var x = el('button', 'liva-x cerrar', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar'); cj.appendChild(x);
+    cj.appendChild(el('h4', null, '¿Cómo se calculó? · ' + titulo));
+    var md = es.multa_detalle || {};
+    cj.appendChild(el('div', 'sub', 'Vencía el ' + fechaTxt(es.vencimiento) + ' · pago estimado el ' + fechaTxt(md.fecha_pago || '') + (es.meses_atraso != null ? ' · ' + es.meses_atraso + ' mes(es) de atraso' : '')));
+    var t = el('table'), tb = el('tbody'); t.appendChild(tb); cj.appendChild(t);
+    function fila(cls, concepto, detalle, monto) {
+      var tr = el('tr', cls || null), a = el('td', null, concepto); if (detalle) a.appendChild(el('small', null, detalle));
+      tr.appendChild(a); tr.appendChild(el('td', 'm', monto)); tb.appendChild(tr);
+    }
+    if (es.tipo === 'omision_97_1') {
+      fila('mul', 'Multa por F29 no presentado (art. 97 N°1)', 'La ley fija entre 1 UTM y 1 UTA. Estimamos el mínimo: 1 UTM del mes de pago.', es.multa == null ? 'Falta la UTM' : pesos(es.multa));
+      fila('tot', 'Total', null, es.multa == null ? '—' : pesos(es.multa));
+    } else {
+      var imp = num(es.impuesto), rj = num(es.reajuste), base = imp == null ? null : imp + (rj || 0);
+      fila(null, '1. Impuesto no pagado', 'Lo que faltó pagar ese mes.', pesos(imp));
+      fila(null, '2. Reajuste', es.reajuste == null ? 'Pendiente: falta la UTM de algún mes.'
+        : rj === 0 ? 'No aplica: se paga dentro del mismo mes del vencimiento.'
+        : (num(es.utm_vencimiento) != null && num(es.utm_pago) != null
+            ? 'Alza de la UTM: ' + pesos(imp) + ' × (' + utm(es.utm_pago) + ' ÷ ' + utm(es.utm_vencimiento) + ' − 1).'
+            : 'Alza de la UTM entre el mes del vencimiento y el mes de pago.'), pesos(es.reajuste));
+      fila(null, '3. Base para intereses y multa', 'Impuesto + reajuste (impuesto reajustado).', pesos(base));
+      var tr = es.intereses_tramos || [];
+      var detI = tr.map(function (z) {
+        return z.regla === 'mensual'
+          ? 'Hasta 2024: ' + pesos(base) + ' × ' + tasa(z.tasa_pct) + ' × ' + z.meses + ' mes(es) = ' + pesos(z.monto)
+          : 'Desde ' + fechaTxt(z.desde) + ' al ' + fechaTxt(z.hasta) + ': ' + pesos(base) + ' × ' + tasa(z.tasa_pct) + ' diario × ' + z.dias + ' días = ' + pesos(z.monto);
+      }).join(' · ');
+      fila(null, '4. Intereses (art. 53)', es.intereses == null ? 'Pendientes: falta la tasa oficial de algún semestre.' : (detI || 'Sin días de atraso.'), pesos(es.intereses));
+      var mm = num(md.meses_calendario);
+      var detM = md.pct_aplicado == null ? 'Sin detalle.'
+        : (num(md.pct_inicial) === 0 ? 'Sin atraso: no hay multa.'
+          : pct(md.pct_inicial, 0) + (md.norma && /fiscaliz/.test(md.norma) ? ' (detectado en fiscalización)' : '') + ' por pagar fuera de plazo + 2 % por cada mes calendario siguiente (' + (mm == null ? '—' : mm) + ' × 2 % = ' + pct((mm || 0) * 0.02, 0) + ') = ' + pct(md.pct_sin_tope, 0) +
+            (md.tope_alcanzado ? ', pero el tope es ' + pct(md.tope, 0) : ' (tope ' + pct(md.tope, 0) + ')') +
+            '. Se aplica ' + pct(md.pct_aplicado, 0) + ' sobre la base: ' + pesos(md.base) + ' × ' + pct(md.pct_aplicado, 0) + ' = ' + pesos(md.multa) + '.' +
+            (mm != null ? ' Meses calendario: del mes del vencimiento (' + fechaTxt(md.vencimiento).slice(3) + ') al mes de pago (' + fechaTxt(md.fecha_pago || '').slice(3) + ').' : ''));
+      fila('mul', '5. Multa (' + (md.norma || 'art. 97 N°11 CT') + ')', detM, pesos(es.multa));
+      fila('tot', 'Total = 1 + 2 + 4 + 5', null, es.total == null ? 'No calculable' : pesos(es.total));
+      var c = es.condonacion;
+      if (c && c.estado === 'calculado' && (num(c.descuento_intereses) || num(c.descuento_multa))) {
+        var dsc = (num(c.descuento_intereses) || 0) + (num(c.descuento_multa) || 0);
+        fila('cond', 'Si se pide condonación (simulación)', 'Descuento de ' + (c.pct_intereses != null ? c.pct_intereses + ' %' : '—') + ' de los intereses (' + pesos(c.descuento_intereses) + ') y ' +
+          (c.pct_multa != null ? c.pct_multa + ' %' : '—') + ' de la multa (' + pesos(c.descuento_multa) + '). Supone un giro reciente; el tramo real depende de la antigüedad del giro.', '− ' + pesos(dsc));
+      }
+    }
+    cj.appendChild(el('div', 'pie', 'Estimación ' + (es.calidad === 'completa' ? 'completa' : es.calidad === 'provisional' ? 'provisional' : 'preliminar') +
+      ' calculada con la fecha estimada de pago. Si se paga en un mes posterior, la multa sube 2 % por mes (hasta el tope) y los intereses siguen corriendo.'));
+    function cerrarCv() { velo.remove(); doc.removeEventListener('keydown', esc, true); }
+    function esc(ev) { if (ev.key === 'Escape') { ev.stopPropagation(); cerrarCv(); } }
+    x.addEventListener('click', cerrarCv);
+    velo.addEventListener('click', function (ev) { if (ev.target === velo) cerrarCv(); });
+    doc.addEventListener('keydown', esc, true);
+    doc.body.appendChild(velo); x.focus();
+  }
+
   /** Ícono lupa (SVG armado con createElementNS: sin innerHTML). */
   function lupaSvg() {
     var NS = 'http://www.w3.org/2000/svg', sv = doc.createElementNS(NS, 'svg');
@@ -477,7 +554,41 @@
     return sv;
   }
   function abrirDetalle(periodo) { if (vista && vista.datos && raiz.GestoorLevDetalle) raiz.GestoorLevDetalle.abrirMes(vista.contexto(), periodo); }
-  function dato(cont, etq, v, cls) { var b = el('div', 'liva-dato' + (cls ? ' ' + cls : '')); b.appendChild(el('div', 'l', etq)); b.appendChild(el('div', 'v', v)); cont.appendChild(b); }
+  function dato(cont, etq, v, cls) { var b = el('div', 'liva-dato' + (cls ? ' ' + cls : '')); b.appendChild(el('div', 'l', etq)); b.appendChild(el('div', 'v', v)); cont.appendChild(b); return b; }
+  /** LIVA-CALC: la tarjeta de un total se abre como «suma mes a mes»; cada mes abre su propio cálculo. */
+  function datoSuma(b, titulo, items, totalTarjeta) {
+    if (!b || !items.length) return;
+    var suma = items.reduce(function (a, it) { return a + (num(it.es.total) || 0); }, 0);
+    if (totalTarjeta != null && Math.abs(suma - totalTarjeta) > 1) return;   // fail-closed: si no cuadra con la tarjeta, no se ofrece
+    var v = b.querySelector('.v'), txt = v.textContent, bt = el('button', 'liva-calc', txt); bt.type = 'button'; bt.title = 'Ver cómo se calculó';
+    bt.setAttribute('aria-label', titulo + ' ' + txt + ': ver cómo se calculó');
+    bt.addEventListener('click', function () { verSuma(titulo, items); });
+    v.textContent = ''; v.appendChild(bt);
+  }
+  function verSuma(titulo, items) {
+    var prev = doc.getElementById('liva-cv'); if (prev) prev.remove();
+    var velo = el('div', 'liva-cv'); velo.id = 'liva-cv'; velo.setAttribute('role', 'dialog'); velo.setAttribute('aria-modal', 'true');
+    var cj = el('div', 'cj'); velo.appendChild(cj);
+    var x = el('button', 'liva-x cerrar', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar'); cj.appendChild(x);
+    cj.appendChild(el('h4', null, '¿Cómo se calculó? · ' + titulo));
+    cj.appendChild(el('div', 'sub', 'Suma de los meses. Haz clic en un mes para ver su reajuste, intereses y multa.'));
+    var t = el('table'), tb = el('tbody'); t.appendChild(tb); cj.appendChild(t);
+    var s = { imp: 0, rj: 0, it: 0, mu: 0, tot: 0 };
+    items.forEach(function (it) {
+      var es = it.es, tr = el('tr'), a = el('td'), b = el('button', 'liva-calc', it.mes); b.type = 'button';
+      b.addEventListener('click', function () { verCalculo(es, it.titulo); });
+      a.appendChild(b);
+      a.appendChild(el('small', null, 'Impuesto ' + pesos(es.impuesto) + ' + reajuste ' + pesos(es.reajuste) + ' + intereses ' + pesos(es.intereses) + ' + multa ' + pesos(es.multa) + (es.multa_pct != null ? ' (' + pct(es.multa_pct, 0) + ')' : '')));
+      tr.appendChild(a); tr.appendChild(el('td', 'm', es.total == null ? 'No calculable' : pesos(es.total))); tb.appendChild(tr);
+      s.imp += num(es.impuesto) || 0; s.rj += num(es.reajuste) || 0; s.it += num(es.intereses) || 0; s.mu += num(es.multa) || 0; s.tot += num(es.total) || 0;
+    });
+    var tt = el('tr', 'tot'), a2 = el('td', null, 'Total'); a2.appendChild(el('small', null, 'Impuesto ' + pesos(s.imp) + ' + reajuste ' + pesos(s.rj) + ' + intereses ' + pesos(s.it) + ' + multa ' + pesos(s.mu)));
+    tt.appendChild(a2); tt.appendChild(el('td', 'm', pesos(s.tot))); tb.appendChild(tt);
+    function cerrarCv() { velo.remove(); doc.removeEventListener('keydown', esc, true); }
+    function esc(ev) { if (ev.key === 'Escape') { ev.stopPropagation(); cerrarCv(); } }
+    x.addEventListener('click', cerrarCv); velo.addEventListener('click', function (ev) { if (ev.target === velo) cerrarCv(); });
+    doc.addEventListener('keydown', esc, true); doc.body.appendChild(velo); x.focus();
+  }
 
   function pintar(cont, d) {
     cont.textContent = '';
@@ -498,10 +609,16 @@
     dato(g, 'Subtotal conocido (' + nm(T.nConocido) + ')', T.conocido, null);
     if (T.nProv) dato(g, 'Provisional (' + nm(T.nProv) + ')', T.provisional, 'amb');
     if (T.nPend) dato(g, 'Sin calcular (' + nm(T.nPend) + ')', 'Falta: ' + (T.pend || '—'), 'amb');
-    dato(g, e.propuesta ? 'Total IVA estimado' : 'Total estimado', T.total, T.clase);
+    var bIVA = dato(g, e.propuesta ? 'Total IVA estimado' : 'Total estimado', T.total, T.clase), om0 = vista && vista.otros && num(vista.otros.monto);
     var HN = e.retencion_honorarios, PP = e.ppm, RM = e.remanente;
-    if (HN && (Number(HN.meses) || Number(HN.meses_con_boletas))) dato(g, 'Retención BHE' + (Number(HN.meses) ? ' (' + nm(HN.meses) + ')' : ''), Number(HN.meses) ? (HN.total == null ? 'No calculable' : pesos(HN.total)) : 'Al día', Number(HN.meses) ? 'roj' : 'ver');
-    if (PP && Number(PP.meses_revisados)) dato(g, 'PPM ' + PP.anio + (Number(PP.meses) ? ' (' + nm(PP.meses) + ')' : ''), Number(PP.meses) ? (PP.total == null ? 'No calculable' : pesos(PP.total) + ' (prov.)') : (Number(PP.meses_con_alerta) ? 'Revisar' : 'Al día'), Number(PP.meses) || Number(PP.meses_con_alerta) ? 'amb' : 'ver');
+    var bHN = null, bPP = null;
+    if (HN && (Number(HN.meses) || Number(HN.meses_con_boletas))) bHN = dato(g, 'Retención BHE' + (Number(HN.meses) ? ' (' + nm(HN.meses) + ')' : ''), Number(HN.meses) ? (HN.total == null ? 'No calculable' : pesos(HN.total)) : 'Al día', Number(HN.meses) ? 'roj' : 'ver');
+    if (PP && Number(PP.meses_revisados)) bPP = dato(g, 'PPM ' + PP.anio + (Number(PP.meses) ? ' (' + nm(PP.meses) + ')' : ''), Number(PP.meses) ? (PP.total == null ? 'No calculable' : pesos(PP.total) + ' (prov.)') : (Number(PP.meses_con_alerta) ? 'Revisar' : 'Al día'), Number(PP.meses) || Number(PP.meses_con_alerta) ? 'amb' : 'ver');
+    // LIVA-CALC: tarjetas de totales con multa → suma mes a mes
+    function itemsDe(f, nombre) { return (d.meses || []).map(function (m) { var es = f(m); return es && es.total != null && !es.tipo ? { mes: mesTxt(m.periodo), titulo: nombre + ' de ' + mesTxt(m.periodo), es: es } : null; }).filter(Boolean); }
+    if (bHN && HN.total != null) datoSuma(bHN, 'Retención de honorarios', itemsDe(function (m) { return m.honorarios && m.honorarios.estimacion; }, 'Retención de honorarios'), num(HN.total));
+    if (bPP && PP.total != null) datoSuma(bPP, 'PPM', itemsDe(function (m) { return m.ppm && m.ppm.estimacion; }, 'PPM'), num(PP.total));
+    if (bIVA && num(e.total) != null && !om0) datoSuma(bIVA, 'IVA', itemsDe(function (m) { return m.estimacion; }, 'IVA'), num(e.total));
     if (RM && (RM.traspasos_distintos || []).length) dato(g, 'Traspasos de remanente distintos', String(RM.traspasos_distintos.length), 'amb');
     if (e.propuesta) dato(g, 'Propuesta de rectificación', e.propuesta.total == null ? 'No calculable' : pesos(e.propuesta.total) + (e.propuesta.calidad === 'provisional' ? ' (prov.)' : ''), num(e.propuesta.total) > 0 ? 'roj' : 'ver');
     if (num(e.posible_a_favor) > 0) dato(g, 'Posible a favor', pesos(e.posible_a_favor), 'amb');
@@ -529,8 +646,13 @@
       f.appendChild(el('td', rem.anterior_supuesto != null ? 'prov' : null, rem.anterior_recalculado == null ? (rem.anterior_supuesto != null ? 'Desconocido (supuesto ' + pesos(rem.anterior_supuesto) + ')' : '—') : pesos(rem.anterior_recalculado) + (rem.anterior_declarado != null && Math.abs(rem.anterior_recalculado - rem.anterior_declarado) > 0 ? ' (decl. ' + pesos(rem.anterior_declarado) + ')' : '')));
       f.appendChild(el('td', null, pesos(iva.declarado))); f.appendChild(el('td', null, pesos(iva.recalculado)));
       var cd = el('td', 'dif' + (num(iva.diferencia) > 0 ? ' roj' : num(iva.diferencia) < 0 ? ' amb' : ''), pesos(iva.diferencia)); f.appendChild(cd);
-      var em = estimadoMes(m); f.appendChild(el('td', em.c || null, em.t));
-      if (v4) { var ch = celdaHon(m.honorarios), cp = celdaPpm(m.ppm); f.appendChild(el('td', ch.c || null, ch.t)); f.appendChild(el('td', cp.c || null, cp.t)); }
+      var em = estimadoMes(m), tdE = el('td', em.c || null, em.t); f.appendChild(tdE);
+      if (m.estimacion && m.estimacion.total != null || (m.estimacion && m.estimacion.tipo === 'omision_97_1')) botonCalculo(tdE, em.t, m.estimacion, 'IVA de ' + mesTxt(m.periodo));
+      if (v4) {
+        var ch = celdaHon(m.honorarios), cp = celdaPpm(m.ppm), tdH = el('td', ch.c || null, ch.t), tdP = el('td', cp.c || null, cp.t); f.appendChild(tdH); f.appendChild(tdP);
+        if (m.honorarios && m.honorarios.estimacion) botonCalculo(tdH, ch.t, m.honorarios.estimacion, 'Retención de honorarios de ' + mesTxt(m.periodo));
+        if (m.ppm && m.ppm.estimacion) botonCalculo(tdP, cp.t, m.ppm.estimacion, 'PPM de ' + mesTxt(m.periodo));
+      }
       f.appendChild(el('td', 'orig', '…'));   // se llena con sii_historia_origenes
       if (conDet) {   // lupa accesible (teclado y lector de pantalla) + doble clic en la fila
         var tl = el('td', 'lupa'), lb = el('button', 'liva-lupa'); lb.type = 'button'; lb.setAttribute('data-lupa', m.periodo);
