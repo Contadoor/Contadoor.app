@@ -32,6 +32,7 @@ var ERR={
   ASE_SIN_CLAVES:'El motivo no puede incluir claves ni contraseñas.',
   ASE_SIN_ANFITRION:'El cliente no tiene asesor asignado para ese tema (revisa la ficha del cliente).',
   ASE_SIN_ACCESO:'No tienes acceso a esta reunión o a este cliente.',
+  ASE_CLIENTE_NO_ACTIVO:'El cliente no está activo.',ASE_ENLACE_LIMITE:'Se crearon demasiados enlaces hoy para este cliente. Usa uno de los que ya enviaste.',
   ASE_DATOS:'Datos no válidos.',SIN_SESION:'No hay una sesión activa en Gestoor.',
   ASE_RESPUESTA:'El servidor respondió algo inesperado.'
 };
@@ -52,6 +53,7 @@ var REAL={
   acuerdoMarcar:function(a){return A.rpc('ase_acuerdo_marcar',a);},
   horariosCliente:function(a){return A.rpc('ase_horarios_cliente',a);},
   solicitarPorCliente:function(a){return A.rpc('ase_solicitar_por_cliente',a);},
+  enlaceCrear:function(cid){return A.rpc('ase_enlace_crear',{p_cliente:Number(cid)});},
   compromisos:function(cid){return A.rpc('ase_compromisos',{p_cliente:cid?Number(cid):null});},
   clientes:function(){return A.get('clientes?select=id,rut,razon_social,plan,estado&estado=eq.activo&order=razon_social');}
 };
@@ -469,6 +471,44 @@ function agendar(){
   return m;
 }
 function norm(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[.\-\s]/g,'');}
+/* ── ASE-ENLACE (11-12-2026): enlace para que el cliente agende solo, sin cuenta de MiContadoor ──
+   El servidor crea un token de 256 bits (guarda solo su sha256) y lo entrega UNA vez: se muestra aquí para copiarlo y no se guarda en el navegador. */
+var URL_AGENDAR='https://contadoor.github.io/renta/agendar/#t=';
+function copiarTexto(t){return (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(t):Promise.reject()).then(function(){return true;},function(){
+  try{var ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();var ok=document.execCommand('copy');ta.remove();return ok;}catch(e){return false;}});}
+function enlaceAgendar(){
+  AG={clientes:null,sel:null,horarios:null,cupo:null};
+  var listo=false;
+  G.modal({titulo:'Enlace para que el cliente agende',ok:'Crear enlace',cancelar:'Cerrar',
+    html:'<div id="enPaso1"><p class="nota" style="margin-top:0">El cliente abre el enlace, elige tema y horario, y la reunión llega aquí <b>por confirmar</b> con su encargada. No necesita cuenta de MiContadoor. Vence en 30 días.</p>'
+      +'<label class="campo"><span>Cliente activo</span><input id="agBuscar" type="search" placeholder="Buscar por nombre o RUT" autocomplete="off"></label>'
+      +'<select id="agCliente" size="6" aria-label="Cliente" style="width:100%;border-radius:12px;padding:6px;font-size:15px"><option disabled>Cargando clientes…</option></select></div>'
+      +'<div id="enPaso2" hidden></div>',
+    alAceptar:function(mm){
+      if(listo)return true;
+      var sel=mm.querySelector('#agCliente'), cli=sel.value;if(!cli)throw new Error('Elige el cliente.');
+      return D.enlaceCrear(cli).then(exigirOk).then(function(r){
+        if(!/^[A-Za-z0-9_-]{43}$/.test(String(r.token||'')))throw codigoErr('ASE_RESPUESTA');
+        var url=URL_AGENDAR+r.token, vence=fechaCorta(String(r.expira_at||'').slice(0,10));
+        var msg='Hola 👋 Te comparto el enlace para agendar tu reunión de Asesorías Al Día con tu equipo Contadoor. Eliges el tema y el horario que te acomode, y te confirmamos por correo con el enlace de Meet:\n'+url+'\n(El enlace vence el '+vence+'.)';
+        var p2=mm.querySelector('#enPaso2');
+        p2.innerHTML='<p class="nota" style="margin-top:0">Enlace creado para <b>'+esc(r.razon_social||'')+'</b>. Cópialo ahora: por seguridad no se vuelve a mostrar (si lo pierdes, crea otro).</p>'
+          +'<label class="campo"><span>Mensaje para WhatsApp o correo</span><textarea id="enMsg" rows="6" readonly style="width:100%"></textarea></label>'
+          +'<div class="acciones"><button type="button" class="btn" id="enCopiarMsg">'+I('check')+'Copiar mensaje</button><button type="button" class="btn sec" id="enCopiarUrl">Copiar solo el enlace</button></div>';
+        p2.querySelector('#enMsg').value=msg;
+        p2.querySelector('#enCopiarMsg').addEventListener('click',function(){copiarTexto(msg).then(function(ok){G.toast(ok?'Mensaje copiado: pégalo en WhatsApp o en el correo.':'No se pudo copiar: selecciona el texto y cópialo a mano.');});});
+        p2.querySelector('#enCopiarUrl').addEventListener('click',function(){copiarTexto(url).then(function(ok){G.toast(ok?'Enlace copiado.':'No se pudo copiar: selecciona el texto y cópialo a mano.');});});
+        mm.querySelector('#enPaso1').hidden=true;p2.hidden=false;
+        var si=mm.querySelector('[data-m="si"]');if(si)si.hidden=true;
+        listo=true;return false;
+      }).catch(function(e){throw new Error(mErr(e));});
+    },
+    alAbrir:function(mm){
+      D.clientes().then(function(L){if(!Array.isArray(L))throw codigoErr('ASE_RESPUESTA');AG.clientes=L;pintarClientes(mm);})
+        .catch(function(e){mm.querySelector('#agCliente').innerHTML='<option disabled>No se pudo cargar la lista de clientes: '+esc(mErr(e))+'</option>';});
+      mm.querySelector('#agBuscar').addEventListener('input',function(){pintarClientes(mm);});
+    }});
+}
 function pintarClientes(mm){
   var q=norm(mm.querySelector('#agBuscar').value), sel=mm.querySelector('#agCliente'), prev=sel.value;
   var L=(AG.clientes||[]).filter(function(c){return !q||norm(c.razon_social).indexOf(q)>=0||norm(c.rut).indexOf(q)>=0;});
@@ -510,6 +550,7 @@ document.addEventListener('click',function(ev){
   else if(a==='no_asistio')noAsistio(b.getAttribute('data-id'));
   else if(a==='realizada')realizada(b.getAttribute('data-id'));
   else if(a==='agendar')agendar();
+  else if(a==='enlace')enlaceAgendar();
   else if(a==='acu-mas'&&S.form){S.form.acuerdos.push({descripcion:'',responsable:'cliente',uid:'',vence:''});repintarAcuerdos();
     var ins=document.querySelectorAll('#asAcuerdos input.d');if(ins.length)ins[ins.length-1].focus();}
   else if(a==='acu-quitar'&&S.form){S.form.acuerdos.splice(Number(b.getAttribute('data-i')),1);repintarAcuerdos();}
@@ -549,6 +590,7 @@ function iniciar(){
   // Escape: gestoor-cartera.js cierra primero el modal y, si no hay, la ficha. En captura se decide ANTES de que el modal se cierre.
   document.addEventListener('keydown',function(e){if(e.key==='Escape'&&S.detId&&!document.querySelector('.gc-modal')){S.detId=null;S.det=null;S.form=null;urlReunion(null);}},true);
   var ag=$('asAgendar');if(ag)ag.innerHTML=I('plus')+'Agendar por el cliente';
+  var en=$('asEnlace');if(en)en.innerHTML=I('enviar')+'Enlace para que agende';
   if(DEMO){$('gcDemo').hidden=false;document.documentElement.classList.remove('auth-pending');if(window.ASE_DEMO_UI)window.ASE_DEMO_UI(function(){cerrarFicha();S.reuniones=null;render();cargar();});}
   var rq=null;try{rq=new URL(location.href).searchParams.get('r');}catch(e){}
   cargar().then(function(){if(rq&&/^\d+$/.test(rq))abrirFicha(rq,true);});
