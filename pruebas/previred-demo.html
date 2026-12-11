@@ -1,0 +1,20 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Demo · botón Previred</title>
+<link rel="stylesheet" href="../assets/gestoor.css"><link rel="stylesheet" href="../clientes/mc-panel.css">
+<style>body{background:#17091A;color:#F3E9F4;font-family:Inter,sans-serif;padding:24px}.toolbar{display:flex;gap:8px;align-items:center}</style></head>
+<body><p>Demo con respuestas simuladas (sin servidor). Escenario: <a href="?e=falta">falta usuario</a> · <a href="?e=ok">conectado</a> · <a href="?e=mal">clave rechazada</a></p>
+<div class="toolbar"><input placeholder="Buscar…"><div id="mcPanelBoton" hidden></div><button class="btn-p">+ Nuevo cliente</button></div>
+<script>
+var E = new URLSearchParams(location.search).get('e') || 'falta';
+var U = { estado: E === 'mal' ? 'rechazada' : 'ok', ultimaLectura: '2026-12-11T09:02:00Z', lecturaPedida: false, error: E === 'mal' ? 'Previred rechazó la clave.' : null,
+  resumen: { enPrevired: 58, leidas: 57, conError: 0, noEstanEnPrevired: 3, avisos: 0 } };
+var EST = E === 'falta' ? { configurado: false, rechazado: false, leyendo: false, usuarios: [], empresas: 0, alertasAltas: 0 }
+  : { configurado: true, rechazado: E === 'mal', leyendo: false, usuarios: [U], empresas: 57, alertasAltas: 4 };
+window.edgeFetch = function (fn, b) {
+  var r = b.accion === 'previred_estado' ? [200, { ok: true, previred: EST }]
+    : E === 'falta' ? [409, { ok: false, error: 'PREVIRED_SIN_USUARIO' }] : [202, { ok: true, pedido: { estado: 'en_cola', minutosEstimados: 5 } }];
+  return new Promise(function (res) { setTimeout(function () { res(new Response(JSON.stringify(r[1]), { status: r[0] })); }, 300); });
+};
+</script>
+<script src="../clientes/previred-cartapra.js"></script>
+<script>GestoorPrevired.iniciar();</script>
+</body></html>

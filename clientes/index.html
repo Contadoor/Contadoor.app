@@ -1768,6 +1768,7 @@ function prepararSiiLista(forzar) {
   var cs = getClientes(); if (!cs || !cs.length) return;
   if (window._esMasterUI !== true && window._esMasterUI !== false) return; // sesión aún no cargada
   _siiListaPedida = true;
+  if (window.GestoorPrevired) GestoorPrevired.iniciar(); // PREVIRED-1: el servidor decide si se muestra
   if (GestoorSII.prepararInsignias) GestoorSII.prepararInsignias().then(function (hay) { if (hay) renderClientes(); });
   // 19-11 (CARTAPRA-AL-CONECTAR): cuando una empresa recién conectada ya tiene sus datos en Gestoor, se repinta la lista.
   if (GestoorSII.alListo) GestoorSII.alListo(function () { prepararSiiLista(true); });
@@ -2208,6 +2209,7 @@ function precargarDesdeCotizacion() {
 })();
 </script>
 <script src="sii-cartapra.js"></script>
+<script src="previred-cartapra.js"></script><!-- PREVIRED-1 (11-12): botón «Previred» (Master/conector) -->
 <script src="sii-tramites-ficha.js"></script>
 <script src="levantamiento-iva.js"></script>
 <script src="levantamiento-detalle.js"></script>
