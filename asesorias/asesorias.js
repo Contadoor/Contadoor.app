@@ -490,7 +490,7 @@ function enlaceAgendar(){
       return D.enlaceCrear(cli).then(exigirOk).then(function(r){
         if(!/^[A-Za-z0-9_-]{43}$/.test(String(r.token||'')))throw codigoErr('ASE_RESPUESTA');
         var url=URL_AGENDAR+r.token, vence=fechaCorta(String(r.expira_at||'').slice(0,10));
-        var msg='Hola 👋 Te comparto el enlace para agendar tu reunión de Asesorías Al Día con tu equipo Contadoor. Eliges el tema y el horario que te acomode, y te confirmamos por correo con el enlace de Meet:\n'+url+'\n(El enlace vence el '+vence+'.)';
+        var msg='¡Hola! 👋😊\n\n¡Es hora de tu *Asesoría Al Día* con Contadoor! 💜📊\n\nAgenda tu reunión en 3 pasos:\n1️⃣ Elige el tema 💬\n2️⃣ Escoge el día y la hora que te acomoden 🗓️⏰\n3️⃣ Cuéntanos qué quieres revisar ✍️\n\n👉 '+url+'\n\nTe confirmamos por correo con tu enlace de Meet 🎥✅\n\n⏳ El enlace vence el '+vence+'.\n¡Nos vemos pronto! 🚀';
         var p2=mm.querySelector('#enPaso2');
         p2.innerHTML='<p class="nota" style="margin-top:0">Enlace creado para <b>'+esc(r.razon_social||'')+'</b>. Cópialo ahora: por seguridad no se vuelve a mostrar (si lo pierdes, crea otro).</p>'
           +'<label class="campo"><span>Mensaje para WhatsApp o correo</span><textarea id="enMsg" rows="6" readonly style="width:100%"></textarea></label>'
