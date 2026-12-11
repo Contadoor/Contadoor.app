@@ -175,6 +175,8 @@ window.ASE_DEMO_API={
       cobro_estado:s.incluida?'no_aplica':'por_cobrar',canal:'gestoor',solicitada_por_usuario_id:YO,version:1};
     R.push(r);ev(r,'solicitada',{canal:'gestoor',pagada:r.es_pagada});return ok({ok:true,id:r.id,inicio:r.inicio,fin:r.fin,pagada:r.es_pagada});
   },
+  enlaceCrear:function(cid){var c=cli(cid);if(!c)return exc('ASE_SIN_ACCESO');if(YO!==1&&c.contable!==YO&&c.rrhh!==YO)return exc('ASE_SIN_ACCESO');
+    var t='DEMO'+'x'.repeat(39);return ok({ok:true,token:t,expira_at:new Date(Date.now()+30*864e5).toISOString(),razon_social:c.razon_social});},
   clientes:function(){return ok(CLI.map(function(c){return {id:c.id,rut:c.rut,razon_social:c.razon_social,plan:c.plan,estado:c.estado};}).sort(function(a,b){return a.razon_social.localeCompare(b.razon_social);}));}
 };
 
