@@ -51,3 +51,11 @@ test('enviar: manda solo tipo, cliente, período y reenvío; interpreta marcado 
   assert.match(C.resultado({ status: 409, j: { codigo: 'PREIVA_SIN_GUARDAR' } }).texto, /Guarda el Pre-IVA/);
   assert.strictEqual(C.resultado({ status: 200, j: { ok: true, estado: 'ya_enviado' } }).yaEnviado, true);
 });
+
+test('v2 · con retención de honorarios: confirma el total del correo = guardado + retención', async () => {
+  const f = falso([{ status: 200, j: { ...VP, preiva: { f29: 985000, ret_hon: 45000, total_correo: 1030000, ya_enviado: null } } }]);
+  const c = await C.consultar(env(f), 15, '202611');
+  assert.strictEqual(c.retHon, 45000); assert.strictEqual(c.totalCorreo, 1030000);
+  const t = C.textoConfirmar(c, 'X', 'noviembre 2026');
+  assert.ok(/1\.030\.000/.test(t) && /retención de honorarios/.test(t), t);
+});

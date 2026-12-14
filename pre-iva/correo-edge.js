@@ -39,7 +39,8 @@
       return {
         disponible: j.envio_habilitado === true, motivo: j.envio_habilitado === true ? null : 'ENVIO_PAUSADO',
         modo: j.modo === 'REAL' ? 'REAL' : 'PRUEBA', destinatarios: j.destinatarios || [], destinatariosFicha: j.destinatarios_ficha || [],
-        responderA: j.responder_a || '', asunto: j.asunto || '', f29: j.preiva ? j.preiva.f29 : null, yaEnviado: j.preiva ? j.preiva.ya_enviado : null
+        responderA: j.responder_a || '', asunto: j.asunto || '', f29: j.preiva ? j.preiva.f29 : null, retHon: j.preiva ? (j.preiva.ret_hon == null ? null : j.preiva.ret_hon) : null,
+        totalCorreo: j.preiva && j.preiva.total_correo != null ? j.preiva.total_correo : null, yaEnviado: j.preiva ? j.preiva.ya_enviado : null
       };
     });
   }
@@ -64,7 +65,10 @@
       l.push('Para: ' + c.destinatarios.join(', '));
     }
     l.push('De: Contadoor <reportes@contadoor.cl> · Responder a: ' + c.responderA);
-    if (c.f29 !== null && c.f29 !== undefined) l.push('F29 estimado en el correo: ' + fmt(c.f29) + ' (lo guardado en Gestoor)');
+    if (c.retHon) {
+      // v2 (14-12): el correo suma la retención de honorarios (cód. 151) que calcula el servidor, como la cartera y MiContadoor.
+      l.push('F29 estimado en el correo: ' + fmt(c.totalCorreo != null ? c.totalCorreo : c.f29 + c.retHon) + ' = ' + fmt(c.f29) + ' guardado en Gestoor + ' + fmt(c.retHon) + ' de retención de honorarios');
+    } else if (c.f29 !== null && c.f29 !== undefined) l.push('F29 estimado en el correo: ' + fmt(c.f29) + ' (lo guardado en Gestoor)');
     return l.join('\n');
   }
 
