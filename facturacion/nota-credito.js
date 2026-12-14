@@ -39,7 +39,7 @@ var ERR={
   AUTOAPROBACION_REQUIERE_CONFIRMACION:'Creaste esta nota: usa "Auto-aprobar", que pide confirmar y reescribir el monto.',NO_ES_TUYA:'Solo puedes auto-aprobar notas que creaste tú.',
   CONFIRMACION_OBLIGATORIA:'Marca la casilla de confirmación.',TOTAL_CONFIRMADO_NO_COINCIDE:'El monto que escribiste no coincide con el de la nota.',
   TOTAL_CONFIRMADO_FORMATO:'Escribe el monto solo con números, por ejemplo 10000 o 10.000.',SIN_APROBACION:'Falta la aprobación del Master.',
-  PRODUCCION_DESHABILITADA:'La emisión real está apagada: requiere el GO de producción.',PRODUCCION_NO_HABILITADA_EN_EDGE:'La emisión real está apagada en el servidor.',
+  PRODUCCION_DESHABILITADA:'La nota de crédito real está apagada: requiere el GO de producción (candado de notas de crédito).',PRODUCCION_NO_HABILITADA_EN_EDGE:'La emisión real está apagada en el servidor.',
   YA_EMITIDA:'Esta nota ya está emitida: no se vuelve a emitir.',REQUIERE_CONCILIACION:'Resultado incierto: el Master debe conciliar antes de cualquier reintento.',
   EN_CURSO:'La nota ya se está emitiendo. Espera y recarga.',NO_ANULABLE:'No se puede descartar: pudo llegar a OpenFactura (concilia primero) o ya está emitida.',
   RECEPTOR_NO_COINCIDE:'El receptor de la nota no es el de la factura. Descártala y crea otra.',REFERENCIA_NO_COINCIDE:'La referencia no corresponde a la factura. Descártala y crea otra.',
