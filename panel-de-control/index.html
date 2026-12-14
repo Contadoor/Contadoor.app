@@ -303,13 +303,13 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
       <div class="fg2" style="margin-bottom:10px">
         <div class="fgroup">
           <label>Valor UF *</label>
-          <input type="number" id="ap-uf" placeholder="39700" step="1" oninput="actualizarPreviewApertura()"/>
-          <div style="font-size:10px;color:var(--tm);margin-top:2px">Valor UF del mes para cobro de servicios</div>
+          <input type="text" inputmode="decimal" id="ap-uf" placeholder="41.446,78" oninput="actualizarPreviewApertura()"/>
+          <div style="font-size:10px;color:var(--tm);margin-top:2px">UF del día 1 del mes siguiente (fecha de emisión de las facturas), con decimales</div>
         </div>
         <div class="fgroup">
           <label>Valor UTM *</label>
-          <input type="number" id="ap-utm" placeholder="65443" step="1" oninput="actualizarPreviewApertura()"/>
-          <div style="font-size:10px;color:var(--tm);margin-top:2px">UTM del mes para cálculo IVA/remanente</div>
+          <input type="text" inputmode="decimal" id="ap-utm" placeholder="72.802" oninput="actualizarPreviewApertura()"/>
+          <div style="font-size:10px;color:var(--tm);margin-top:2px">UTM del mes siguiente (presentación del F29: IVA y remanente)</div>
         </div>
       </div>
 
@@ -772,6 +772,22 @@ function formatPer(per){
   return MESES[m-1]+' '+y;
 }
 function ffPer(n){return Math.round(n||0).toLocaleString('es-CL');}
+// UF con 2 decimales (la UF oficial trae centavos: 41.446,78)
+function ffUF(n){return Number(n||0).toLocaleString('es-CL',{minimumFractionDigits:2,maximumFractionDigits:2});}
+// Lee números escritos a la chilena o con punto decimal: "41.446,78", "41446,78", "41446.78", "72.802" → número; NaN si es ambiguo.
+function numCL(v){
+  var s=String(v==null?'':v).trim().replace(/\s|\$/g,'');
+  if(!s)return NaN;
+  if(s.indexOf(',')>=0){ s=s.replace(/\./g,'').replace(',','.'); }
+  else if(/^\d{1,3}(\.\d{3})+$/.test(s)){ s=s.replace(/\./g,''); }
+  return /^\d+(\.\d+)?$/.test(s)?parseFloat(s):NaN;
+}
+// El período contable M se factura el día 1 del mes siguiente: la UF es la de ese día 1 y la UTM la de ese mes (presentación del F29).
+function mesSiguienteTxt(per){
+  var s=String(per||'').replace('-',''); if(!/^\d{6}$/.test(s))return '';
+  var y=parseInt(s.slice(0,4),10),m=parseInt(s.slice(4,6),10)+1; if(m>12){m=1;y++;}
+  return {dia1:'1-'+['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][m-1]+'-'+y,mes:MESES[m-1].toLowerCase()+' '+y};
+}
 function setPeriodoActual(){
   var d=new Date(),el=document.getElementById('ap-periodo');
   if(el&&!el.value)el.value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
@@ -1184,8 +1200,8 @@ function confirmarApertura(){
   if(!periodo){alert('Selecciona un período.');return;}
   var clientes=getClientes().filter(function(c){return c.estado==='activo'||c.estado==='onboarding'||c.estado==='suspendido';});
   if(!clientes.length){alert('No hay clientes activos.');return;}
-  var ufVal=parseFloat(document.getElementById('ap-uf').value)||0;
-  var utmVal=parseFloat(document.getElementById('ap-utm').value)||0;
+  var ufVal=numCL(document.getElementById('ap-uf').value)||0;
+  var utmVal=numCL(document.getElementById('ap-utm').value)||0;
   if(!ufVal){alert('Ingresa el valor de la UF.');return;}
   if(!utmVal){alert('Ingresa el valor de la UTM.');return;}
   if(getPeriodos().find(function(x){return x.periodo===periodo;})){
@@ -1208,16 +1224,18 @@ function confirmarApertura(){
 function editarPeriodo(){
   var per=getPeriodoActivo();
   if(!per){alert('No hay período activo.');return;}
-  var ufNew=prompt('Nuevo valor UF (actual: $'+ffPer(per.uf)+')',per.uf);
+  var ms=mesSiguienteTxt(per.periodo);
+  var ufNew=prompt('Período '+formatPer(per.periodo)+'\nUF del '+ms.dia1+' (fecha de emisión de las facturas).\nEscríbela con sus decimales, por ejemplo 41.446,78\n\nActual: $'+ffUF(per.uf),ffUF(per.uf));
   if(!ufNew)return;
-  var utmNew=prompt('Nuevo valor UTM (actual: $'+ffPer(per.utm)+')',per.utm);
+  var utmNew=prompt('Período '+formatPer(per.periodo)+'\nUTM de '+ms.mes+' (mes en que se presenta el F29).\n\nActual: $'+ffPer(per.utm),ffPer(per.utm));
   if(!utmNew)return;
-  var uf=parseFloat(ufNew),utm=parseFloat(utmNew);
-  if(!uf||!utm){alert('Valores inválidos.');return;}
+  var uf=numCL(ufNew),utm=numCL(utmNew);
+  if(!(uf>0)||!(utm>0)){alert('No entendí el número. Escríbelo así: UF 41.446,78 · UTM 72.802');return;}
+  if(!confirm('¿Guardar para el período '+formatPer(per.periodo)+'?\n\nUF al '+ms.dia1+': $'+ffUF(uf)+'\nUTM de '+ms.mes+': $'+ffPer(utm)))return;
   _periodoRpc('actualizar_parametros_periodo',{p_periodo:per.periodo,p_uf:uf,p_utm:utm}).then(function(row){
     _cachearPeriodoActivo(row);
     renderAll();
-    alert('✅ Período actualizado para todo el equipo. UF: $'+ffPer(uf)+' · UTM: $'+ffPer(utm));
+    alert('✅ Período actualizado para todo el equipo. UF al '+ms.dia1+': $'+ffUF(uf)+' · UTM de '+ms.mes+': $'+ffPer(utm));
   }).catch(function(e){
     alert('❌ '+_periodoErrorUx(e)+'\n\nNo se cambiaron los valores.');
   });
@@ -1399,7 +1417,9 @@ function renderNomina(){
   if(perActivo){
     var pp=document.getElementById('per-pill');
     if(pp){
-      pp.innerHTML=gIcon('calendario')+' '+hesc(formatPer(perActivo.periodo))+' <em>· UF $'+ffPer(perActivo.uf)+' · UTM $'+ffPer(perActivo.utm)+'</em>';
+      var ms=mesSiguienteTxt(perActivo.periodo);
+      pp.innerHTML=gIcon('calendario')+' Período '+hesc(formatPer(perActivo.periodo))+' <em>· UF al '+hesc(ms.dia1||'')+' $'+ffUF(perActivo.uf)+' · UTM '+hesc(ms.mes||'')+' $'+ffPer(perActivo.utm)+'</em>';
+      pp.title='El período contable se factura el día 1 del mes siguiente: la UF es la de ese día y la UTM la de ese mes (presentación del F29).';
       pp.style.display='';
     }
   }
