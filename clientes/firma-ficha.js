@@ -8,6 +8,12 @@
        - emitir y reenviar (Edge firma-emitir, con el JWT del usuario);
        - copiar enlace (solo el enlace recién emitido, que vive en memoria; se informa con enlace_copiado);
        - anular (RPC firma_anular; solo el Master: el servidor lo valida).
+   · FIRMA-1E-0:
+       - condiciones comerciales: confirmar la propuesta aceptada (R01; extras sin efecto contractual solo el Master);
+       - 4 ejes separados: contractual, invitación, documento y entrega (R09) — nunca «en preparación» si el PDF ya está disponible;
+       - descargar el PDF firmado por URL temporal, verificando su huella en el navegador (R08; Master y `acuerdos` con alcance);
+       - expediente y respaldo cifrado (solo Master, R07); recuperar documento/entrega sin pedir otra firma (R09).
+     Los permisos de la UI vienen del servidor (firma_estado_cliente.permisos); el servidor vuelve a validar cada acción.
    · Todo dato del servidor se pinta con textContent. Estilos en clientes/firma-ficha.css.
    Uso: FirmaFicha.montar(elemento, clienteId) · FirmaFicha.insignia(clienteId) → <span> (se completa al llegar el listado).
    ============================================================ */
@@ -31,8 +37,21 @@
     FALTAN_DATOS: 'Faltan datos del cliente o del representante.', PLANTILLA_NO_APROBADA: 'No hay una plantilla de acuerdo aprobada.',
     EMISION_FALLIDA: 'No se pudo generar el documento. Revisa los datos del cliente e inténtalo de nuevo.',
     ACREDITACION_INSUFICIENTE: 'Faltan datos de acreditación del representante.', OCUPADO_REINTENTE: 'Otra operación está en curso. Intenta en unos segundos.',
-    SERVICIO_NO_DISPONIBLE: 'El servicio no está disponible. Intenta más tarde.', RED: 'No hay conexión. Intenta de nuevo.'
+    SERVICIO_NO_DISPONIBLE: 'El servicio no está disponible. Intenta más tarde.', RED: 'No hay conexión. Intenta de nuevo.',
+    CONFIRMACION_COMERCIAL_FALTANTE: 'Falta confirmar las condiciones comerciales (propuesta aceptada).',
+    CONFIRMACION_COMERCIAL_DESACTUALIZADA: 'Las condiciones del cliente cambiaron: confírmalas de nuevo.',
+    CONDICIONES_NO_REPRESENTADAS: 'El cliente tiene condiciones especiales que el acuerdo no recoge: solo el Master puede acreditarlas.',
+    CONDICIONES_CAMBIARON: 'Las condiciones cambiaron mientras confirmabas. Vuelve a revisarlas.', DATOS_INVALIDOS: 'Revisa los datos ingresados.',
+    PDF_NO_DISPONIBLE: 'El PDF firmado aún no está disponible.', INTEGRIDAD: 'El archivo no coincide con su huella registrada. Avisa al Master.',
+    NOTA_REQUERIDA: 'Escribe una nota que explique la acción.', ESTADO_NO_PERMITE: 'El estado actual no permite esta acción.',
+    HUELLA_NAVEGADOR: 'El archivo descargado no coincide con su huella. No se guardó.'
   };
+  var COND = { VIGENTE: ['Condiciones confirmadas', 'verde'], DESACTUALIZADA: ['Condiciones cambiaron: confirmar de nuevo', 'rojo'],
+               SIN_CONFIRMAR: ['Condiciones sin confirmar', 'ambar'] };
+  var DOCUMENTO = { PENDIENTE: 'PDF firmado en preparación', DISPONIBLE: 'PDF firmado disponible', ERROR_REINTENTABLE: 'Error al generar el PDF (se reintenta)',
+                    ERROR_FINAL: 'No se pudo generar el PDF firmado' };
+  var ENTREGA = { PENDIENTE: 'Correo al cliente pendiente', ENVIADA: 'PDF enviado al cliente', ERROR_REINTENTABLE: 'El correo al cliente falló (se reintenta)',
+                  ERROR_FINAL: 'El correo al cliente no salió', INCIERTA: 'No sabemos si el correo con el PDF llegó' };
   var FALTA = {
     nombre: 'nombre', rut: 'RUT', correo: 'correo', facultades_fuente: 'fuente de las facultades', facultades_evidencia_ref: 'referencia del documento de facultades',
     facultades_actuacion: 'forma de actuar', correo_fuente: 'cómo consta el correo', correo_evidencia_ref: 'referencia de la evidencia del correo',
@@ -50,20 +69,28 @@
       });
     }, function () { throw { codigo: 'RED' }; });
   }
-  function edge(body) {
+  function edge(body, nombre) {
     var f = typeof window.edgeFetch === 'function' ? window.edgeFetch : function (n, b) {
       var tok = window._gestoorAccessToken;
       if (!tok) return Promise.reject({ status: 401 });
       return fetch(window.SB_URL + '/functions/v1/' + n, { method: 'POST',
         headers: { 'Content-Type': 'application/json', apikey: window.SB_KEY, Authorization: 'Bearer ' + tok }, body: JSON.stringify(b || {}) });
     };
-    return f('firma-emitir', body).then(function (r) {
+    return f(nombre || 'firma-emitir', body).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
         if (!r.ok || !j || j.ok !== true) throw { status: r.status, codigo: (j && j.codigo) || 'SERVICIO_NO_DISPONIBLE', faltantes: j && j.faltantes };
         return j;
       });
     }, function (e) { throw { codigo: e && e.status === 401 ? 'SIN_SESION' : 'RED' }; });
   }
+  function huella(bytes) {
+    return crypto.subtle.digest('SHA-256', bytes).then(function (d) { return Array.prototype.map.call(new Uint8Array(d), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); });
+  }
+  function guardar(bytes, nombre, tipo) {
+    var u = URL.createObjectURL(new Blob([bytes], { type: tipo })); var a = el('a'); a.href = u; a.download = nombre;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 30000);
+  }
+  function b64(s) { var bin = atob(s); var u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
   function msg(e) { var c = e && e.codigo; return ERR[c] || ('No se pudo completar (' + (c || 'error') + ').'); }
   function fecha(iso) {
     var d = new Date(iso); if (!iso || isNaN(d.getTime())) return '';
@@ -142,13 +169,37 @@
       if (s.emitida_at) det.push('enviado el ' + fecha(s.emitida_at));
       if (s.vence_at && (s.estado === 'EMITIDA' || s.estado === 'VERIFICADA')) det.push('el enlace vence el ' + fecha(s.vence_at));
       if (s.invitacion_estado && (s.estado === 'EMITIDA' || s.estado === 'VERIFICADA')) det.push(INVITACION[s.invitacion_estado] || s.invitacion_estado);
-      if (s.estado === 'FIRMADA') det.push(s.entrega_pdf_estado === 'ENVIADA' ? 'PDF firmado enviado al cliente' : 'PDF firmado en preparación');
+      if (s.estado === 'FIRMADA' && s.firmada_at) det.push('firmado el ' + fecha(s.firmada_at));
       if (det.length) bS.appendChild(el('div', 'fir-sub', det.join(' · ')));
+      // R09 · Ejes independientes: el PDF puede estar disponible aunque el correo haya fallado.
+      var ejes = el('div', 'fir-ejes');
+      function eje(lbl, txt, cls) { var x = el('div', 'fir-eje ' + (cls || '')); x.appendChild(el('span', 'fir-lbl', lbl)); x.appendChild(el('span', null, txt)); ejes.appendChild(x); }
+      eje('Acuerdo', ESTADO_SOL[s.estado] || s.estado, s.estado === 'FIRMADA' ? 'verde' : '');
+      if (s.invitacion_estado) eje('Invitación', INVITACION[s.invitacion_estado] || s.invitacion_estado, s.invitacion_estado === 'ERROR' || s.invitacion_estado === 'INCIERTA' ? 'rojo' : '');
+      if (s.estado === 'FIRMADA') {
+        eje('Documento', DOCUMENTO[s.documental_estado] || s.documental_estado || '', s.documental_estado === 'DISPONIBLE' ? 'verde' : /^ERROR/.test(s.documental_estado || '') ? 'rojo' : '');
+        eje('Entrega', ENTREGA[s.entrega_pdf_estado] || s.entrega_pdf_estado || '', s.entrega_pdf_estado === 'ENVIADA' ? 'verde'
+          : /^ERROR|INCIERTA/.test(s.entrega_pdf_estado || '') ? 'rojo' : '');
+      }
+      bS.appendChild(ejes);
       card.appendChild(bS);
     }
     if (d.seguimiento && d.seguimiento.faltantes && d.seguimiento.faltantes.length && !d.firmado) {
       card.appendChild(el('div', 'fir-nota', 'Falta: ' + d.seguimiento.faltantes.join(', ')));
     }
+
+    // R01 · Condiciones comerciales (propuesta aceptada)
+    var co = d.condiciones || {};
+    if (!d.firmado && co.estado) {
+      var bC = el('div', 'fir-bloque');
+      bC.appendChild(el('div', 'fir-lbl', 'Condiciones comerciales'));
+      var cc = COND[co.estado] || [co.estado, 'gris'];
+      bC.appendChild(el('span', 'fir-sem ' + cc[1], cc[0]));
+      if (co.propuesta_numero) bC.appendChild(el('div', 'fir-sub', 'Propuesta aceptada N° ' + co.propuesta_numero + (co.propuesta_fecha ? ' del ' + co.propuesta_fecha : '')));
+      if (co.campos_extra && co.campos_extra.length) bC.appendChild(el('div', 'fir-nota', 'Condiciones fuera del acuerdo estándar: ' + co.campos_extra.join(', ') + '.'));
+      card.appendChild(bC);
+    }
+    var perm = d.permisos || {};
 
     // Acciones
     var acc = el('div', 'fir-acc');
@@ -166,7 +217,10 @@
     }
     function recargar(t) { refrescarLista(); setTimeout(function () { montar(cont, cli); }, 0); return t; }
 
-    if (!d.firmado && !activa && rep.estado === 'VIGENTE') {
+    if (!d.firmado && !activa && co.estado && co.estado !== 'VIGENTE') {
+      boton('Confirmar condiciones', 'ok', function () { condiciones(card, cli, perm, function () { recargar('Condiciones confirmadas.'); }); return null; });
+    }
+    if (!d.firmado && !activa && rep.estado === 'VIGENTE' && (!co.estado || co.estado === 'VIGENTE')) {
       boton('Enviar acuerdo para firma', 'ok', function () {
         if (!confirm('Se enviará el acuerdo de servicios a ' + (rep.correo || 'el representante') + ' para su firma. ¿Continuar?')) return null;
         return edge({ accion: 'emitir', cliente_id: cli }).then(function (r) {
@@ -199,6 +253,50 @@
         });
       }
     }
+    if (s && s.estado === 'FIRMADA') {
+      if (perm.pdf_firmado && s.documental_estado === 'DISPONIBLE') {
+        boton('Descargar PDF firmado', 'ok', function () {
+          return edge({ accion: 'pdf_firmado', solicitud_id: s.id }, 'firma-documentos').then(function (r) {
+            return fetch(r.url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' }).then(function (x) {
+              if (!x.ok) throw { codigo: 'SERVICIO_NO_DISPONIBLE' }; return x.arrayBuffer();
+            }).then(function (buf) {
+              return huella(buf).then(function (h) { if (h !== r.sha256) throw { codigo: 'HUELLA_NAVEGADOR' }; guardar(buf, r.nombre, 'application/pdf'); return 'PDF firmado descargado (huella verificada).'; });
+            });
+          });
+        });
+      }
+      if (perm.recuperar && /^ERROR/.test(s.documental_estado || '')) {
+        boton('Reintentar el PDF firmado', null, function () {
+          var m = prompt('Nota (qué se corrigió antes de reintentar):'); if (m === null) return null;
+          return rpc('firma_entrega_recuperar', { p_solicitud_id: s.id, p_accion: 'REINTENTAR_DOCUMENTO', p_nota: m }).then(function (r) { if (!r || !r.ok) throw { codigo: r && r.codigo }; return recargar('Se volverá a generar el PDF firmado.'); });
+        });
+      }
+      if (perm.recuperar && s.documental_estado === 'DISPONIBLE' && /^ERROR|INCIERTA/.test(s.entrega_pdf_estado || '')) {
+        boton('Reenviar PDF al cliente', null, function () {
+          var incierta = s.entrega_pdf_estado === 'INCIERTA';
+          var m = incierta ? prompt('Puede que el cliente ya lo haya recibido. Nota obligatoria (por qué se reenvía):') : '';
+          if (m === null) return null;
+          return rpc('firma_entrega_recuperar', { p_solicitud_id: s.id, p_accion: 'REENVIAR_PDF', p_nota: m }).then(function (r) { if (!r || !r.ok) throw { codigo: r && r.codigo }; return recargar('El PDF firmado se reenviará al cliente.'); });
+        });
+      }
+      if (perm.recuperar && s.entrega_pdf_estado === 'INCIERTA') {
+        boton('Confirmar que lo recibió', null, function () {
+          var m = prompt('¿Cómo confirmaste que el cliente recibió el PDF? (obligatorio)'); if (!m) return null;
+          return rpc('firma_entrega_recuperar', { p_solicitud_id: s.id, p_accion: 'CONFIRMAR_RECIBIDO', p_nota: m }).then(function (r) { if (!r || !r.ok) throw { codigo: r && r.codigo }; return recargar('Entrega confirmada.'); });
+        });
+      }
+      if (perm.expediente && s.documental_estado === 'DISPONIBLE') {
+        boton('Exportar expediente', null, function () {
+          return edge({ accion: 'expediente', solicitud_id: s.id }, 'firma-documentos').then(function (r) {
+            var z = b64(r.zip_base64);
+            return huella(z).then(function (h) { if (h !== r.sha256) throw { codigo: 'HUELLA_NAVEGADOR' }; guardar(z, r.nombre, 'application/zip'); return 'Expediente exportado (7 archivos, huellas verificadas).'; });
+          });
+        });
+        boton('Respaldar en SharePoint', null, function () {
+          return edge({ accion: 'respaldar', solicitud_id: s.id }, 'firma-documentos').then(function () { return 'Respaldo cifrado guardado en «Acuerdos firmados».'; });
+        });
+      }
+    }
     if (!d.firmado) {
       boton(rep.estado === 'VIGENTE' ? 'Cambiar representante' : 'Registrar representante', rep.estado === 'VIGENTE' ? null : 'ok', function () {
         formulario(card, cli, function () { recargar('Representante registrado.'); }); return null;
@@ -213,6 +311,41 @@
     card.appendChild(acc);
     card.appendChild(aviso);
     cont.appendChild(card);
+  }
+
+  // ── Confirmación de condiciones comerciales (R01) ─────────────────────────
+  function condiciones(card, cli, perm, listo) {
+    var viejo = card.querySelector('.fir-form'); if (viejo) { viejo.remove(); return; }
+    var f = el('form', 'fir-form'); f.noValidate = true;
+    f.appendChild(el('div', 'fir-lbl', 'Confirmar condiciones comerciales (propuesta aceptada)'));
+    var info = el('div', 'fir-sub', 'Cargando condiciones…'); f.appendChild(info);
+    var err = el('div', 'fir-aviso error'); err.hidden = true;
+    rpc('firma_condiciones_ver', { p_cliente_id: cli }).then(function (v) {
+      if (!v || !v.ok) throw { codigo: v && v.codigo };
+      var e = v.estandar || {};
+      info.textContent = 'Plan ' + (e.plan_codigo || '—') + ' · ' + (e.monto_base != null ? e.monto_base : '—') + ' ' + (e.moneda_plan || '') + ' · IVA ' + (e.iva_condicion || '—')
+        + (e.modalidad_pago ? ' · pago ' + e.modalidad_pago : '');
+      var extras = v.campos_extra || [];
+      if (extras.length) f.appendChild(el('div', 'fir-nota', 'Fuera del acuerdo estándar: ' + extras.join(', ') + '. Debe corregirse la ficha o, solo el Master, acreditar que no tienen efecto contractual.'));
+      campo(f, 'propuesta_numero', 'N° de la propuesta aceptada');
+      campo(f, 'propuesta_fecha', 'Fecha de la propuesta', 'date');
+      campo(f, 'evidencia_ref', 'Dónde consta la aceptación (correo, carpeta…)');
+      var dec = extras.length ? (perm.acreditar_extras ? [['EXTRAS_SIN_EFECTO_CONTRACTUAL', 'Acredito que esas condiciones no tienen efecto contractual']] : [])
+                              : [['ESTANDAR', 'Las condiciones de la ficha son las de la propuesta aceptada']];
+      if (!dec.length) { err.textContent = ERR.CONDICIONES_NO_REPRESENTADAS; err.hidden = false; f.appendChild(err); return; }
+      campo(f, 'decision', 'Decisión', null, dec);
+      var b = el('button', 'fir-btn ok', 'Confirmar'); b.type = 'submit'; f.appendChild(b); f.appendChild(err);
+      f.addEventListener('submit', function (ev) {
+        ev.preventDefault(); b.disabled = true; err.hidden = true;
+        var datos = { sha256_condiciones: v.sha256_condiciones };
+        Array.prototype.forEach.call(f.querySelectorAll('[name]'), function (x) { datos[x.getAttribute('name')] = String(x.value || '').trim(); });
+        rpc('firma_condiciones_confirmar', { p_cliente_id: cli, p_datos: datos }).then(function (r) {
+          if (!r || !r.ok) throw { codigo: r && r.codigo };
+          f.remove(); listo();
+        }).catch(function (x) { err.textContent = msg(x); err.hidden = false; }).then(function () { b.disabled = false; });
+      });
+    }).catch(function (x) { info.textContent = msg(x); });
+    card.appendChild(f);
   }
 
   // ── Formulario del representante (acreditación: V2.1) ───────────────────
