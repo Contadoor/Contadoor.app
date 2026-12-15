@@ -29,3 +29,9 @@
 .fir-form>.fir-btn{justify-self:start}
 .fir-campo{display:flex;flex-direction:column;gap:3px;font-size:12px;color:#C9A8CC}
 .fir-campo input,.fir-campo select,.fir-campo textarea{background:rgba(20,8,24,.6);border:1px solid #5A3562;border-radius:10px;color:#F3E9F4;padding:7px 9px;font:inherit;font-size:13px}
+/* FIRMA-1E-0 · ejes separados (contractual / invitación / documento / entrega) */
+.fir-ejes{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px 12px;margin-top:8px}
+.fir-eje{display:flex;flex-direction:column;gap:2px;font-size:13px;color:#F3E9F4;padding:6px 9px;border:1px solid #3A2140;border-radius:10px}
+.fir-eje.verde{border-color:#28865B}
+.fir-eje.rojo{border-color:#D34433}
+.fir-form>.fir-sub,.fir-form>.fir-nota{grid-column:1/-1}
