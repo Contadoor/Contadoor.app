@@ -53,6 +53,10 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);display:flex;m
 .fl{font-size:9.5px;font-weight:700;color:var(--tm);text-transform:uppercase;letter-spacing:.7px;}
 .fb{padding:4px 12px;border-radius:20px;font-size:11px;font-weight:500;cursor:pointer;border:1px solid var(--bdr);background:var(--sur);color:var(--t2);}
 .fb.on{background:var(--contable);color:#fff;border-color:var(--contable);}
+.rc-buscar{display:flex;align-items:center;gap:6px;background:var(--sur2,#faf7fa);border:1px solid var(--bdr);border-radius:999px;padding:6px 14px;margin-bottom:10px;max-width:420px;transition:border-color .15s ease}
+.rc-buscar:focus-within{border-color:var(--contable);box-shadow:0 0 0 3px rgba(146,72,147,.15)}
+.rc-buscar input{border:0;background:transparent;outline:none;font-family:inherit;font-size:13px;color:var(--t1);width:100%}
+@media (max-width:640px){.rc-buscar{max-width:none}}
 /* TABLA */
 .tabla-wrap{background:var(--sur);border:1px solid var(--bdr);border-radius:12px;overflow:hidden;}
 .tabla-hdr{background:linear-gradient(135deg,#6D2E6E,#904891);padding:12px 18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;}
@@ -201,6 +205,8 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);display:flex;m
       <div class="cal-item"><div class="cal-dot" style="background:var(--p)"></div><span class="cal-lbl">IVA postergado:</span><span class="cal-fecha" id="cal-iva-post">día 20 (+60 días)</span></div>
       <span class="cal-hoy" id="cal-hoy-label"></span>
     </div>
+    <!-- BUSCADOR DE CLIENTES (nombre, razón social, contacto o RUT) -->
+    <div class="rc-buscar"><span aria-hidden="true">🔍</span><input type="search" id="rcBuscar" placeholder="Buscar cliente o RUT…" autocomplete="off" aria-label="Buscar cliente o RUT" oninput="buscarContable(this.value)"/></div>
     <!-- FILTROS -->
     <div class="filtros">
       <span class="fl">Prioridad:</span>
@@ -1044,6 +1050,7 @@ function renderTabla(){
     }
     if(_filtros.plan&&c.plan!==_filtros.plan) return false;
     if(_filtros.prioridad&&(c.prioCont||c.prioridadContable||'media')!==_filtros.prioridad) return false;
+    if(_filtros.q&&!coincideBusquedaContable(c,_filtros.q)) return false;
     return true;
   });
   var reportes=getReportes();
@@ -1299,7 +1306,9 @@ function renderTabla(){
   });
 
   document.getElementById('tablaBody').innerHTML=html||
-    '<div style="padding:32px;text-align:center;color:#9a849b">No hay clientes que coincidan con los filtros</div>';
+    (_filtros.q
+      ?'<div style="padding:32px;text-align:center;color:#9a849b"><div style="font-size:14px;font-weight:600">Ningún cliente coincide con «'+String(_filtros.q).replace(/[&<>"]/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch];})+'»</div><div style="font-size:12px;margin-top:4px">Prueba con otra parte del nombre o con el RUT.</div></div>'
+      :'<div style="padding:32px;text-align:center;color:#9a849b">No hay clientes que coincidan con los filtros</div>');
   document.getElementById('st-total').textContent=stTotal;
   document.getElementById('st-rrhh-ok').textContent=stRrhhOk;
   document.getElementById('st-completado').textContent=stComp;
@@ -1382,6 +1391,22 @@ function toggleRow(rut){
   if(r&&r.getBoundingClientRect().top<0) r.scrollIntoView({block:'start',behavior:'smooth'});
   // Estado SII en las tarjetas de libros: solo al abrir (una consulta por cliente, nunca para toda la lista)
   _cargarSiiDe(rut);
+}
+
+// ── BUSCADOR DE CLIENTES ──────────────────────────────────────────────────
+// Busca por nombre / razón social / contacto (todas las palabras, sin tildes) o por RUT (desde 3 dígitos, con o sin puntos).
+function _normContable(v){return String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();}
+function coincideBusquedaContable(c,q){
+  var n=_normContable(q); if(!n) return true;
+  var texto=_normContable([c.nombre,c.razon,c.razonSocial,c.fantasia,c.contacto].filter(Boolean).join(' '));
+  if(n.split(' ').every(function(p){return texto.indexOf(p)>=0;})) return true;
+  var qr=n.replace(/[^0-9k]/g,''), rut=String(c.rut||'').toLowerCase().replace(/[^0-9k]/g,'');
+  return qr.length>=3&&rut.indexOf(qr)>=0;
+}
+var _buscarContableT=null;
+function buscarContable(v){
+  clearTimeout(_buscarContableT);
+  _buscarContableT=setTimeout(function(){_filtros.q=v||'';renderTabla();},120);
 }
 
 // ── FILTROS ───────────────────────────────────────────────────────────────
