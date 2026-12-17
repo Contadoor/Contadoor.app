@@ -1214,7 +1214,13 @@ function parsearLibro(file){
         });
         if(difTot.length){reject(new Error('Los montos de los trabajadores no cuadran con la fila de TOTALES del libro:\n· '+difTot.join('\n· ')+'\n\nNo se cargó nada. Revisa el archivo.'));return;}
         // (2) Cada trabajador debe cuadrar: imponible + no imponible − descuentos − otros descuentos = líquido.
-        var malos=trabajadores.filter(function(t){return Math.abs(t.totalImponible+t.totalNoImponible-t.totalDescuentos-t.otrosDescuentos-t.liquido)>1;});
+        // 17-12 (Luciano): con SUELDO EMPRESARIAL el SIS lo paga el propio socio → el libro lo descuenta del líquido pero no lo
+        // suma en «Total descuentos». Solo en ese caso se acepta que la diferencia sea EXACTAMENTE su SIS (nunca otro monto).
+        trabajadores.forEach(function(t){
+          var dif=t.totalImponible+t.totalNoImponible-t.totalDescuentos-t.otrosDescuentos-t.liquido;
+          t.sisDescontado=(Math.abs(dif)>1&&t.sis>0&&Math.abs(dif-t.sis)<=1)?t.sis:0;
+        });
+        var malos=trabajadores.filter(function(t){return Math.abs(t.totalImponible+t.totalNoImponible-t.totalDescuentos-t.otrosDescuentos-t.sisDescontado-t.liquido)>1;});
         if(malos.length){reject(new Error('Estos trabajadores no cuadran (imponible + no imponible − descuentos ≠ líquido):\n· '+malos.map(function(t){return t.rut+' '+t.nombre;}).join('\n· ')+'\n\nNo se cargó nada.'));return;}
         // ── Totales consolidados ──────────────────────────────────
         function sum(campo){return trabajadores.reduce(function(s,t){return s+(t[campo]||0);},0);}
@@ -1243,7 +1249,8 @@ function parsearLibro(file){
         var asignacionFamiliar = sum('cFamiliar');
         var totalCotizaciones = totalCotizacionesBruto-asignacionFamiliar;   // monto a pagar en Previred
         // Validación de cuadratura
-        var liquidoCalculado = totalImponible+totalNoImponible-totalDescuentos-otrosDescuentos;
+        var sisDescontado    = sum('sisDescontado');   // SIS pagado por socios con sueldo empresarial (va al líquido, no a Total descuentos)
+        var liquidoCalculado = totalImponible+totalNoImponible-totalDescuentos-otrosDescuentos-sisDescontado;
         var alertas=[];
         if(Math.abs(liquidoCalculado-nomina)>100){
           alertas.push('Diferencia en cuadratura: calculado '+ff(liquidoCalculado)+' vs libro '+ff(nomina));
@@ -1254,7 +1261,7 @@ function parsearLibro(file){
         var nConVacaciones = trabajadores.filter(function(t){return (t.diasVacaciones||0)>0;}).length;
         var nConAtrasos    = trabajadores.filter(function(t){return (t.atraso||0)>0;}).length;
         // ── Cuadratura final ─────────────────────────────────────────
-        var liquidoCalculado2 = totalImponible+totalNoImponible-totalDescuentos-otrosDescuentos;
+        var liquidoCalculado2 = totalImponible+totalNoImponible-totalDescuentos-otrosDescuentos-sisDescontado;
         var diferenciaCuadratura = liquidoCalculado2 - nomina;
         var cuadraturaOk = Math.abs(diferenciaCuadratura) <= 100;
         // ── Costos consolidados ──────────────────────────────────────
