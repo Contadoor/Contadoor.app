@@ -2057,7 +2057,8 @@ function enviarReporteParcial(){
     if(res.ok){
       closeModalRrhh();
       renderTabla(sv('selectPeriodo'));
-      toast('\u2705 Aviso de Cotizaciones enviado a '+res.email);
+      if(res.prueba) alert('\ud83e\uddea '+res.motivo);
+      else toast('\u2705 Aviso de Cotizaciones enviado a '+res.email);
     }else{
       alert('\u274c Error al enviar.\n\n'+res.motivo);
     }
@@ -2244,13 +2245,38 @@ function validarParaEnvioAviso(r){
   }
   return {ok:true, email:email};
 }
-// ── P1-A · ENVÍO POR CORREO DESACTIVADO (A-RRHH-01) ─────────────────────────
-// El endpoint de Vercel (contafunnel-v2 /api/enviar-cotizaciones) fue retirado y responde 404.
-// Mientras el transporte nuevo (Edge gestoor-correo-enviar, tipo cotizaciones_rrhh) no tenga su GO,
-// ninguna acción de RR. HH. intenta enviar correo ni cambia el estado a "aviso enviado".
-// El analista puede abrir el aviso para guardarlo en PDF y enviarlo por Outlook (puente manual);
-// Gestoor NO registra ese envío todavía (el registro manual auditable va en P1-B, con GO-MIG).
-var RRHH_ENVIO_CORREO_ACTIVO=false;
+// ── RRHH-AVISO-1 (17-12-2026) · ENVÍO POR CORREO DESDE GESTOOR ─────────────────
+// El endpoint de Vercel (contafunnel-v2 /api/enviar-cotizaciones) fue retirado (404). El aviso ahora sale por la Edge
+// `rrhh-aviso-enviar` (JWT del usuario; Graph desde reportes@contadoor.cl). La BASE valida permiso, datos y duplicados,
+// registra el envío y cambia el estado a «aviso enviado» SOLO si el correo salió en modo REAL (y avisa al cliente en MiContadoor).
+// Modo PRUEBA (secreto de la Edge): todo va a info@contadoor.cl y el reporte NO cambia. El navegador no decide el modo ni el destino.
+// Para volver al puente PDF/Outlook basta con dejar este interruptor en false.
+var RRHH_ENVIO_CORREO_ACTIVO=true;
+var RRHH_RECORDATORIO_ACTIVO=false;   // recordatorios automáticos: siguen apagados (usaban el endpoint retirado)
+// Llama a la Edge. Devuelve SIEMPRE {ok, prueba, incierto, emailEnviado, estadoActualizado, email, destino, avisosApp, motivo}.
+function llamarEdgeAvisoRrhh(reporteId, tipo, htmlAviso){
+  var tok=window._gestoorAccessToken;
+  if(!tok) return Promise.resolve({ok:false, emailEnviado:false, estadoActualizado:false, motivo:'Tu sesión expiró. Vuelve a entrar a Gestoor.'});
+  return fetch(SB_URL+'/functions/v1/rrhh-aviso-enviar',{
+    method:'POST',
+    headers:{'Authorization':'Bearer '+tok,'apikey':SB_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify({reporte_id:Number(reporteId), tipo:tipo, html:htmlAviso})
+  }).then(function(res){
+    return res.json().catch(function(){return {};}).then(function(d){
+      d=d||{};
+      var enviado=d.estado==='enviado';
+      return {
+        ok:enviado, prueba:d.modo==='PRUEBA', incierto:d.estado==='incierto',
+        emailEnviado:enviado||d.estado==='incierto', estadoActualizado:d.estado_reporte===true,
+        email:d.email_cliente||'', destino:d.destino||'', avisosApp:d.avisos_app,
+        motivo:enviado?(d.mensaje||''):(d.mensaje||('HTTP '+res.status))
+      };
+    });
+  }).catch(function(err){
+    // La red falló después de pedir el envío: no sabemos si salió → se trata como incierto (no reenviar a ciegas).
+    return {ok:false, incierto:true, emailEnviado:true, estadoActualizado:false, motivo:'Error de conexión ('+(err&&err.message||err)+'). No sabemos si el correo salió: NO lo reenvíes sin revisar «Elementos enviados» de reportes@.'};
+  });
+}
 var RRHH_MSG_ENVIO_PREPARACION='Envío por correo en preparación; usa el puente PDF/Outlook.\n\n'
   +'Gestoor todavía no envía este aviso ni registra el envío: el estado del reporte NO cambia.';
 // Abre el aviso (el mismo HTML que iba en el correo) en una pestaña nueva para guardarlo en PDF. No escribe nada.
@@ -2299,87 +2325,28 @@ function enviarAvisoRrhhCore(r, opciones){
     console.error('[RRHH CORE] Error build email:',buildErr);
     return Promise.resolve({ok:false, motivo:'Error al generar el email: '+buildErr.message});
   }
-  var htmlEmail='<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
-    +'<body style="margin:0;padding:16px;background:#f4f4f4">'+htmlContent+'</body></html>';
-  htmlEmail=htmlEmail.replace(/\s{2,}/g,' ').replace(/> </g,'><');
-  if(htmlEmail.length>300000){
-    return Promise.resolve({ok:false, motivo:'El HTML del email es muy largo ('+Math.round(htmlEmail.length/1024)+'KB). Contacta soporte.'});
+  // La Edge arma el documento, el asunto y la franja de PRUEBA; aquí solo va el aviso, compactado.
+  var htmlAviso=String(htmlContent).replace(/\s{2,}/g,' ').replace(/> </g,'><');
+  if(htmlAviso.length>300000){
+    return Promise.resolve({ok:false, motivo:'El aviso es muy largo ('+Math.round(htmlAviso.length/1024)+'KB). Contacta soporte.'});
   }
-  // ── 3. Enviar al endpoint ────────────────────────────────────
-  var u=getUsuario();
-  var periodo=formatPeriodo(r.periodo);
-  var _cli=getClientes().find(function(x){return x.rut===r.rut;});
-  var toNombre=(_cli&&(_cli.contacto||_cli.contact))||r.clienteNombre||r.rut;
-  var replyTo=u.email||(_cli&&_cli.emailAnalista)||'reportes@contadoor.cl';
-  console.log('[RRHH EMAIL] destino:',val.email);
-  console.log('[RRHH EMAIL] totalCot:',r.totalCot||r.totalCotizaciones||0);
-  console.log('[RRHH EMAIL] nTrab:',r.nTrab||0);
-  console.log('[RRHH EMAIL] htmlReporte:',htmlEmail.length,'bytes ('+Math.round(htmlEmail.length/1024)+'KB)');
-  console.log('[RRHH EMAIL] llamando endpoint...');
-  return fetch('https://contafunnel-v2.vercel.app/api/enviar-cotizaciones',{
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({
-      analistaNombre:u.nombre||'Contadoor',
-      analistaWa:u.wa||'979881891',
-      toEmail:val.email,
-      toNombre:toNombre,
-      toEmpresa:r.clienteNombre||r.rut,
-      periodo:periodo,
-      htmlReporte:htmlEmail,
-      replyTo:replyTo,
-      revision:r.revision||1
-    })
-  })
-  .then(function(res){
-    console.log('[RRHH EMAIL] HTTP status:',res.status);
-    if(!res.ok) return res.text().then(function(t){
-      console.error('[RRHH EMAIL] error body:',t);
-      return {ok:false, motivo:'HTTP '+res.status+': '+t.slice(0,200)};
-    });
-    return res.json().then(function(d){
-      // Log completo de la respuesta del endpoint
-      console.log('[RRHH EMAIL] respuesta endpoint:',JSON.stringify(d));
-      if(d&&(d.id||d.messageId)) console.log('[RRHH EMAIL] messageId proveedor:',d.id||d.messageId);
-      if(!(d&&d.ok)) return {ok:false, emailEnviado:false, estadoActualizado:false, motivo:d&&d.error?d.error:'El servidor rechazó el envío.'};
-      // ── 4. PATCH Supabase (awaited — no fire-and-forget) ───
-      var fechaEnvio=new Date().toISOString();
-      var idReal=/^\d+$/.test(String(r.id))?r.id:null;
-      var _patchP=idReal
-        ?sbPatch('reportes_mensuales?id=eq.'+encodeURIComponent(idReal),{
-            estado:'aviso_enviado',
-            pre_reporte_enviado:true,
-            pre_reporte_fecha:fechaEnvio
-          })
-        :Promise.resolve(null);
-      return _patchP.then(function(_patchRes){
-        // sbPatch devuelve null si el HTTP no fue ok (error de red/auth)
-        var _patchOk=!idReal||(_patchRes!==null);
-        console.log('[RRHH EMAIL] PATCH Supabase:',idReal?(_patchOk?'ok':'FALLÓ (patchRes null)'):'sin id real (nuevo reporte)');
-        if(!_patchOk&&idReal){
-          // Correo llegó pero el estado no quedó en Supabase
-          return {ok:false, emailEnviado:true, estadoActualizado:false, motivo:'Correo enviado pero estado no actualizado en Supabase.'};
-        }
-        // ── 5. Actualizar caché local ─────────────────────────
-        var arr=getReportes();
-        var i=arr.findIndex(function(x){return String(x.id)===String(r.id);});
-        if(i>=0){
-          arr[i].preReporteEnviado=true;
-          arr[i].preReporteFecha=fechaEnvio;
-          arr[i].estado='aviso_enviado';
-          setReportesCache(arr);
-        }
-        var _msgId = typeof d!=='undefined'&&d?(d.id||d.messageId||null):null;
-        return {ok:true, emailEnviado:true, estadoActualizado:true, email:val.email, messageId:_msgId};
-      }).catch(function(_patchErr){
-        console.error('[RRHH EMAIL] PATCH Supabase excepción:',_patchErr);
-        return {ok:false, emailEnviado:true, estadoActualizado:false, motivo:'Correo enviado pero excepción en PATCH Supabase: '+(_patchErr&&_patchErr.message||_patchErr)};
-      });
-    });
-  })
-  .catch(function(err){
-    console.error('[RRHH EMAIL] Error fetch:',err);
-    return {ok:false, emailEnviado:false, estadoActualizado:false, motivo:'Error de conexión: '+(err.message||String(err))};
+  // ── 3. Enviar por la Edge (la base registra el envío y, en REAL, el estado) ──
+  var idReal=/^\d+$/.test(String(r.id))?r.id:null;
+  if(!idReal) return Promise.resolve({ok:false, motivo:'El reporte aún no ha sido guardado.'});
+  return llamarEdgeAvisoRrhh(idReal,'aviso',htmlAviso).then(function(res){
+    // ── 4. Caché local solo si la BASE cambió el estado (modo REAL) ──
+    if(res.ok&&res.estadoActualizado){
+      var arr=getReportes();
+      var i=arr.findIndex(function(x){return String(x.id)===String(r.id);});
+      if(i>=0){
+        arr[i].preReporteEnviado=true;
+        arr[i].preReporteFecha=new Date().toISOString();
+        arr[i].estado='aviso_enviado';
+        setReportesCache(arr);
+      }
+    }
+    if(res.ok&&!res.email) res.email=val.email;
+    return res;
   });
 }
 function enviarPreReporteRrhh(id){
@@ -2398,7 +2365,8 @@ function enviarPreReporteRrhh(id){
   enviarAvisoRrhhCore(r).then(function(res){
     if(res.ok){
       renderTabla(sv('selectPeriodo'));
-      toast('\u2705 Aviso de Cotizaciones enviado a '+res.email);
+      if(res.prueba) alert('\ud83e\uddea '+res.motivo);
+      else toast('\u2705 Aviso de Cotizaciones enviado a '+res.email);
     }else{
       alert('\u274c Error al enviar.\n\n'+res.motivo);
     }
@@ -2414,36 +2382,21 @@ function reenviarAviso(id){
   if(!_email){alert('El cliente no tiene email registrado.');return;}
   var _rev=r.revision||1;
   if(!confirm('El reporte NO ser\u00e1 modificado.\nSe reenviar\u00e1 el aviso de cotizaciones (Revisi\u00f3n '+_rev+') exactamente como est\u00e1.\n\nEmail destino: '+_email+'\n\n\u00bfContinuar?'))return;
-  // Usa el core pero sin cambiar el guard rail — bypass temporal de estado
-  // Al reenviar: estado permanece aviso_enviado, solo actualiza fecha
-  var u=getUsuario();
-  var periodo=formatPeriodo(r.periodo);
+  // Reenvío: la base solo actualiza la fecha (estado y revisión no cambian) y no repite el aviso de la app.
   var htmlContent;
   try{htmlContent=buildPreReporteRrhhHTML(r,null);}
-  catch(e){alert('Error generando email: '+e.message);return;}
-  var htmlEmail='<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:16px;background:#f4f4f4">'+htmlContent+'</body></html>';
-  htmlEmail=htmlEmail.replace(/\s{2,}/g,' ').replace(/> </g,'><');
-  console.log('[RRHH REENVÍO] reporte_id:',r.id,'| rev:',_rev,'| email:',_email);
-  fetch('https://contafunnel-v2.vercel.app/api/enviar-cotizaciones',{
-    method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({
-      analistaNombre:u.nombre||'Contadoor',analistaWa:u.wa||'979881891',
-      toEmail:_email,toNombre:(_cli&&(_cli.contacto||_cli.contact))||r.clienteNombre||r.rut,
-      toEmpresa:r.clienteNombre||r.rut,periodo:periodo,htmlReporte:htmlEmail,
-      replyTo:u.email||(_cli&&_cli.emailAnalista)||'reportes@contadoor.cl',
-      revision:_rev
-    })
-  }).then(function(res){return res.ok?res.json():res.text().then(function(t){return {ok:false,error:'HTTP '+res.status+': '+t.slice(0,100)};});})
-  .then(function(d){
-    console.log('[RRHH REENV\u00cdO] respuesta:',JSON.stringify(d));
-    if(d&&d.ok){
-      // Solo registrar fecha de reenv\u00edo, NO cambiar estado ni revisi\u00f3n
-      var arr=getReportes();
-      var i=arr.findIndex(function(x){return String(x.id)===String(id);});
-      if(i>=0){arr[i].preReporteFecha=new Date().toISOString();setReportesCache(arr);}
-      toast('\u2705 Aviso reenviado a '+_email);
-    }else{alert('\u274c Error al reenviar: '+(d&&d.error)||'Error desconocido');}
-  }).catch(function(err){alert('Error de conexión: '+err.message);});
+  catch(e){alert('Error generando el aviso: '+e.message);return;}
+  var htmlAviso=String(htmlContent).replace(/\s{2,}/g,' ').replace(/> </g,'><');
+  llamarEdgeAvisoRrhh(r.id,'reenvio',htmlAviso).then(function(res){
+    if(res.ok){
+      if(res.estadoActualizado){
+        var arr=getReportes();
+        var i=arr.findIndex(function(x){return String(x.id)===String(id);});
+        if(i>=0){arr[i].preReporteFecha=new Date().toISOString();setReportesCache(arr);}
+      }
+      if(res.prueba) alert('\ud83e\uddea '+res.motivo); else toast('\u2705 Aviso reenviado a '+(res.email||_email));
+    }else{alert('\u274c Error al reenviar.\n\n'+res.motivo);}
+  });
 }
 // ── INICIO DE REPROCESO RRHH ──────────────────────────────────────────────────
 function iniciarReproceso(id){
@@ -2818,7 +2771,7 @@ function enviarRecordatorioRrhh(id, forzar){
   var r=getReportes().find(function(x){return String(x.id)===String(id);});
   if(!r) return;
   // P1-A: sin transporte de correo vigente no se intenta enviar (antes: 404 silencioso).
-  if(!RRHH_ENVIO_CORREO_ACTIVO){if(forzar)alert(RRHH_MSG_ENVIO_PREPARACION);return;}
+  if(!RRHH_RECORDATORIO_ACTIVO){if(forzar)alert('Los recordatorios autom\u00e1ticos de cotizaciones est\u00e1n apagados.');return;}
   if(!r.clienteEmail) return;
   if(r.estado==='transferido'||r.estado==='en_previred'||r.estado==='aprobacion'||r.estado==='aprobado'||r.estado==='finalizado') return;
   var ahora=new Date();
@@ -2937,7 +2890,7 @@ function enviarSeleccionados(){
   }
   var ids=Array.from(chks).map(function(c){return c.getAttribute('data-id');});
   var total=ids.length;
-  if(!confirm('\u00bfEnviar Aviso de Cotizaciones a '+total+' cliente(s) seleccionados?'))return;
+  if(!confirm('\u00bfEnviar Aviso de Cotizaciones a '+total+' cliente(s) seleccionados?\n\nSale desde: reportes@contadoor.cl (uno por uno).'))return;
   _enviandoMasivo=true;
   var btnBar=document.getElementById('bulkBar');
   if(btnBar)btnBar.innerHTML='<span style="color:#fff;font-size:12px;font-weight:600">Enviando '+total+' avisos...</span>';
@@ -2945,19 +2898,22 @@ function enviarSeleccionados(){
   var enviados=[];          // {nombre} ok:true
   var emailSinEstado=[];    // {nombre, motivo} correo enviado, Supabase no actualizado
   var noEnviados=[];        // {nombre, motivo} correo no enviado
+  var enPrueba=0;           // enviados en modo PRUEBA (fueron a info@, el estado no cambia)
   function enviarUno(i){
     if(i>=ids.length){
       _enviandoMasivo=false;
       renderTabla(sv('selectPeriodo'));
       document.querySelectorAll('.rrhh-chk').forEach(function(c){c.checked=false;});
       actualizarBarraEnvio();
+      actualizarBulkBar();
       // ── Resumen final ───────────────────────────────────────
       var resumen=total+' seleccionados\n';
       resumen+='\u2705 '+enviados.length+' enviados correctamente';
-      if(emailSinEstado.length) resumen+='\n\u26a0\ufe0f  '+emailSinEstado.length+' correo enviado pero estado no actualizado';
+      if(enPrueba) resumen+='\n\ud83e\uddea MODO PRUEBA: '+enPrueba+' fueron SOLO a info@contadoor.cl (no a los clientes) y el estado no cambi\u00f3';
+      if(emailSinEstado.length) resumen+='\n\u26a0\ufe0f  '+emailSinEstado.length+' sin confirmar (no sabemos si salieron)';
       if(noEnviados.length)     resumen+='\n\u274c '+noEnviados.length+' no enviados';
       var hayDetalle=emailSinEstado.length||noEnviados.length;
-      if(hayDetalle){
+      if(hayDetalle||enPrueba){
         resumen+='\n\n--- Detalle ---';
         emailSinEstado.forEach(function(o){resumen+='\n\u26a0\ufe0f  '+o.nombre+': '+o.motivo;});
         noEnviados.forEach(function(o){resumen+='\n\u274c '+o.nombre+': '+o.motivo;});
@@ -2970,12 +2926,13 @@ function enviarSeleccionados(){
     var _r=getReportes().find(function(x){return String(x.id)===String(ids[i]);});
     var nombreCliente=_r?(_r.clienteNombre||_r.rut):'ID '+ids[i];
     if(btnBar) btnBar.querySelector('span').textContent='Enviando '+(i+1)+'/'+total+': '+nombreCliente+'...';
-    enviarAvisoCotSilencioso(ids[i], function(ok, motivo, emailEnviado, estadoActualizado){
+    enviarAvisoCotSilencioso(ids[i], function(ok, motivo, emailEnviado, estadoActualizado, prueba){
       if(ok){
         enviados.push({nombre:nombreCliente});
+        if(prueba) enPrueba++;
       }else if(emailEnviado){
-        // correo llegó al destinatario pero Supabase no se actualizó — NO reenviar
-        emailSinEstado.push({nombre:nombreCliente, motivo:(motivo||'Correo enviado. Supabase no actualizado')+' — NO reenviar para evitar duplicado'});
+        // incierto: no sabemos si salió — NO reenviar a ciegas
+        emailSinEstado.push({nombre:nombreCliente, motivo:(motivo||'No sabemos si el correo sali\u00f3')+' \u2014 NO reenviar sin revisar'});
       }else{
         noEnviados.push({nombre:nombreCliente, motivo:motivo||'Error desconocido'});
       }
@@ -3001,7 +2958,7 @@ function enviarAvisoCotSilencioso(id, cb){
   // ── Motor único ─────────────────────────────────────────────
   enviarAvisoRrhhCore(r).then(function(res){
     console.log('[RRHH MASIVO] FINAL:',JSON.stringify(res));
-    cb(res.ok, res.motivo||null, res.emailEnviado||false, res.estadoActualizado||false);
+    cb(res.ok, res.motivo||null, res.emailEnviado||false, res.estadoActualizado||false, res.prueba===true);
   }).catch(function(err){
     console.error('[RRHH MASIVO] excepcion:',err);
     cb(false,'Error inesperado: '+(err.message||String(err)), false);
