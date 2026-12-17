@@ -1133,6 +1133,10 @@ function parsearLibro(file){
             nombre:          compacto?(c[IDX.nombreCompleto]||'').trim():(c[IDX.nombres]+' '+c[IDX.apPat]+' '+c[IDX.apMat]).trim(),
             // ── Clasificación ────────────────────────────────
             centroCosto:     (c[IDX.centroCosto]||'').trim(),
+            // 17-12 (Luciano): tipo de contrato por NOMBRE de columna («CONTRATO»). «EMPRESARIAL» = sueldo empresarial
+            // (dueños/socios) → van aparte y destacados en lo que ve el cliente. Compacto: no trae la columna → '' (como hoy).
+            contrato:        IDX.contrato>=0?norm(c[IDX.contrato]):'',
+            esEmpresarial:   IDX.contrato>=0&&norm(c[IDX.contrato]).indexOf('EMPRESARIAL')>=0,
             // ── Previsional ──────────────────────────────────
             afpNombre:       c[IDX.afpNombre],
             saludNombre:     c[IDX.saludNombre],
@@ -1274,6 +1278,7 @@ function parsearLibro(file){
           // Dotación
           nTrab:              trabajadores.length,
           nTrabActivos:       trabajadores.filter(function(t){return t.diasTrabajados>0;}).length,
+          nEmpresarial:       trabajadores.filter(function(t){return t.esEmpresarial;}).length,
           nLicencia:          trabajadores.filter(function(t){return t.enLicenciaCompleta;}).length,
           nConLicencia,
           nConVacaciones,
@@ -1355,6 +1360,27 @@ function llenarCamposDesdeLibro(data){
   _iuDebeSincronizar=true;
   mostrarKpisLibro(data);
 }
+// 17-12 RRHH-DUENOS: separa a los dueños (contrato «EMPRESARIAL») del resto. Acepta trabajadores del parser (camelCase)
+// o filas de reporte_rrhh_trabajadores (snake_case). Devuelve null si no hay ninguno → todo se ve igual que antes.
+// «Cotizaciones» por persona = AFP + APV + salud + cesantía trabajador + aportes del empleador (sin IU, sin restar asig. familiar).
+function rrhhSepararDuenos(trabajadores){
+  if(!Array.isArray(trabajadores)||!trabajadores.length) return null;
+  function v(t,a,b){return Number(t[a]!=null?t[a]:t[b])||0;}
+  function fila(t){
+    var aportes=t.aportePatronal!=null?(Number(t.aportePatronal)||0)
+      :v(t,'sis','sis')+v(t,'mutual','mutual')+v(t,'cesEmp','ces_emp')+v(t,'capInd','cap_ind')+v(t,'expVida','exp_vida')+v(t,'rentProt','rent_prot');
+    var apv=(t.apv1!=null||t.apv2!=null)?(Number(t.apv1)||0)+(Number(t.apv2)||0):(Number(t.apv)||0);
+    var nombre=t.nombre||[t.nombres,t.apellido_paterno||t.apellidoPaterno,t.apellido_materno||t.apellidoMaterno].filter(Boolean).join(' ');
+    return {nombre:String(nombre||'').trim(), imponible:v(t,'totalImponible','total_imponible'), liquido:v(t,'liquido','liquido'),
+      cotiz:v(t,'dctoAfp','dcto_afp')+apv+v(t,'dctoSalud','dcto_salud')+v(t,'cesTrab','ces_trab')+aportes};
+  }
+  function esDueno(t){return t.esEmpresarial===true||/EMPRESARIAL/.test(String(t.contrato||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase());}
+  var duenos=[],resto=[];
+  trabajadores.forEach(function(t){(esDueno(t)?duenos:resto).push(fila(t));});
+  if(!duenos.length) return null;
+  function tot(arr){return arr.reduce(function(a,f){a.imponible+=f.imponible;a.cotiz+=f.cotiz;a.liquido+=f.liquido;return a;},{n:arr.length,imponible:0,cotiz:0,liquido:0});}
+  return {duenos:duenos, totDuenos:tot(duenos), totResto:tot(resto)};
+}
 function mostrarKpisLibro(data){
   var el=document.getElementById('kpi-libro-panel');
   if(!el) return;
@@ -1368,6 +1394,19 @@ function mostrarKpisLibro(data){
     +'<div><div class="k">Líquido a pagar</div><div class="v">'+ff(data.nomina)+'</div><div class="s">a los trabajadores</div></div>'
     +'<div><div class="k">A pagar en Previred</div><div class="v">'+ff(data.totalCotizaciones)+'</div><div class="s">'+(data.asignacionFamiliar>0?'ya descontada la asig. familiar':'cotizaciones + aportes')+'</div></div>'
     +'</div>';
+  // 17-12 RRHH-DUENOS: dueños con sueldo empresarial, aparte y primero (así lo verá el cliente en el aviso).
+  var sep=rrhhSepararDuenos(data.trabajadores);
+  if(sep){
+    var C3=function(a,b,c,d,cls){return '<div class="lb-fila'+(cls?' '+cls:'')+'" style="display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:8px"><span>'+a+'</span><b style="text-align:right">'+b+'</b><b style="text-align:right">'+c+'</b><b style="text-align:right">'+d+'</b></div>';};
+    var CAB='<div class="lb-fila" style="display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:8px;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--tm)"><span></span><span style="text-align:right">Imponible</span><span style="text-align:right">Cotizaciones</span><span style="text-align:right">Líquido</span></div>';
+    h+='<div class="lb-card" style="border:1.5px solid #924893;background:linear-gradient(180deg,rgba(146,72,147,.10),transparent 70%)"><h4 style="color:#924893">👑 Dueños · sueldo empresarial</h4>'+CAB
+      +sep.duenos.map(function(d){return C3(hesc(d.nombre||'Socio'),ff(d.imponible),ff(d.cotiz),ff(d.liquido));}).join('')
+      +(sep.duenos.length>1?C3('Total dueños',ff(sep.totDuenos.imponible),ff(sep.totDuenos.cotiz),ff(sep.totDuenos.liquido),'tot'):'')
+      +'</div>';
+    h+='<div class="lb-card"><h4>👥 Trabajadores</h4>'+CAB
+      +C3(sep.totResto.n+' trabajador'+(sep.totResto.n===1?'':'es'),ff(sep.totResto.imponible),ff(sep.totResto.cotiz),ff(sep.totResto.liquido))
+      +'</div>';
+  }
   // Haberes y descuentos
   h+='<div class="lb-2"><div class="lb-card"><h4>Haberes</h4>'
     +F('Imponibles',ff(data.totalImponible))+F('No imponibles',ff(data.totalNoImponible))
@@ -2063,6 +2102,34 @@ function enviarReporteParcial(){
     }
   });
 }
+// 17-12 RRHH-DUENOS: bloque del aviso al cliente. Tablas + estilos en línea (compatibles con Outlook/Gmail).
+function _htmlDuenosAvisoRrhh(trabajadores){
+  var sep=rrhhSepararDuenos(trabajadores);
+  if(!sep) return '';
+  var TH='padding:4px 8px;font-size:10px;color:#9a849b;text-transform:uppercase;letter-spacing:.4px;font-weight:600;text-align:right';
+  var TD='padding:7px 8px;text-align:right;font-weight:600;color:#1a0a1b;white-space:nowrap';
+  function cab(){return '<tr><td style="'+TH+';text-align:left"></td><td style="'+TH+'">Imponible</td><td style="'+TH+'">Cotizaciones</td><td style="'+TH+'">Líquido</td></tr>';}
+  function fil(nombre,f,extra){return '<tr><td style="padding:7px 8px;color:#1a0a1b;font-weight:600;'+(extra||'')+'">'+nombre+'</td>'
+    +'<td style="'+TD+';'+(extra||'')+'">'+ff(f.imponible)+'</td><td style="'+TD+';'+(extra||'')+'">'+ff(f.cotiz)+'</td><td style="'+TD+';color:#924893;'+(extra||'')+'">'+ff(f.liquido)+'</td></tr>';}
+  var h='<div style="padding:16px 24px 6px">'
+    +'<div style="border:1.5px solid #924893;border-radius:10px;overflow:hidden">'
+    +'<div style="background:#924893;padding:10px 14px">'
+    +'<div style="font-size:12px;font-weight:700;color:#fff;letter-spacing:.3px">👑 Dueños · sueldo empresarial</div>'
+    +'<div style="font-size:11px;color:#f3e6f3;margin-top:2px">Tu remuneración como socio y las cotizaciones que te dan cobertura previsional y de salud.</div>'
+    +'</div>'
+    +'<table style="width:100%;border-collapse:collapse;font-size:12px;background:#faf5fa">'+cab()
+    +sep.duenos.map(function(d){return fil(hesc(d.nombre||'Socio'),d,'border-top:1px solid #efe2ef');}).join('')
+    +(sep.duenos.length>1?fil('Total dueños',sep.totDuenos,'border-top:2px solid #e8dde8'):'')
+    +'</table></div></div>';
+  if(sep.totResto.n){
+    h+='<div style="padding:6px 24px 16px;border-bottom:1px solid #f0ebf0">'
+      +'<div style="font-size:11px;font-weight:600;color:#1a0a1b;margin:6px 0 6px">👥 Trabajadores</div>'
+      +'<table style="width:100%;border-collapse:collapse;font-size:12px">'+cab()
+      +fil(sep.totResto.n+' trabajador'+(sep.totResto.n===1?'':'es'),sep.totResto,'border-top:1px solid #f5f0f5')
+      +'</table></div>';
+  }
+  return h;
+}
 function buildPreReporteRrhhHTML(r,data){
   var periodo=formatPeriodo(r.periodo);
   var u=getUsuario();
@@ -2144,6 +2211,8 @@ function buildPreReporteRrhhHTML(r,data){
   +'<div style="background:#fff;padding:14px 16px"><div style="font-size:10px;color:#9a849b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Nómina líquida</div><div style="font-size:22px;font-weight:700;color:#2D9B6F">'+ff(nomina)+'</div><div style="font-size:10px;color:#9a849b;margin-top:2px">Total a pagar trabajadores</div></div>'
   +'<div style="background:#fff;padding:14px 16px"><div style="font-size:10px;color:#9a849b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Total a pagar Previred</div><div style="font-size:22px;font-weight:700;color:#904891">'+ff(totalCot)+'</div><div style="font-size:10px;color:#9a849b;margin-top:2px">Incluye aportes empleador'+(r.asignacionFamiliar>0?' · descontada asignación familiar '+ff(r.asignacionFamiliar):'')+'</div></div>'
   +'</div>'
+  // 17-12 RRHH-DUENOS: dueños (sueldo empresarial) aparte y destacados; luego el resto. Sin dueños → '' (igual que antes).
+  +_htmlDuenosAvisoRrhh(data&&data.trabajadores)
   // Tabla
   +'<div style="padding:16px 24px;border-bottom:1px solid #f0ebf0">'
   +'<div style="font-size:11px;font-weight:600;color:#1a0a1b;margin-bottom:10px">Detalle de cotizaciones</div>'

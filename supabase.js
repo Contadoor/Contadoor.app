@@ -1068,6 +1068,8 @@ function sbTrabajadorRrhhToRow(t, reporteId, clienteRut, periodo, revision){
     apellido_materno:     t.apellidoMaterno||null,
     nombres:              t.nombres||null,
     centro_costo:         t.centroCosto||null,
+    // 17-12 RRHH-DUENOS: columna del libro «CONTRATO» (EMPRESARIAL = dueño). Requiere la migración 202612171600 ANTES.
+    contrato:             t.contrato||null,
     // Previsional
     salud_nombre:         t.saludNombre||null,
     plan_salud:           t.plan||null,
