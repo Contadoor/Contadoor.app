@@ -2103,33 +2103,81 @@ function enviarReporteParcial(){
     }
   });
 }
-// 17-12 RRHH-DUENOS: bloque del aviso al cliente. Tablas + estilos en línea (compatibles con Outlook/Gmail).
+// 17-12 RRHH-AVISO-LINEA: el aviso usa la LÍNEA ÚNICA de correos Contadoor (la misma del Pre-IVA: cabecera oscura con el
+// lockup blanco, título con palabra clave lila, tarjeta del total, fechas, cifras «estilo contador» y firma con la FOTO de la
+// analista). Tablas + estilos en línea, 600 px (Outlook/Gmail). Todo dato de texto pasa por hesc().
+var AV_BASE='https://gestoor.contadoor.cl';
+var AV_LOGO=AV_BASE+'/assets/correo/contadoor-lockup-white-480.png';
+var AV_MORADO='#924893',AV_LILA='#B061B2',AV_LILA_CAB='#C77BC9',AV_TINTA='#1A0A1B',AV_TINTA2='#5C4A5D',AV_TINTA3='#8A7A8B';
+var AV_BORDE='#E8DDE8',AV_SUAVE='#F7F2F8',AV_SUAVE2='#FBF8FC',AV_FONDO='#17091A',AV_VERDE='#28865B',AV_ROJO='#D34433',AV_AMBAR='#A15C00';
+var AV_GRAD='linear-gradient(135deg,#803889 0%,#A4599C 100%)';
+var AV_NUM='font-variant-numeric:tabular-nums;white-space:nowrap';
+// Retratos publicados en gestoor.contadoor.cl/assets/equipo (los mismos de los correos de facturación y Pre-IVA).
+var AV_EQUIPO={'luciano duarte':'luciano-duarte','gabriela moreno':'gabriela-moreno','daniela caceres':'daniela-caceres','viviana garcia':'viviana-garcia'};
+function _avNorm(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();}
+function _avAttr(s){return hesc(s).replace(/"/g,'&quot;');}
+function _avSec(c,fondo){fondo=fondo||'#FFFFFF';return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="'+fondo+'" style="background:'+fondo+';border-bottom:1px solid '+AV_BORDE+'"><tr><td style="padding:22px 28px">'+c+'</td></tr></table>';}
+function _avH3(e,t){return '<div style="margin:0 0 12px;font:800 15px/1.3 Montserrat,Arial,Helvetica,sans-serif;color:'+AV_TINTA+'">'+e+' '+t+'</div>';}
+function _avP(t,ult){return '<p style="margin:0 0 '+(ult?0:12)+'px;font:400 14px/1.65 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA2+'">'+t+'</p>';}
+function _avB(t){return '<b style="color:'+AV_TINTA+'">'+t+'</b>';}
+function _avTarjeta(etq,valor,nota){
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;border-radius:16px;border-collapse:separate;background:#FBF6FB;border:1px solid #E7D3E8"><tr>'
+    +'<td width="6" bgcolor="'+AV_MORADO+'" style="width:6px;border-radius:16px 0 0 16px;background:'+AV_MORADO+';background-image:'+AV_GRAD+'">&nbsp;</td>'
+    +'<td style="padding:16px 18px"><div style="font:700 11px/1.4 Inter,Arial,Helvetica,sans-serif;letter-spacing:1.2px;text-transform:uppercase;color:'+AV_TINTA2+'">'+etq+'</div>'
+    +'<div style="margin:4px 0 2px;'+AV_NUM+';font:900 32px/1.15 Montserrat,Arial,Helvetica,sans-serif;color:'+AV_MORADO+'">'+valor+'</div>'
+    +(nota?'<div style="font:400 12.5px/1.5 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA2+'">'+nota+'</div>':'')+'</td></tr></table>';
+}
+function _avFechas(items){
+  return '<div style="margin-top:14px;font-size:0">'+items.map(function(i){
+    return '<div style="display:inline-block;vertical-align:top;width:48%;min-width:220px;margin:0 1% 10px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-radius:12px;border-collapse:separate;background:'+AV_SUAVE+'"><tr>'
+      +'<td width="4" bgcolor="'+i.color+'" style="width:4px;border-radius:12px 0 0 12px;background:'+i.color+'">&nbsp;</td>'
+      +'<td style="padding:10px 14px"><div style="font:700 10.5px/1.4 Inter,Arial,Helvetica,sans-serif;letter-spacing:1px;text-transform:uppercase;color:'+AV_TINTA2+'">'+i.etq+'</div>'
+      +'<div style="font:800 14px/1.4 Montserrat,Arial,Helvetica,sans-serif;color:'+i.color+'">'+i.valor+'</div>'
+      +(i.nota?'<div style="font:400 11.5px/1.4 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA3+'">'+i.nota+'</div>':'')+'</td></tr></table></div>';
+  }).join('')+'</div>';
+}
+// Tabla «estilo contador»: operador, concepto (con nota), monto; el total final en recuadro.
+function _avCifras(filas){
+  var tr=filas.map(function(f){
+    if(f.tipo==='grupo') return '<tr><td colspan="3" style="background:'+AV_SUAVE2+';border-top:1px solid '+AV_BORDE+';padding:8px 12px;font:700 11px/1.4 Inter,Arial,Helvetica,sans-serif;letter-spacing:1px;text-transform:uppercase;color:'+AV_MORADO+'">'+f.etq+'</td></tr>';
+    var fin=f.tipo==='fin';
+    var fondo=fin?'background:#F4E9F5;':'';
+    var borde=fin?'border-top:2px solid '+AV_MORADO+';':'border-top:1px solid '+AV_BORDE+';';
+    return '<tr><td width="26" align="center" style="'+fondo+borde+'padding:10px 0 10px 10px;font:900 17px/1 Montserrat,Arial,Helvetica,sans-serif;color:'+AV_LILA+'">'+(f.op||'')+'</td>'
+      +'<td style="'+fondo+borde+'padding:10px 8px;font:'+(fin?800:600)+' '+(fin?15:13.5)+'px/1.35 '+(fin?'Montserrat,':'')+'Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA+'">'+f.etq
+      +(f.nota?'<div style="margin-top:2px;font:400 11.5px/1.4 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA3+'">'+f.nota+'</div>':'')+'</td>'
+      +'<td align="right" style="'+fondo+borde+'padding:10px 12px 10px 8px;'+AV_NUM+';font:'+(fin?900:800)+' '+(fin?21:15)+'px/1.2 Montserrat,Arial,Helvetica,sans-serif;color:'+(fin?AV_MORADO:AV_TINTA)+'">'+ff(f.valor)+'</td></tr>';
+  }).join('');
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid '+AV_BORDE+';border-radius:14px;border-collapse:separate;overflow:hidden">'+tr+'</table>';
+}
+function _avAviso(c,color){color=color||AV_AMBAR;return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:14px 0 0;border-radius:14px;border-collapse:separate;background:'+color+'0F;border:1px solid '+color+'40"><tr><td style="padding:13px 16px;font:400 13px/1.6 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA2+'">'+c+'</td></tr></table>';}
+function _avBoton(href,texto,principal){
+  return principal
+    ?'<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-table;margin:0 8px 8px 0"><tr><td bgcolor="'+AV_MORADO+'" style="border-radius:999px;background:'+AV_MORADO+';background-image:'+AV_GRAD+'"><a href="'+_avAttr(href)+'" style="display:inline-block;padding:13px 24px;border-radius:999px;font:700 14px Inter,Arial,Helvetica,sans-serif;color:#FFFFFF;text-decoration:none">'+texto+'</a></td></tr></table>'
+    :'<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-table;margin:0 8px 8px 0"><tr><td bgcolor="#FFFFFF" style="border-radius:999px;border:1px solid #D9C6DA;background:#FFFFFF"><a href="'+_avAttr(href)+'" style="display:inline-block;padding:12px 20px;border-radius:999px;font:700 13px Inter,Arial,Helvetica,sans-serif;color:'+AV_MORADO+';text-decoration:none">'+texto+'</a></td></tr></table>';
+}
+// Socios con sueldo empresarial: tarjeta propia, aparte y antes que el resto (darle valor al dueño).
 function _htmlDuenosAvisoRrhh(trabajadores){
   var sep=rrhhSepararDuenos(trabajadores);
   if(!sep) return '';
-  var TH='padding:4px 8px;font-size:10px;color:#9a849b;text-transform:uppercase;letter-spacing:.4px;font-weight:600;text-align:right';
-  var TD='padding:7px 8px;text-align:right;font-weight:600;color:#1a0a1b;white-space:nowrap';
-  function cab(){return '<tr><td style="'+TH+';text-align:left"></td><td style="'+TH+'">Imponible</td><td style="'+TH+'">Cotizaciones</td><td style="'+TH+'">Líquido</td></tr>';}
-  function fil(nombre,f,extra){return '<tr><td style="padding:7px 8px;color:#1a0a1b;font-weight:600;'+(extra||'')+'">'+nombre+'</td>'
-    +'<td style="'+TD+';'+(extra||'')+'">'+ff(f.imponible)+'</td><td style="'+TD+';'+(extra||'')+'">'+ff(f.cotiz)+'</td><td style="'+TD+';color:#924893;'+(extra||'')+'">'+ff(f.liquido)+'</td></tr>';}
-  var h='<div style="padding:16px 24px 6px">'
-    +'<div style="border:1.5px solid #924893;border-radius:10px;overflow:hidden">'
-    +'<div style="background:#924893;padding:10px 14px">'
-    +'<div style="font-size:12px;font-weight:700;color:#fff;letter-spacing:.3px">👑 Dueños · sueldo empresarial</div>'
-    +'<div style="font-size:11px;color:#f3e6f3;margin-top:2px">Tu remuneración como socio y las cotizaciones que te dan cobertura previsional y de salud.</div>'
-    +'</div>'
-    +'<table style="width:100%;border-collapse:collapse;font-size:12px;background:#faf5fa">'+cab()
-    +sep.duenos.map(function(d){return fil(hesc(d.nombre||'Socio'),d,'border-top:1px solid #efe2ef');}).join('')
-    +(sep.duenos.length>1?fil('Total dueños',sep.totDuenos,'border-top:2px solid #e8dde8'):'')
-    +'</table></div></div>';
+  var TH='padding:8px 10px;font:700 10.5px/1.3 Inter,Arial,Helvetica,sans-serif;letter-spacing:.8px;text-transform:uppercase;color:'+AV_TINTA3+';text-align:right';
+  var TD='padding:11px 10px;text-align:right;'+AV_NUM+';font:800 14px/1.2 Montserrat,Arial,Helvetica,sans-serif;color:'+AV_TINTA;
+  function cab(){return '<tr><td style="'+TH+';text-align:left">&nbsp;</td><td style="'+TH+'">Imponible</td><td style="'+TH+'">Cotizaciones</td><td style="'+TH+'">Líquido</td></tr>';}
+  function fil(nombre,f,b){return '<tr><td style="'+b+'padding:11px 10px;font:700 13.5px/1.35 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA+'">'+nombre+'</td>'
+    +'<td style="'+b+TD+'">'+ff(f.imponible)+'</td><td style="'+b+TD+'">'+ff(f.cotiz)+'</td><td style="'+b+TD+';color:'+AV_MORADO+'">'+ff(f.liquido)+'</td></tr>';}
+  var h=_avH3('👑','Socios · sueldo empresarial')
+    +_avP('Tu remuneración como socio y las cotizaciones que te dan cobertura previsional y de salud.')
+    +'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1.5px solid #E7D3E8;border-radius:14px;border-collapse:separate;overflow:hidden;background:#FBF6FB">'+cab()
+    +sep.duenos.map(function(d){return fil(hesc(d.nombre||'Socio'),d,'border-top:1px solid #EFE2EF;');}).join('')
+    +(sep.duenos.length>1?fil('Total socios',sep.totDuenos,'border-top:2px solid '+AV_MORADO+';'):'')
+    +'</table>';
   if(sep.totResto.n){
-    h+='<div style="padding:6px 24px 16px;border-bottom:1px solid #f0ebf0">'
-      +'<div style="font-size:11px;font-weight:600;color:#1a0a1b;margin:6px 0 6px">👥 Trabajadores</div>'
-      +'<table style="width:100%;border-collapse:collapse;font-size:12px">'+cab()
-      +fil(sep.totResto.n+' trabajador'+(sep.totResto.n===1?'':'es'),sep.totResto,'border-top:1px solid #f5f0f5')
-      +'</table></div>';
+    h+='<div style="margin-top:18px"></div>'+_avH3('👥','Trabajadores')
+      +'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid '+AV_BORDE+';border-radius:14px;border-collapse:separate;overflow:hidden">'+cab()
+      +fil(sep.totResto.n+' trabajador'+(sep.totResto.n===1?'':'es'),sep.totResto,'border-top:1px solid '+AV_BORDE+';')
+      +'</table>';
   }
-  return h;
+  return _avSec(h);
 }
 function buildPreReporteRrhhHTML(r,data){
   var periodo=formatPeriodo(r.periodo);
@@ -2137,16 +2185,16 @@ function buildPreReporteRrhhHTML(r,data){
   var partes=String(r.periodo||'').split('-');
   var anio=parseInt(partes[0])||new Date().getFullYear();
   var mes=parseInt(partes[1])||1;
+  var mesNombre=(['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'])[mes-1]||'';
   mes++;if(mes>12){mes=1;anio++;}
   var MESES2=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   // RRHH-VENC-1: día 10 y 13 corridos al hábil ANTERIOR si son sábado, domingo o feriado (assets/vencimientos.js).
   var _V=window.GestoorVencimientos, _vPost=_V&&_V.postergacion(r.periodo), _vTope=_V&&_V.previred(r.periodo);
   var fechaPostergar=_vPost?_vPost.texto:'10 de '+MESES2[mes-1]+' de '+anio;
   var fechaTope=_vTope?_vTope.texto:'13 de '+MESES2[mes-1]+' de '+anio;
-  var diasRest=Math.max(0,Math.floor((new Date(anio,mes-1,_vTope?_vTope.dia:13,12,30)-new Date())/(864e5)));
   var nomina=0,dctoAfp=0,apv=0,dctoSalud=0,cesTrab=0;
   var sis=0,mutual=0,cesEmp=0,capInd=0,expVida=0,rentProt=0,iuEmail=0;
-  var nTrab=0,nActivos=0,nLic=0;
+  var nTrab=0;
   if(data&&data.trabajadores&&data.trabajadores.length){
     data.trabajadores.forEach(function(t){
       dctoAfp+=t.dctoAfp||0;
@@ -2156,115 +2204,118 @@ function buildPreReporteRrhhHTML(r,data){
       capInd+=t.capInd||0;expVida+=t.expVida||0;rentProt+=t.rentProt||0;
     });
     nomina=data.nomina||data.liquidoPagar||0;
-    nTrab=data.nTrab||0;nActivos=data.nTrabActivos||nTrab;nLic=data.nLicencia||0;
+    nTrab=data.nTrab||0;
   }else{
-    nomina=r.liquidoPagar||0;nTrab=r.nTrab||0;nActivos=nTrab;
+    nomina=r.liquidoPagar||0;nTrab=r.nTrab||0;
     dctoAfp=r.afp||0;apv=r.apv||0;dctoSalud=r.salud||0;cesTrab=r.cesTrab||0;
     iuEmail=r.iu||0;sis=r.sis||0;mutual=r.mutual||0;cesEmp=r.cesEmp||0;
     capInd=r.capInd||0;expVida=r.expVida||0;rentProt=r.rentProt||0;
   }
+  // Personas del libro: los trabajadores guardados en la base (trabajadoresDb) también sirven para separar a los socios.
+  var personas=(data&&data.trabajadores&&data.trabajadores.length)?data.trabajadores:((data&&data.trabajadoresDb)||null);
+  if(!nTrab&&personas) nTrab=personas.length;
   // Fuente oficial: r.totalCot de Supabase (total_cotizaciones via sbRowToReporte). SIN IU.
   var totalCot=(r.totalCot||r.totalCotizaciones||0)>0
     ?(r.totalCot||r.totalCotizaciones)
     :(dctoAfp+apv+dctoSalud+cesTrab+sis+mutual+cesEmp+capInd+expVida+rentProt);
+  var asigFam=Number(r.asignacionFamiliar)||0;
   var _cli=getClientes().find(function(x){return x.rut===r.rut;});
-  var contacto=(_cli&&(_cli.contacto||_cli.contact))||r.clienteNombre||r.rut;
+  var contacto=(_cli&&(_cli.contacto||_cli.contact))||'';
+  var primerNombre=String(contacto).trim().split(/\s+/)[0]||'';
+  primerNombre=primerNombre?primerNombre.charAt(0).toUpperCase()+primerNombre.slice(1).toLowerCase():'';
+  var periodoTxt=String(periodo).toLowerCase();
+  var empresa=r.clienteNombre||(_cli&&_cli.nombre)||r.rut||'';
   // Analista RRHH asignado al cliente (no quien está logueado)
-  var _analistaRrhhNombre=(_cli&&(_cli.rrhh||_cli.analistaRrhh))||u.nombre||'Contadoor';
-  var _todosAnalistas=typeof getAnalistas==='function'?getAnalistas():[]; // de admin si existe
-  var _analistaObj=_todosAnalistas.find(function(a){return a.nombre===_analistaRrhhNombre;});
-  var analistaNombre=_analistaRrhhNombre;
+  var analistaNombre=(_cli&&(_cli.rrhh||_cli.analistaRrhh))||u.nombre||'Contadoor';
+  var _todosAnalistas=typeof getAnalistas==='function'?getAnalistas():[];
+  var _analistaObj=_todosAnalistas.find(function(a){return a.nombre===analistaNombre;});
   var analistaEmail=(_analistaObj&&_analistaObj.email)||(_cli&&_cli.emailAnalistaRrhh)||u.email||'reportes@contadoor.cl';
-  var analistaWa=(_analistaObj&&_analistaObj.wa)||(_cli&&_cli.waAnalistaRrhh)||u.wa||'979881891';
-  var waMsg=encodeURIComponent('Hola Contadoor, soy de '+(r.clienteNombre||r.rut)+'. Quiero coordinar el pago de cotizaciones '+periodo+'.');
-  var waUrl='https://wa.me/56'+analistaWa.replace(/\D/g,'')+('?text=')+waMsg;
-  var mailPago='mailto:'+analistaEmail+'?subject='+encodeURIComponent('Pagaré cotizaciones '+periodo+' — '+(r.clienteNombre||r.rut))+'&body='+encodeURIComponent('Hola '+analistaNombre+', confirmo que realizaré la transferencia de '+ff(totalCot)+' por las cotizaciones de '+periodo+' dentro del plazo.');
-  var mailPost='mailto:'+analistaEmail+'?subject='+encodeURIComponent('Quiero postergar cotizaciones '+periodo+' — '+(r.clienteNombre||r.rut))+'&body='+encodeURIComponent('Hola '+analistaNombre+', necesito postergar el pago de cotizaciones de '+periodo+'. Motivo: ');
-    var AVISO='Asesorías Contadoor Ltda. no se hace responsable de multas, intereses ni recargos generados por el pago fuera de plazo. La recepción de este aviso constituye notificación formal de las obligaciones y fechas límite vigentes. Para coordinar postergaciones, contáctenos antes del plazo indicado.';
-  return '<div style="font-family:-apple-system,sans-serif;max-width:600px;margin:0 auto">'
-  // Header: fondo morado + logo blanco
-  +'<div style="background:#904891;padding:18px 24px;text-align:center">'
-  +'<img src="'+LOGO_EMAIL+'" width="160" style="display:block;margin:0 auto;max-height:40px;object-fit:contain" alt="Contadoor">'
-  +'</div>'
-  // Saludo
-  +'<div style="padding:18px 24px 14px;border-bottom:1px solid #f0ebf0">'
-  +'<p style="font-size:15px;font-weight:600;color:#1a0a1b;margin:0 0 6px">Hola '+contacto+',</p>'
-  +'<p style="font-size:13px;color:#5c4a5d;margin:0;line-height:1.7">Compartimos el <strong style="color:#904891">'+(r.revision&&r.revision>1?'Actualizaci\u00f3n de Cotizaciones · Revisi\u00f3n '+r.revision+' · ':'Aviso de Cotizaciones · ')+periodo+'</strong> para que puedas planificar el pago de las obligaciones previsionales de tu empresa.</p>'
-  +'</div>'
-  // Fechas importantes
-  +'<div style="padding:14px 24px;background:#f5f0f8;border-bottom:1px solid #e8dde8">'
-  +'<div style="font-size:11px;font-weight:600;color:#904891;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">📅 Fechas importantes</div>'
-  +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
-  +'<div style="background:#fff;border:0.5px solid #e8dde8;border-left:3px solid #C07A1A;border-radius:0 7px 7px 0;padding:10px 12px">'
-  +'<div style="font-size:10px;color:#9a849b;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Postergación hasta</div>'
-  +'<div style="font-size:13px;font-weight:600;color:#854F0B">'+fechaPostergar+'</div>'
-  +'<div style="font-size:11px;color:#9a849b;margin-top:2px">Plazo máximo para informar</div>'
-  +'</div>'
-  +'<div style="background:#fff;border:0.5px solid #e8dde8;border-left:3px solid #C0392B;border-radius:0 7px 7px 0;padding:10px 12px">'
-  +'<div style="font-size:10px;color:#9a849b;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Pago cotizaciones</div>'
-  +'<div style="font-size:13px;font-weight:600;color:#C0392B">'+fechaTope+' · 12:30 hrs</div>'
-  +'<div style="font-size:11px;color:#9a849b;margin-top:2px">Plazo máximo — sin excepciones</div>'
-  +'</div>'
-  +'</div></div>'
-  // KPIs
-  +'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#e8dde8">'
-  +'<div style="background:#fff;padding:14px 16px"><div style="font-size:10px;color:#9a849b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Trab. activos</div><div style="font-size:22px;font-weight:700;color:#1a0a1b">'+nTrab+'</div><div style="font-size:10px;color:#9a849b;margin-top:2px">'+nActivos+' activos'+(nLic?' · '+nLic+' licencia':'')+'</div></div>'
-  +'<div style="background:#fff;padding:14px 16px"><div style="font-size:10px;color:#9a849b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Nómina líquida</div><div style="font-size:22px;font-weight:700;color:#2D9B6F">'+ff(nomina)+'</div><div style="font-size:10px;color:#9a849b;margin-top:2px">Total a pagar trabajadores</div></div>'
-  +'<div style="background:#fff;padding:14px 16px"><div style="font-size:10px;color:#9a849b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Total a pagar Previred</div><div style="font-size:22px;font-weight:700;color:#904891">'+ff(totalCot)+'</div><div style="font-size:10px;color:#9a849b;margin-top:2px">Incluye aportes empleador'+(r.asignacionFamiliar>0?' · descontada asignación familiar '+ff(r.asignacionFamiliar):'')+'</div></div>'
-  +'</div>'
-  // 17-12 RRHH-DUENOS: dueños (sueldo empresarial) aparte y destacados; luego el resto. Sin dueños → '' (igual que antes).
-  +_htmlDuenosAvisoRrhh(data&&data.trabajadores)
-  // Tabla
-  +'<div style="padding:16px 24px;border-bottom:1px solid #f0ebf0">'
-  +'<div style="font-size:11px;font-weight:600;color:#1a0a1b;margin-bottom:10px">Detalle de cotizaciones</div>'
-  +'<table style="width:100%;border-collapse:collapse;font-size:12px">'
-  +'<tr><td colspan="2" style="padding:5px 8px;font-size:10px;font-weight:600;color:#904891;background:#faf7fa;text-transform:uppercase;letter-spacing:.4px">Descuentos trabajadores</td></tr>'
-  +(dctoAfp?'<tr><td style="padding:5px 8px;color:#5c4a5d;border-bottom:1px solid #f5f0f5">AFP</td><td style="text-align:right;padding:5px 8px;font-weight:600">'+ff(dctoAfp)+'</td></tr>':'')
-  +(apv?'<tr><td style="padding:5px 8px;color:#5c4a5d;border-bottom:1px solid #f5f0f5">APV</td><td style="text-align:right;padding:5px 8px;font-weight:600">'+ff(apv)+'</td></tr>':'')
-  +(dctoSalud?'<tr><td style="padding:5px 8px;color:#5c4a5d;border-bottom:1px solid #f5f0f5">Salud (ISAPRE / Fonasa)</td><td style="text-align:right;padding:5px 8px;font-weight:600">'+ff(dctoSalud)+'</td></tr>':'')
-  +(cesTrab?'<tr><td style="padding:5px 8px;color:#5c4a5d;border-bottom:1px solid #f5f0f5">Ces. Seguro trab.</td><td style="text-align:right;padding:5px 8px;font-weight:600">'+ff(cesTrab)+'</td></tr>':'')
-  +'<tr><td colspan="2" style="padding:5px 8px;font-size:10px;font-weight:600;color:#904891;background:#faf7fa;text-transform:uppercase">Aportes empleador</td></tr>'
-  +(sis?'<tr><td style="padding:5px 8px;color:#5c4a5d;border-bottom:1px solid #f5f0f5">SIS</td><td style="text-align:right;padding:5px 8px;font-weight:600">'+ff(sis)+'</td></tr>':'')
-  +(mutual?'<tr><td style="padding:5px 8px;color:#5c4a5d;border-bottom:1px solid #f5f0f5">Mutual / Accidentes</td><td style="text-align:right;padding:5px 8px;font-weight:600">'+ff(mutual)+'</td></tr>':'')
-  +(cesEmp?'<tr><td style="padding:5px 8px;color:#5c4a5d;border-bottom:1px solid #f5f0f5">Ces. Seguro empleador</td><td style="text-align:right;padding:5px 8px;font-weight:600">'+ff(cesEmp)+'</td></tr>':'')
-  +(capInd?'<tr><td style="padding:5px 8px;color:#5c4a5d;border-bottom:1px solid #f5f0f5">Cap. Individual (reforma)</td><td style="text-align:right;padding:5px 8px;font-weight:600">'+ff(capInd)+'</td></tr>':'')
-  +(expVida?'<tr><td style="padding:5px 8px;color:#5c4a5d;border-bottom:1px solid #f5f0f5">Expectativa de vida</td><td style="text-align:right;padding:5px 8px;font-weight:600">'+ff(expVida)+'</td></tr>':'')
-  +(rentProt?'<tr><td style="padding:5px 8px;color:#5c4a5d;border-bottom:1px solid #f5f0f5">Rent. Protegida</td><td style="text-align:right;padding:5px 8px;font-weight:600">'+ff(rentProt)+'</td></tr>':'')
-  +(iuEmail?'<tr><td colspan="2" style="padding:4px 8px;font-size:10px;font-weight:600;color:#C07A1A;background:#fef9f0">Tributario (no Previred)</td></tr>':'')
-  +(iuEmail?'<tr><td style="padding:5px 8px;color:#854F0B;font-style:italic">Imp. \u00danico 2\u00aa Cat. \u2192 gestionado en F29</td><td style="text-align:right;padding:5px 8px;font-style:italic;color:#C07A1A">'+ff(iuEmail)+'</td></tr>':'')
-  +'<tr style="border-top:2px solid #e8dde8"><td style="padding:8px 8px;font-weight:600;color:#1a0a1b">Total Previred</td><td style="text-align:right;padding:8px 8px;font-weight:700;font-size:15px;color:#904891">'+ff(totalCot)+'</td></tr>'
-  +'</table></div>'
-  // CTAs
-  +'<div style="padding:16px 24px;border-bottom:1px solid #f0ebf0">'
-  +'<div style="font-size:13px;font-weight:600;color:#1a0a1b;margin-bottom:6px">¿Cómo procederás con este pago?</div>'
-  +'<p style="font-size:12px;color:#5c4a5d;margin:0 0 14px;line-height:1.6">Infórmanos <strong>antes del '+fechaPostergar+'</strong> si necesitas postergar, o realiza el pago antes del <strong>'+fechaTope+' a las 12:30 hrs</strong>.</p>'
-  +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'
-  +'<a href="'+mailPago+'" style="display:inline-flex;align-items:center;gap:6px;background:#2D9B6F;color:#fff;border-radius:8px;padding:11px 20px;font-size:13px;font-weight:600;text-decoration:none">✅ Pagaré en el plazo</a>'
-  +'<a href="'+mailPost+'" style="display:inline-flex;align-items:center;gap:6px;background:#fff;color:#854F0B;border:1px solid #EF9F27;border-radius:8px;padding:11px 20px;font-size:13px;font-weight:600;text-decoration:none">⏳ Quiero postergar</a>'
-  +'<a href="'+waUrl+'" style="display:inline-flex;align-items:center;gap:6px;background:#25d366;color:#fff;border-radius:8px;padding:11px 20px;font-size:13px;font-weight:600;text-decoration:none">💬 WhatsApp</a>'
-  +'</div>'
-  +'<div style="border-top:1px dashed #e8dde8;padding-top:14px;text-align:center">'
-  +'<a href="mailto:'+analistaEmail+'?subject='+encodeURIComponent('Solicitud de datos bancarios \u2014 '+(r.clienteNombre||r.rut)+' \u2014 '+periodo)+'&body='+encodeURIComponent('Hola '+analistaNombre+',\n\nNecesito los datos bancarios para realizar la transferencia correspondiente a las cotizaciones de '+periodo+' por un total de '+ff(totalCot)+'.\n\nGracias.')+'" style="display:inline-flex;align-items:center;gap:6px;background:#904891;color:#fff;border-radius:8px;padding:11px 20px;font-size:13px;font-weight:600;text-decoration:none">\ud83d\udccb Solicitar datos bancarios</a>'
-  +'</div></div>'
-  // Aviso legal
-  +'<div style="padding:12px 24px;background:#f5f0f8;border-top:1px solid #e8dde8;border-bottom:1px solid #e8dde8">'
-  +'<p style="font-size:10px;color:#9a849b;line-height:1.6;margin:0;font-style:italic">'+AVISO+'</p>'
-  +'</div>'
-  // Footer
-  +'<div style="padding:14px 24px;background:#f5f0f8;border-top:1px solid #e8dde8">'
-  +'<div style="font-size:11px;font-weight:600;color:#904891;margin-bottom:8px">Tu asesor de remuneraciones</div>'
-  +'<div style="display:flex;align-items:center;gap:12px">'
-  +'<div style="width:38px;height:38px;border-radius:50%;background:#904891;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:#fff;flex-shrink:0">'+analistaNombre.charAt(0).toUpperCase()+'</div>'
-  +'<div><div style="font-size:12px;font-weight:600;color:#1a0a1b">'+analistaNombre+'</div>'
-  +'<div style="display:flex;gap:8px;margin-top:5px">'
-  +'<a href="mailto:'+analistaEmail+'" style="font-size:11px;color:#904891;text-decoration:none;background:#fff;border:1px solid #e8dde8;border-radius:6px;padding:3px 8px">✉️ Email</a>'
-  +'<a href="https://wa.me/56'+analistaWa.replace(/\D/g,'')+'" style="font-size:11px;color:#2D9B6F;text-decoration:none;background:#fff;border:1px solid #e8dde8;border-radius:6px;padding:3px 8px">💬 WhatsApp</a>'
-  +'</div></div></div></div>'
-  +'<div style="padding:12px 24px;background:#1a0a1b;text-align:center">'
-  +'<p style="font-size:11px;color:#c9a6e8;margin:0 0 2px">'+analistaNombre+' · Asesorías Contadoor Ltda.</p>'
-  +'<p style="font-size:10px;color:#4a3060;margin:0">reportes@contadoor.cl · contadoor.cl · +56 9 7988 1891</p>'
-  +'</div>'
-  +'</div>';
+  var analistaWa=String((_analistaObj&&_analistaObj.wa)||(_cli&&_cli.waAnalistaRrhh)||u.wa||'979881891').replace(/\D/g,'');
+  var slug=AV_EQUIPO[_avNorm(analistaNombre)]||null;
+  var iniciales=String(analistaNombre).split(/\s+/).map(function(p){return p.charAt(0);}).join('').slice(0,2).toUpperCase();
+  var waUrl='https://wa.me/56'+analistaWa+'?text='+encodeURIComponent('Hola Contadoor, soy de '+empresa+'. Quiero coordinar el pago de cotizaciones '+periodo+'.');
+  var mailPago='mailto:'+analistaEmail+'?subject='+encodeURIComponent('Pagaré cotizaciones '+periodo+' — '+empresa)+'&body='+encodeURIComponent('Hola '+analistaNombre+', confirmo que realizaré el pago de '+ff(totalCot)+' por las cotizaciones de '+periodo+' dentro del plazo.');
+  var mailPost='mailto:'+analistaEmail+'?subject='+encodeURIComponent('Quiero postergar cotizaciones '+periodo+' — '+empresa)+'&body='+encodeURIComponent('Hola '+analistaNombre+', necesito postergar el pago de cotizaciones de '+periodo+'. Motivo: ');
+  var mailBanco='mailto:'+analistaEmail+'?subject='+encodeURIComponent('Datos bancarios — '+empresa+' — '+periodo)+'&body='+encodeURIComponent('Hola '+analistaNombre+',\n\nNecesito los datos bancarios para pagar las cotizaciones de '+periodo+' por un total de '+ff(totalCot)+'.\n\nGracias.');
+  var AVISO='Asesorías Contadoor Ltda. no se hace responsable de multas, intereses ni recargos generados por el pago fuera de plazo. La recepción de este aviso constituye notificación formal de las obligaciones y fechas límite vigentes. Para coordinar postergaciones, contáctanos antes del plazo indicado.';
+  var esRev=r.revision&&r.revision>1;
+  var rutFmt=(function(rut){var m=String(rut||'').toUpperCase().replace(/[^0-9K]/g,'').match(/^(\d+)([0-9K])$/);return m?m[1].replace(/\B(?=(\d{3})+(?!\d))/g,'.')+'-'+m[2]:String(rut||'');})(r.rut);
+
+  // ── Detalle de cotizaciones (estilo contador) ──
+  var filas=[{tipo:'grupo',etq:'Descuentos a los trabajadores'}];
+  if(dctoAfp) filas.push({op:'+',etq:'AFP',valor:dctoAfp});
+  if(apv) filas.push({op:'+',etq:'APV',valor:apv});
+  if(dctoSalud) filas.push({op:'+',etq:'Salud',nota:'Fonasa / Isapre',valor:dctoSalud});
+  if(cesTrab) filas.push({op:'+',etq:'Seguro de cesantía',nota:'aporte del trabajador',valor:cesTrab});
+  filas.push({tipo:'grupo',etq:'Aportes del empleador'});
+  if(sis) filas.push({op:'+',etq:'SIS',nota:'seguro de invalidez y sobrevivencia',valor:sis});
+  if(mutual) filas.push({op:'+',etq:'Mutual',nota:'seguro de accidentes del trabajo',valor:mutual});
+  if(cesEmp) filas.push({op:'+',etq:'Seguro de cesantía',nota:'aporte del empleador',valor:cesEmp});
+  if(capInd) filas.push({op:'+',etq:'Capitalización individual',nota:'reforma previsional',valor:capInd});
+  if(expVida) filas.push({op:'+',etq:'Expectativa de vida',nota:'reforma previsional',valor:expVida});
+  if(rentProt) filas.push({op:'+',etq:'Rentabilidad protegida',nota:'reforma previsional',valor:rentProt});
+  if(asigFam>0) filas.push({op:'−',etq:'Asignación familiar',nota:'se descuenta del pago',valor:asigFam});
+  filas.push({op:'=',etq:'Total a pagar en Previred',valor:totalCot,tipo:'fin'});
+
+  var cuerpo=''
+    // Saludo + total + fechas
+    +_avSec(
+      '<p style="margin:0 0 6px;font:700 17px/1.4 Montserrat,Arial,Helvetica,sans-serif;color:'+AV_TINTA+'">Hola'+(primerNombre?' '+hesc(primerNombre):'')+' 👋</p>'
+      +_avP(esRev
+        ?'Actualizamos el '+_avB('aviso de cotizaciones de '+hesc(periodoTxt))+' (revisión '+r.revision+'). Este reemplaza al anterior.'
+        :'Ya tenemos listas las '+_avB('cotizaciones de '+hesc(periodoTxt))+'. Te compartimos el monto a pagar en Previred y los plazos, para que lo planifiques con tiempo.')
+      +_avTarjeta('A pagar en Previred',ff(totalCot),'Cotizaciones de '+nTrab+' persona'+(nTrab===1?'':'s')+' + aportes del empleador'+(asigFam>0?' · ya descontada la asignación familiar':''))
+      +_avFechas([
+        {etq:'Postergación hasta',valor:hesc(fechaPostergar),nota:'último día para avisarnos',color:AV_AMBAR},
+        {etq:'Pago en Previred',valor:hesc(fechaTope)+' · 12:30 hrs',nota:'plazo máximo',color:AV_ROJO}
+      ])
+    )
+    // Socios aparte (sueldo empresarial)
+    +_htmlDuenosAvisoRrhh(personas)
+    // Resumen del mes + detalle
+    +_avSec(
+      _avH3('🧾','Detalle de cotizaciones')
+      +_avCifras(filas)
+      +(nomina?_avP('<span style="display:block;margin-top:14px"></span>Líquido a pagar a los trabajadores: '+_avB(ff(nomina))+'.',true):'')
+      +(iuEmail?_avAviso('El '+_avB('Impuesto Único de 2ª categoría')+' ('+ff(iuEmail)+') no se paga en Previred: lo declaramos en tu F29.'):'')
+    )
+    // Cómo seguimos
+    +_avSec(
+      _avH3('💬','¿Cómo seguimos?')
+      +_avP('Avísanos '+_avB('antes del '+hesc(fechaPostergar))+' si necesitas postergar, o paga antes del '+_avB(hesc(fechaTope)+' a las 12:30 hrs')+'.')
+      +'<div>'+_avBoton(mailPago,'✅ Pagaré en el plazo',true)+_avBoton(mailPost,'⏳ Necesito postergar')+_avBoton(waUrl,'💬 WhatsApp')+_avBoton(mailBanco,'📋 Datos bancarios')+'</div>'
+      +'<p style="margin:10px 0 0;font:italic 400 11px/1.6 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA3+'">'+AVISO+'</p>'
+    , AV_SUAVE2);
+
+  var avatar=slug
+    ?'<img src="'+AV_BASE+'/assets/equipo/'+slug+'.jpg" width="60" height="60" alt="'+_avAttr(iniciales)+'" style="display:block;width:60px;height:60px;border-radius:30px;border:2px solid #E7D3E8;object-fit:cover;font:700 18px Montserrat,Arial,sans-serif;color:'+AV_MORADO+'">'
+    :'<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="60" height="60" align="center" valign="middle" bgcolor="'+AV_MORADO+'" style="width:60px;height:60px;border-radius:30px;background:'+AV_MORADO+';background-image:'+AV_GRAD+';color:#fff;font:700 19px Montserrat,Arial,sans-serif">'+hesc(iniciales)+'</td></tr></table>';
+
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#EFE8F0" style="background:#EFE8F0"><tr><td align="center" style="padding:16px 8px">'
+    +'<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="max-width:600px;width:100%;background:#FFFFFF;border:1px solid '+AV_BORDE+';border-radius:18px;overflow:hidden">'
+    // Cabecera oscura (lockup blanco + título con palabra clave lila)
+    +'<tr><td bgcolor="'+AV_FONDO+'" style="background:'+AV_FONDO+';background-image:radial-gradient(120% 90% at 85% 0%,#4A1E52 0%,#17091A 60%)">'
+    +'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">'
+    +'<tr><td height="6" bgcolor="'+AV_MORADO+'" style="height:6px;line-height:6px;font-size:0;background:'+AV_MORADO+';background-image:'+AV_GRAD+'">&nbsp;</td></tr>'
+    +'<tr><td style="padding:22px 28px 14px"><img src="'+AV_LOGO+'" width="190" alt="CONTADOOR" style="display:block;width:190px;max-width:70%;height:auto;border:0;font:800 22px/1.2 Montserrat,Arial,Helvetica,sans-serif;letter-spacing:2px;color:#FFFFFF"></td></tr>'
+    +'<tr><td style="padding:6px 28px 26px">'
+    +'<div style="font:700 11px/1.4 Inter,Arial,Helvetica,sans-serif;letter-spacing:1.6px;text-transform:uppercase;color:#E3C2E4">👥 Remuneraciones · '+(esRev?'Revisión '+r.revision:'Aviso de cotizaciones')+'</div>'
+    +'<div style="margin-top:6px;font:800 26px/1.25 Montserrat,Arial,Helvetica,sans-serif;color:#FFFFFF">'+(esRev?'Actualizamos tus cotizaciones de':'Tus cotizaciones de')+' <span style="color:'+AV_LILA_CAB+'">'+hesc(mesNombre)+'</span>'+(esRev?'':' están listas')+'</div>'
+    +'</td></tr></table></td></tr>'
+    // Ficha
+    +'<tr><td style="padding:12px 28px;background:'+AV_SUAVE2+';border-bottom:1px solid '+AV_BORDE+';font:400 12px/1.7 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA2+'">🏢 <b style="color:'+AV_TINTA+'">'+hesc(empresa)+'</b>'+(rutFmt?' &nbsp;·&nbsp; RUT '+hesc(rutFmt):'')+' &nbsp;·&nbsp; 📅 '+hesc(periodo)+'</td></tr>'
+    +'<tr><td style="padding:0;font-family:Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA+'">'+cuerpo+'</td></tr>'
+    // Firma con foto de la analista
+    +'<tr><td style="padding:22px 28px;background:'+AV_SUAVE+';border-top:1px solid '+AV_BORDE+'">'
+    +'<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td valign="middle" style="padding-right:14px">'+avatar+'</td>'
+    +'<td valign="middle" style="font:400 13px/1.5 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA2+'">'
+    +'<div style="font:800 16px/1.3 Montserrat,Arial,Helvetica,sans-serif;color:'+AV_TINTA+'">'+hesc(analistaNombre)+'</div>'
+    +'<div>'+(_avNorm(analistaNombre)==='luciano duarte'?'Contador Público y Auditor · CEO de Contadoor':'Asesora de Remuneraciones · Contadoor')+'</div>'
+    +'<div style="margin-top:4px;color:'+AV_MORADO+';font-weight:600">Responde este correo y me llega directo a mí.</div>'
+    +'</td></tr></table></td></tr>'
+    // Pie
+    +'<tr><td bgcolor="'+AV_FONDO+'" style="background:'+AV_FONDO+';padding:16px 28px;font:400 11px/1.7 Inter,Arial,Helvetica,sans-serif;color:#C9A8CC"><b style="color:#F3E9F4">Asesorías Contadoor Ltda.</b> · <a href="https://contadoor.cl" style="color:#E39BE5;text-decoration:none">contadoor.cl</a><br>Enviado por Contadoor desde reportes@contadoor.cl · Recibes este correo porque Contadoor gestiona las remuneraciones de tu empresa.</td></tr>'
+    +'</table></td></tr></table>';
 }
 // ── VALIDACIÓN PREVIA AL ENVÍO DE AVISO DE COTIZACIONES ────────────────────
 // Retorna {ok:true, email:'...'} o {ok:false, motivo:'...'}
@@ -2368,6 +2419,20 @@ function avisarEnvioEnPreparacionRrhh(r, datosLibro){
   if(confirm(RRHH_MSG_ENVIO_PREPARACION+'\n\n¿Abrir el aviso de '+(r.clienteNombre||r.rut)+' ('+formatPeriodo(r.periodo)+') para guardarlo en PDF?'))
     abrirAvisoRrhhParaPdf(r, datosLibro);
 }
+// 17-12 RRHH-AVISO-LINEA: si no hay libro en memoria, se leen las personas guardadas en la base (última revisión) para
+// separar a los socios en el aviso. Si la lectura falla, el aviso sale igual con los totales del reporte (sin bloque de socios).
+function cargarPersonasAvisoRrhh(r, data){
+  if(data&&data.trabajadores&&data.trabajadores.length) return Promise.resolve(data);
+  if(!/^\d+$/.test(String(r&&r.id))||typeof sbGetTrabajadoresRrhh!=='function') return Promise.resolve(data||null);
+  return new Promise(function(ok){
+    sbGetTrabajadoresRrhh(r.id,function(rows){
+      rows=Array.isArray(rows)?rows:[];
+      var rev=rows.reduce(function(m,x){return Math.max(m,Number(x.revision)||1);},0);
+      var ult=rows.filter(function(x){return (Number(x.revision)||1)===rev;});
+      ok(ult.length?Object.assign({},data||{},{trabajadoresDb:ult}):(data||null));
+    });
+  });
+}
 // ── MOTOR ÚNICO DE ENVÍO AVISO COTIZACIONES RRHH ────────────────────────────
 // enviarAvisoRrhhCore(r, opciones)
 // opciones.datosLibro : objeto _remuData para enriquecer el email (opcional)
@@ -2388,20 +2453,21 @@ function enviarAvisoRrhhCore(r, opciones){
       data=_remuData;
     }
   }
+  return cargarPersonasAvisoRrhh(r,data).then(function(data){
   var htmlContent;
   try{htmlContent=buildPreReporteRrhhHTML(r,data);}
   catch(buildErr){
     console.error('[RRHH CORE] Error build email:',buildErr);
-    return Promise.resolve({ok:false, motivo:'Error al generar el email: '+buildErr.message});
+    return {ok:false, motivo:'Error al generar el email: '+buildErr.message};
   }
   // La Edge arma el documento, el asunto y la franja de PRUEBA; aquí solo va el aviso, compactado.
   var htmlAviso=String(htmlContent).replace(/\s{2,}/g,' ').replace(/> </g,'><');
   if(htmlAviso.length>300000){
-    return Promise.resolve({ok:false, motivo:'El aviso es muy largo ('+Math.round(htmlAviso.length/1024)+'KB). Contacta soporte.'});
+    return ({ok:false, motivo:'El aviso es muy largo ('+Math.round(htmlAviso.length/1024)+'KB). Contacta soporte.'});
   }
   // ── 3. Enviar por la Edge (la base registra el envío y, en REAL, el estado) ──
   var idReal=/^\d+$/.test(String(r.id))?r.id:null;
-  if(!idReal) return Promise.resolve({ok:false, motivo:'El reporte aún no ha sido guardado.'});
+  if(!idReal) return {ok:false, motivo:'El reporte aún no ha sido guardado.'};
   return llamarEdgeAvisoRrhh(idReal,'aviso',htmlAviso).then(function(res){
     // ── 4. Caché local solo si la BASE cambió el estado (modo REAL) ──
     if(res.ok&&res.estadoActualizado){
@@ -2416,6 +2482,7 @@ function enviarAvisoRrhhCore(r, opciones){
     }
     if(res.ok&&!res.email) res.email=val.email;
     return res;
+  });
   });
 }
 function enviarPreReporteRrhh(id){
@@ -2452,8 +2519,9 @@ function reenviarAviso(id){
   var _rev=r.revision||1;
   if(!confirm('El reporte NO ser\u00e1 modificado.\nSe reenviar\u00e1 el aviso de cotizaciones (Revisi\u00f3n '+_rev+') exactamente como est\u00e1.\n\nEmail destino: '+_email+'\n\n\u00bfContinuar?'))return;
   // Reenvío: la base solo actualiza la fecha (estado y revisión no cambian) y no repite el aviso de la app.
+  cargarPersonasAvisoRrhh(r,null).then(function(datos){
   var htmlContent;
-  try{htmlContent=buildPreReporteRrhhHTML(r,null);}
+  try{htmlContent=buildPreReporteRrhhHTML(r,datos);}
   catch(e){alert('Error generando el aviso: '+e.message);return;}
   var htmlAviso=String(htmlContent).replace(/\s{2,}/g,' ').replace(/> </g,'><');
   llamarEdgeAvisoRrhh(r.id,'reenvio',htmlAviso).then(function(res){
@@ -2465,7 +2533,7 @@ function reenviarAviso(id){
       }
       if(res.prueba) alert('\ud83e\uddea '+res.motivo); else toast('\u2705 Aviso reenviado a '+(res.email||_email));
     }else{alert('\u274c Error al reenviar.\n\n'+res.motivo);}
-  });
+  });  });
 }
 // ── INICIO DE REPROCESO RRHH ──────────────────────────────────────────────────
 function iniciarReproceso(id){
