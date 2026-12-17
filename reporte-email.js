@@ -136,6 +136,9 @@ function renderReporteEmail(d){
     h+='</tr></table></td></tr>';
   });
 
+  // ── REMUNERACIONES: socios (sueldo empresarial) aparte de los trabajadores (17-12). Sin socios → '' (igual que antes) ──
+  h+=bloqueRemuneraciones(d);
+
   // ── DESGLOSE DEL IMPUESTO ──
   h+=bloqueIva(d);
 
@@ -271,6 +274,7 @@ function renderCumplimiento(d){
     h+='</tr></table></td></tr>';
   });
 
+  h+=bloqueRemuneraciones(d);
   h+=bloqueIva(d);
 
   // ── CÓMO PAGAR ──
@@ -375,6 +379,56 @@ function bloqueIva(d){
   return h;
 }
 
+// ── REMUNERACIONES · SOCIOS APARTE (pedido de Luciano 17-12) ──
+// separarSocios(filas, nEsperado) → null | {socios:[{nombre,imponible,cotiz,liquido}], totSocios, trabajadores:{n,imponible,cotiz,liquido}}
+// filas: reporte_rrhh_trabajadores (snake_case) de la revisión vigente del reporte. Socio = contrato «EMPRESARIAL» (sueldo empresarial).
+// «Cotizaciones» por persona = AFP + APV + salud + cesantía trabajador + aportes del empleador (sin IU), igual que el Aviso de Cotizaciones.
+// Fail-closed: sin filas, sin socios, contrato NULL (cargas antes del 17-12) o cantidad distinta a la del reporte → null (el reporte queda como hoy).
+function _sinTilde(t){return String(t==null?'':t).normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase();}
+function _nombrePropio(t){return String(t||'').toLowerCase().replace(/\s+/g,' ').trim().replace(/(^|[\s'-])([a-záéíóúñü])/g,function(m,a,b){return a+b.toUpperCase();});}
+function separarSocios(filas,nEsperado){
+  if(!Array.isArray(filas)||!filas.length)return null;
+  if(nEsperado!=null&&Number(nEsperado)!==filas.length)return null;
+  function n(t,k){var x=Number(t[k]);return isFinite(x)?x:0;}
+  function persona(t){
+    return {nombre:_nombrePropio([t.nombres,t.apellido_paterno,t.apellido_materno].filter(Boolean).join(' '))||'Socio',
+      imponible:n(t,'total_imponible'),liquido:n(t,'liquido'),
+      cotiz:n(t,'dcto_afp')+n(t,'apv1')+n(t,'apv2')+n(t,'dcto_salud')+n(t,'ces_trab')
+           +n(t,'sis')+n(t,'mutual')+n(t,'ces_emp')+n(t,'cap_ind')+n(t,'exp_vida')+n(t,'rent_prot')};
+  }
+  var socios=[],resto=[];
+  filas.forEach(function(t){(_sinTilde(t.contrato).indexOf('EMPRESARIAL')>=0?socios:resto).push(persona(t));});
+  if(!socios.length)return null;
+  function tot(a){return a.reduce(function(s,f){s.imponible+=f.imponible;s.cotiz+=f.cotiz;s.liquido+=f.liquido;return s;},{n:a.length,imponible:0,cotiz:0,liquido:0});}
+  return {socios:socios,totSocios:tot(socios),trabajadores:tot(resto)};
+}
+// d.remuneraciones = resultado de separarSocios. Bloque sobrio: socios uno a uno (y su total si son 2 o más), luego trabajadores en una línea.
+function bloqueRemuneraciones(d){
+  var r=d&&d.remuneraciones; if(!r||!r.socios||!r.socios.length)return '';
+  var TH='padding:4px 8px 6px;font:600 10px '+F_B+';color:'+C.tinta2+';text-transform:uppercase;letter-spacing:.8px;white-space:nowrap';
+  function num(v,o){o=o||{};return '<td align="right" style="padding:9px '+(o.ult?'16px':'8px')+' 9px 8px;font:'+(o.fuerte?'800':'600')+' 13px '+F_B+';color:'+(o.color||C.tinta)+';white-space:nowrap;font-variant-numeric:tabular-nums'+(o.sep?';border-top:1px solid '+C.borde:'')+'">'+$(v)+'</td>';}
+  function fila(etq,sub,f,o){o=o||{};
+    return '<tr><td style="padding:9px 8px 9px 16px;font:'+(o.fuerte?'800':'700')+' 13px/1.35 '+F_B+';color:#fff'+(o.sep?';border-top:1px solid '+C.borde:'')+'">'+etq
+      +(sub?'<br><span style="font:400 11px '+F_B+';color:'+C.tinta2+'">'+sub+'</span>':'')+'</td>'
+      +num(f.imponible,o)+num(f.cotiz,o)+num(f.liquido,{fuerte:o.fuerte,sep:o.sep,color:C.cifra,ult:true})+'</tr>';}
+  function seccion(t){return '<tr><td colspan="4" style="padding:14px 16px 2px;font:700 11px '+F_B+';color:'+C.acento+';text-transform:uppercase;letter-spacing:1.2px">'+t+'</td></tr>';}
+  var cab='<tr><td style="'+TH+';padding-left:16px"></td><td align="right" style="'+TH+'">Imponible</td><td align="right" style="'+TH+'">Cotizaciones</td><td align="right" style="'+TH+';padding-right:16px">Líquido</td></tr>';
+  var h='<tr><td style="padding:14px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.panel+'" style="background:'+C.panel+';border:1px solid '+C.borde+';border-radius:14px;border-left:4px solid '+C.morado+'">';
+  h+='<tr><td colspan="4" style="padding:12px 16px 2px;font:900 15px/1.3 '+F_T+';color:#fff">'+kw('Tus *remuneraciones* del mes')+'</td></tr>';
+  h+='<tr><td colspan="4" style="padding:0 16px 2px;font:400 11px/1.5 '+F_B+';color:'+C.tinta2+'">El sueldo empresarial '+(r.socios.length>1?'de los socios':'del socio')+' se informa aparte del de tus trabajadores.</td></tr>';
+  h+=seccion(r.socios.length>1?'Socios · sueldo empresarial':'Socio · sueldo empresarial')+cab;
+  r.socios.forEach(function(s,k){h+=fila(esc(s.nombre),'',s,{sep:k>0});});
+  if(r.socios.length>1)h+=fila('Total socios','',r.totSocios,{fuerte:true,sep:true});
+  var t=r.trabajadores;
+  if(t&&t.n>0){
+    h+=seccion('Trabajadores');
+    h+=fila(t.n+' trabajador'+(t.n===1?'':'es'),'Totales del mes',t,{});
+  }
+  h+='<tr><td colspan="4" style="padding:8px 16px 12px;font:400 11px/1.5 '+F_B+';color:'+C.tinta2+'">Cotizaciones por persona: AFP, salud, seguro de cesantía y aportes del empleador.</td></tr>';
+  h+='</table></td></tr>';
+  return h;
+}
+
 // ── FIRMA común: equipo a cargo + respaldo del CEO/contador (la usan ambos correos) ──
 function bloqueFirma(d){
   var h='';
@@ -426,5 +480,5 @@ function persona(nombre,cargoRespaldo,email){
   return {nombre:nombre,cargo:e.cargo||cargoRespaldo||'Asesor(a) Contadoor',iniciales:ini,email:email||'',foto:e.slug?BASE+'assets/equipo/'+e.slug+'.jpg':''};
 }
 
-window.GestoorReporte={render:render,renderCompleto:renderReporteEmail,renderCumplimiento:renderCumplimiento,esCumplimiento:esCumplimiento,plantilla:plantilla,persona:persona};
+window.GestoorReporte={separarSocios:separarSocios,render:render,renderCompleto:renderReporteEmail,renderCumplimiento:renderCumplimiento,esCumplimiento:esCumplimiento,plantilla:plantilla,persona:persona};
 })();

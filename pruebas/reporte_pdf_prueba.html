@@ -32,6 +32,15 @@ var d = {
   analista: analista, asesores: [analista, GestoorReporte.persona('Otra Persona Ficticia', 'Asesora de Remuneraciones', '')],
   revisor: GestoorReporte.persona('Revisor Ficticio', 'Contador revisor', '')
 };
+// 17-12 · ?socios=1 → 1 socio (sueldo empresarial) + 6 trabajadores, ficticios, separados como en el Panel.
+if (/socios=1/.test(location.search)) {
+  var f = function (nombres, ap, contrato, imp, liq) { var e = contrato === 'EMPRESARIAL'; return { nombres: nombres, apellido_paterno: ap, apellido_materno: 'FICTICIO', contrato: contrato,
+    total_imponible: imp, liquido: liq, dcto_afp: Math.round(imp * 0.1127), apv1: 0, apv2: 0, dcto_salud: Math.round(imp * 0.07), ces_trab: e ? 0 : Math.round(imp * 0.006),
+    sis: Math.round(imp * 0.0178), mutual: Math.round(imp * 0.0093), ces_emp: e ? 0 : Math.round(imp * 0.024), cap_ind: Math.round(imp * 0.001), exp_vida: Math.round(imp * 0.009), rent_prot: 0 }; };
+  d.remuneraciones = GestoorReporte.separarSocios([f('ANDRÉS', 'SOCIO', 'EMPRESARIAL', 2500000, 1985000), f('ANA', 'UNO', 'INDEFINIDO', 900000, 720000), f('BEATRIZ', 'DOS', 'INDEFINIDO', 850000, 690000),
+    f('CARLOS', 'TRES', 'PLAZO FIJO', 700000, 575000), f('DIEGO', 'CUATRO', 'INDEFINIDO', 1200000, 950000), f('ELENA', 'CINCO', 'INDEFINIDO', 650000, 540000), f('FELIPE', 'SEIS', 'POR OBRA', 600000, 505000)], 7);
+  d.items[0].titulo = 'Cotizaciones previsionales'; d.items[0].detalle = '1 socio y 6 trabajadores · se pagan en Previred (AFP, salud, cesantía y mutual)';
+}
 var html = GestoorReporte.render(d);
 document.open(); document.write(GestoorReportePDF.documento(html, GestoorReportePDF.nombreArchivo({ periodo: '2026-10', empresa: d.empresa }))); document.close();
 </script></body></html>
