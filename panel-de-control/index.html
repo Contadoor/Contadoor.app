@@ -738,7 +738,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
 
 <script src="../assets/remanente-anterior.js"></script>
 <script src="../supabase.js"></script>
-<script src="../reporte-email.js"></script>
+<script src="../reporte-email.js?v=2026121701"></script>   <!-- 17-12: socios aparte en el reporte al cliente -->
 <script src="../assets/reporte-pdf.js"></script>
 <script src="envio-manual.js"></script>
 <!-- REPORTE-AUTO R3: el cierre se hace en Contable; el Panel solo lee reportes_cierres para mostrar «🔒 Publicado» -->
@@ -1735,7 +1735,13 @@ function _construirDatosReporte(r,antPer){
     .then(function(x){return x.ok?x.json():[];}).catch(function(){return[];});
   var mesAct=+per.split('-')[1], pAnio=[];for(var k=1;k<mesAct;k++)pAnio.push(_rpPerAnt(per,k));
   var pYear=pAnio.length?_rpGetReportesClienteEstricto(r.rut,pAnio):Promise.resolve([]);
-  return Promise.all([pConv,pHist,pLib,pYear,pHistRem]).then(function(res){
+  var pSocios=_rpCargarSocios(r,cot);
+  return Promise.all([pConv,pHist,pLib,pYear,pHistRem,pSocios]).then(function(res){
+    // 17-12 · Socios (sueldo empresarial) aparte en el reporte al cliente. null → el reporte queda igual que antes.
+    var remu=res[5]&&res[5].sep||null, avisoSocios=res[5]&&res[5].aviso||'';
+    if(remu){var ic=items.find(function(i){return i.tipo==='cot';});
+      if(ic){var ns=remu.socios.length,nt=remu.trabajadores.n;
+        ic.detalle=ns+(ns===1?' socio':' socios')+(nt?' y '+nt+(nt===1?' trabajador':' trabajadores'):'')+' · se pagan en Previred (AFP, salud, cesantía y mutual)';}}
     // Convenios vigentes: próxima cuota pendiente
     (res[0]||[]).forEach(function(cv){
       var cs=Array.isArray(cv.cuotas_detalle)?cv.cuotas_detalle:[];
@@ -1811,12 +1817,31 @@ function _construirDatosReporte(r,antPer){
     return {iva:ivaInfo,ppmAcumulado:ppmAcumulado,periodo:formatPer(per),contacto:(c.contacto||'').split(' ')[0]||'equipo',empresa:c.razon||r.clienteNombre||r.rut,modalidad:modalidad,plan:c.plan||'',
       diasVence:dias,fechaVence:sinFecha?'':diaVence+' de '+MESES[sig.m-1].toLowerCase(),fechas:fechas,
       aviso:{diaPostergar:10,diaCot:cfg.prevL,horaCot:'13:40',fechaIva:cfg.f29Ok?(cfg.f29L+' de '+MESES[sig.m-1].toLowerCase()):''},f29Ok:cfg.f29Ok,f29Estado:f29.estado,f29Motivo:f29.motivo,_completo:(f29.estado==='ok'||f29.estado==='no_aplica'),
-      items:items.filter(function(i){return i.monto>0;}),deuda:null,tip:tip,anexo:anexo,historial:historial,
+      items:items.filter(function(i){return i.monto>0;}),deuda:null,tip:tip,anexo:anexo,historial:historial,remuneraciones:remu,_avisoSocios:avisoSocios,
       analista:analista,asesores:asesores,revisor:revisor,
       _email:c.email||r.clienteEmail||'',_emailAsesor:emailAsesor,_total:totalAct};
   });
 }
 
+// 17-12 · Socios con sueldo empresarial (contrato «EMPRESARIAL» del libro) para el reporte al cliente.
+// Lee la revisión VIGENTE de reporte_rrhh_trabajadores. Solo con RR. HH. listo y cotizaciones > 0.
+// Fail-closed: error de lectura, contrato NULL (cargas antes del 17-12), sin socios o cantidad distinta a la del reporte → sep:null
+// (el reporte queda igual que antes); si la lectura falla o no cuadra se avisa en la vista previa (aviso), nunca se inventa.
+function _rpCargarSocios(r,cot){
+  if(!(cot>0)||r.tieneRrhh===false||!_rrhhListo(r)||!r.id||typeof GestoorReporte==='undefined'||!GestoorReporte.separarSocios)return Promise.resolve({sep:null});
+  var rev=Number(r.revision)||1;
+  return sbFetch('reporte_rrhh_trabajadores?reporte_id=eq.'+encodeURIComponent(r.id)+'&revision=eq.'+rev
+      +'&select=nombres,apellido_paterno,apellido_materno,contrato,total_imponible,liquido,dcto_afp,apv1,apv2,dcto_salud,ces_trab,sis,mutual,ces_emp,cap_ind,exp_vida,rent_prot&order=apellido_paterno.asc,nombres.asc')
+    .then(function(x){if(!x.ok)throw new Error('HTTP '+x.status);return x.json();})
+    .then(function(filas){
+      filas=filas||[];
+      var hay=filas.some(function(t){return /EMPRESARIAL/i.test(String(t.contrato||''));});
+      var sep=GestoorReporte.separarSocios(filas,Number(r.nTrab)||null);
+      if(hay&&!sep)return {sep:null,aviso:'socios no incluidos: el libro guardado ('+filas.length+') no cuadra con los trabajadores del reporte ('+(Number(r.nTrab)||0)+')'};
+      return {sep:sep};
+    })
+    .catch(function(){return {sep:null,aviso:'no se pudo leer el detalle de socios; el reporte va sin esa sección'};});
+}
 // Lectura estricta: devuelve null si la consulta falla (no confundir con "sin reportes").
 function _rpGetReportesClienteEstricto(rut,periodos){
   var lista=periodos.map(function(p){return '"'+p+'"';}).join(',');
@@ -1839,7 +1864,7 @@ function verReporte(id){
       +'<label style="font-size:12px;font-weight:600;color:var(--p)">💡 Tip del mes</label>'
       +'<input id="rp-tip" value="'+hesc(d.tip)+'" placeholder="Opcional: un consejo breve para todos los clientes de '+hesc(d.periodo)+'" style="flex:1;min-width:220px;font-size:12px;padding:8px 10px;border:1px solid var(--bdr);border-radius:7px">'
       +'<button class="btn-s btn-sm" id="rp-tip-ok">Aplicar</button>'
-      +'<span style="font-size:11px;color:var(--tm)">Para: '+hesc(d._email||'sin email')+' · '+({cumplimiento:'📋 Correo Cumplimiento (simple)',completa:'📊 Reporte mensual completo'}[GestoorReporte.plantilla(d.plan)]||'⛔ Plan sin plantilla definida')+(d.f29Estado==='pendiente'?' · ⏳ F29 no incluido: '+hesc(d.f29Motivo):d.f29Estado==='inconsistente'?' · ⚠️ el F29 no cuadra, revisar el Reporte Contable: '+hesc(d.f29Motivo):'')+(d.f29Ok?'':' · ⚠️ vencimiento F29 del período no configurado')+(d.analista&&/@/.test(d.analista.email||'')?'':' · ⚠️ asesor sin email: botones de contacto ocultos')+'</span></div>'
+      +'<span style="font-size:11px;color:var(--tm)">Para: '+hesc(d._email||'sin email')+' · '+({cumplimiento:'📋 Correo Cumplimiento (simple)',completa:'📊 Reporte mensual completo'}[GestoorReporte.plantilla(d.plan)]||'⛔ Plan sin plantilla definida')+(d.f29Estado==='pendiente'?' · ⏳ F29 no incluido: '+hesc(d.f29Motivo):d.f29Estado==='inconsistente'?' · ⚠️ el F29 no cuadra, revisar el Reporte Contable: '+hesc(d.f29Motivo):'')+(d.f29Ok?'':' · ⚠️ vencimiento F29 del período no configurado')+(d._avisoSocios?' · ⚠️ '+hesc(d._avisoSocios):'')+(d.remuneraciones?' · 👤 '+d.remuneraciones.socios.length+' socio(s) aparte':'')+(d.analista&&/@/.test(d.analista.email||'')?'':' · ⚠️ asesor sin email: botones de contacto ocultos')+'</span></div>'
       +'<iframe id="rp-frame" title="Vista previa del reporte" style="width:100%;height:70vh;border:0;background:#0C070E"></iframe>';
     if(!d._completo){document.getElementById('rp-frame').outerHTML='<div style="padding:24px;color:var(--amber)">'+(d.f29Estado==='inconsistente'?'⚠️ El F29 no cuadra':'⏳ El F29 está pendiente')+': '+hesc(d.f29Motivo)+'.<br><br>El reporte no se genera mientras falte el F29, para no mostrar un «Total de tus obligaciones» parcial. Revisa el Reporte Contable.</div>';return;}
     if(!GestoorReporte.plantilla(d.plan)){document.getElementById('rp-frame').outerHTML='<div style="padding:24px;color:var(--red)">⛔ No hay plantilla para el plan «'+hesc(d.plan||'sin plan')+'». Revisa el plan en la ficha del cliente (Cumplimiento, Contadoor PRO o Estratégico).</div>';return;}
