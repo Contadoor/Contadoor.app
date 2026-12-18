@@ -2,13 +2,15 @@
    clientes/previred-cartapra.js — Botón «Previred» en la lista de Clientes (PREVIRED-1, 11-12).
    · Habla SOLO con la Edge `cartapra` de Gestoor (JWT del usuario): acciones «previred_estado» y «previred_actualizar».
      La llave de Cartapra nunca llega al navegador.
-   · Previred es UNO por oficina: el usuario y la clave de Previred se guardan en el panel de Cartapra Conecta
-     (pestaña Previred). La API no recibe claves, así que Gestoor no las ve ni las pide: solo enlaza al panel.
+   · Previred es UNO por oficina: el usuario y la clave de Previred de la oficina se escriben en la ventana de Cartapra
+     (PREVIRED-3, 18-12: «previred_ventana_oficina», solo Master; iframe de app.cartapra.com + postMessage verificado).
+     Gestoor nunca ve la clave. El panel de Cartapra queda como alternativa.
    · El botón aparece solo si el servidor responde (Master o conector). 403/otros → no se muestra.
    · Todo dato externo se pinta con textContent.
    ============================================================ */
 (function () {
-  var PANEL = 'https://app.cartapra.com/';
+  var PANEL = 'https://app.cartapra.com/', CARTAPRA = 'https://app.cartapra.com';
+  var ventana = null, alMensaje = null;
   var iniciado = false, cont = null, velo = null, modal = null, est = null, ocupado = false;
 
   function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
@@ -49,7 +51,10 @@
       '.prv-msg{min-height:18px;font-size:12.5px;color:#C9A8CC;margin:0 0 10px}.prv-msg.err{color:#FF8A7A}.prv-msg.ok{color:#46D69A}',
       '.prv-acc{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}',
       '.prv-btn{min-height:38px;padding:8px 14px;border-radius:10px;border:1px solid #5A3A60;background:transparent;color:#F3E9F4;font:600 13px var(--g-texto,Inter,sans-serif);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}',
-      '.prv-btn.prim{background:#924893;border-color:#924893}.prv-btn:disabled{opacity:.5;cursor:default}'
+      '.prv-btn.prim{background:#924893;border-color:#924893}.prv-btn:disabled{opacity:.5;cursor:default}',
+      '.prv-win{position:fixed;inset:0;background:rgba(10,3,12,.78);z-index:1300;display:flex;align-items:center;justify-content:center}',
+      '.prv-win iframe{width:min(460px,94vw);height:min(720px,90vh);border:0;border-radius:16px;background:#fff}',
+      '.prv-win .x{position:absolute;top:14px;right:16px;width:40px;height:40px;border-radius:50%;border:1px solid #5A3A60;background:#1E0D22;color:#F3E9F4;font-size:18px;cursor:pointer}'
     ].join('');
     document.head.appendChild(s);
   }
@@ -62,10 +67,10 @@
     var c = est ? clase(est) : '';
     var b = cont.querySelector('.prv-abrir');
     b.className = 'prv-abrir ' + (c === 'lee' ? 'ok' : c);
-    b.title = c === 'falta' ? 'Falta guardar el usuario de Previred en Cartapra' : c === 'mal' ? 'Previred rechazó la clave guardada' : 'Previred conectado';
+    b.title = c === 'falta' ? 'Falta conectar el Previred de la oficina' : c === 'mal' ? 'Previred rechazó la clave guardada' : 'Previred conectado';
   }
 
-  function cerrar() { if (velo) velo.remove(); if (modal) modal.remove(); velo = modal = null; document.removeEventListener('keydown', esc); }
+  function cerrar() { cerrarVentana(); if (velo) velo.remove(); if (modal) modal.remove(); velo = modal = null; document.removeEventListener('keydown', esc); }
   function esc(e) { if (e.key === 'Escape') cerrar(); }
 
   function pintarModal(msg, tipo) {
@@ -87,7 +92,8 @@
 
     if (c === 'falta' || c === 'mal') {
       var ol = el('ol', 'prv-pasos');
-      ['Abre el panel de Cartapra Conecta (botón de abajo).', 'Entra a la pestaña «Previred».', 'Guarda el RUT y la clave del usuario de Previred de la oficina (lo escribes tú; Gestoor no la ve).', 'Vuelve aquí y presiona «Revisar de nuevo».']
+      ['Presiona «Conectar Previred de la oficina».', 'En la ventana de Cartapra escribe el RUT de la PERSONA que entra a Previred (no el de la empresa) y su clave. Gestoor no la ve.',
+       'Ese usuario debe tener a cargo las empresas de los clientes: todas las que vea quedan conectadas.', 'Al terminar se leen solos los últimos 13 meses (unos minutos).']
         .forEach(function (x) { ol.appendChild(el('li', '', x)); });
       modal.appendChild(ol);
     } else if (u.resumen) {
@@ -100,13 +106,49 @@
 
     var acc = el('div', 'prv-acc');
     var bc = el('button', 'prv-btn', 'Cerrar'); bc.type = 'button'; bc.onclick = cerrar; acc.appendChild(bc);
-    var a = el('a', 'prv-btn' + (c === 'falta' || c === 'mal' ? ' prim' : ''), 'Abrir panel de Cartapra'); a.href = PANEL; a.target = '_blank'; a.rel = 'noopener noreferrer'; acc.appendChild(a);
+    var a = el('a', 'prv-btn', 'Abrir panel de Cartapra'); a.href = PANEL; a.target = '_blank'; a.rel = 'noopener noreferrer'; acc.appendChild(a);
     if (c === 'falta' || c === 'mal') {
       var br = el('button', 'prv-btn', 'Revisar de nuevo'); br.type = 'button'; br.disabled = ocupado; br.onclick = function () { revisar(true); }; acc.appendChild(br);
+      var bk = el('button', 'prv-btn prim', c === 'mal' ? 'Reconectar Previred de la oficina' : 'Conectar Previred de la oficina'); bk.type = 'button'; bk.disabled = ocupado; bk.onclick = function () { conectarOficina(bk); }; acc.appendChild(bk);
     } else {
+      var bcl = el('button', 'prv-btn', 'Cambiar la clave'); bcl.type = 'button'; bcl.disabled = ocupado; bcl.onclick = function () { conectarOficina(bcl); }; acc.appendChild(bcl);
       var bu = el('button', 'prv-btn prim', ocupado ? 'Pidiendo…' : 'Actualizar Previred ahora'); bu.type = 'button'; bu.disabled = ocupado || c === 'lee'; bu.onclick = actualizar; acc.appendChild(bu);
     }
     modal.appendChild(acc);
+  }
+
+  // ── Ventana de Cartapra para el usuario de Previred de la OFICINA (iframe propio + postMessage verificado) ──
+  function cerrarVentana() {
+    if (alMensaje) { window.removeEventListener('message', alMensaje); alMensaje = null; }
+    if (ventana) { ventana.remove(); ventana = null; }
+  }
+  function conectarOficina(btn) {
+    if (ocupado) return;
+    ocupado = true; btn.disabled = true; btn.textContent = 'Abriendo…';
+    edge({ accion: 'previred_ventana_oficina' }).then(function (j) {
+      ocupado = false;
+      var url = j.widget && j.widget.url;
+      if (typeof url !== 'string' || url.indexOf(CARTAPRA + '/') !== 0) { pintarModal('Cartapra entregó una ventana no válida.', 'err'); return; }
+      cerrarVentana();
+      ventana = el('div', 'prv-win'); ventana.setAttribute('role', 'dialog'); ventana.setAttribute('aria-label', 'Conectar Previred de la oficina');
+      var fr = el('iframe'); fr.src = url; fr.title = 'Conectar Previred de la oficina (Cartapra)';
+      fr.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms'); fr.setAttribute('referrerpolicy', 'no-referrer');
+      var x = el('button', 'x', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar');
+      var fin = function () { cerrarVentana(); revisar(true); };
+      x.onclick = fin; ventana.onclick = function (e) { if (e.target === ventana) fin(); };
+      ventana.appendChild(fr); ventana.appendChild(x); document.body.appendChild(ventana);
+      alMensaje = function (ev) {
+        if (ev.origin !== CARTAPRA || ev.source !== fr.contentWindow) return;
+        var d = ev.data; if (!d || d.fuente !== 'cartapra-conecta') return;
+        if (d.evento === 'conectada') pintarModal('Previred aceptó la clave. Cartapra lee los últimos 13 meses de todas las empresas (unos minutos).', 'ok');
+        if (d.evento === 'cerrar') fin();
+      };
+      window.addEventListener('message', alMensaje);
+    }, function (e) {
+      ocupado = false;
+      pintarModal(e && e.status === 403 ? 'Solo el Master puede conectar el Previred de la oficina.' : e && e.status === 401 ? 'Tu sesión venció: vuelve a entrar.'
+        : (e && e.detalle) || 'No pudimos abrir la ventana de Cartapra. Intenta en unos minutos.', 'err');
+    });
   }
 
   function abrir() {

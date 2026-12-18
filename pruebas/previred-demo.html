@@ -11,6 +11,7 @@ var EST = E === 'falta' ? { configurado: false, rechazado: false, leyendo: false
   : { configurado: true, rechazado: E === 'mal', leyendo: false, usuarios: [U], empresas: 57, alertasAltas: 4 };
 window.edgeFetch = function (fn, b) {
   var r = b.accion === 'previred_estado' ? [200, { ok: true, previred: EST }]
+    : b.accion === 'previred_ventana_oficina' ? [200, { ok: true, widget: { url: 'https://app.cartapra.com/conecta-widget/demo', expiraEn: null } }]
     : E === 'falta' ? [409, { ok: false, error: 'PREVIRED_SIN_USUARIO' }] : [202, { ok: true, pedido: { estado: 'en_cola', minutosEstimados: 5 } }];
   return new Promise(function (res) { setTimeout(function () { res(new Response(JSON.stringify(r[1]), { status: r[0] })); }, 300); });
 };
