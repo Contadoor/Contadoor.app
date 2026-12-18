@@ -8,7 +8,7 @@ const PRY = require('../pre-iva/proyeccion.js');
 const C = require('./calculo-f29.js');
 
 const HOY = new Date(2026, 10, 19);   // 19-nov-2026: octubre es mes cerrado (sin proyección)
-const COB = { rcv_ventas: 'completa', rcv_compras: 'completa', honorarios: 'completa' };
+const COB = { rcv_ventas: 'completa', rcv_compras: 'completa', honorarios: 'completa', bte_emitidas: 'completa' };
 const REM_OK = { periodo: '2026-09', folio: 123, cod77: 100000, cod504: 101000, fuente: 'sii_codigo_77', mes_utm_origen: '2026-10', mes_utm_destino: '2026-11', utm_origen: 69000, utm_destino: 69690, falta_utm: [] };
 function raw(extra) {
   return Object.assign({ conexion: { estado: 'conectada' }, datos_al: '2026-11-19T10:00:00Z', cobertura: COB, avisos: [],
@@ -100,7 +100,7 @@ test('impuesto único: RR. HH. pendiente → «Falta»; sin RR. HH. → $0 «No 
 });
 test('sin conexión al SII / sin datos de compras aún leídos', () => {
   assert.equal(C.armar(base({ raw: { conexion: { estado: 'sin_conexion' } } })).conectado, false);
-  const r = raw({ compras: null, cobertura: { rcv_ventas: 'completa', rcv_compras: 'parcial', honorarios: 'completa' } });
+  const r = raw({ compras: null, cobertura: { rcv_ventas: 'completa', rcv_compras: 'parcial', honorarios: 'completa', bte_emitidas: 'completa' } });
   const a = C.armar(base({ raw: r }));
   assert.equal(linea(a, 'credito').falta, 'compras del SII'); assert.equal(a.total, null);
   const b = C.armar(base({ raw: raw({ compras: null }) }));
@@ -174,4 +174,24 @@ test('PPM editable: validación (motivo obligatorio, tasa ≤ 10 %, monto en pes
   // La tasa de partida tras una edición de tasa es la CALCULADA (tasa_ppm guarda la editada)
   assert.equal(F.tasaPPMDesdeGuardado({ periodo: '2026-10', tasa_ppm: 1.25, sii_detalle: det }, HIST, null).tasa, 1.5);
   assert.deepEqual(F.tasaPPMDesdeGuardado(null, [], 0.8), { tasa: 0.8, fuente: 'ficha', periodo: null });
+});
+
+test('BTE-1 (18-12): la retención del F29 suma honorarios recibidos + BTE emitidas (servicios de terceros); anuladas ya vienen fuera', () => {
+  const sin = C.armar(base());
+  const con = C.armar(base({ raw: raw({ honorarios: { honorarios_recibidos: { documentos: 2, bruto: 500000, retencion: 68750 }, bte_emitidas: { documentos: 3, bruto: 300000, retencion: 43500 } } }) }));
+  const l = con.lineas.find((x) => x.id === 'honorarios');
+  assert.equal(l.valor, 68750 + 43500);
+  assert.match(l.sub, /3 BTE emitidas/);
+  assert.equal(l.nota, 'Honorarios $68.750 + BTE $43.500');
+  assert.equal(con.total - sin.total, 43500);
+  assert.equal(con.validar.retHon, 112250);
+});
+test('BTE-1: mes de BTE no leído → «Falta» y sin total (fail-closed); leído sin BTE → 0', () => {
+  const falta = C.armar(base({ raw: raw({ cobertura: { rcv_ventas: 'completa', rcv_compras: 'completa', honorarios: 'completa', bte_emitidas: 'sin_lectura' } }) }));
+  const l = falta.lineas.find((x) => x.id === 'honorarios');
+  assert.equal(l.valor, null); assert.equal(l.falta, 'BTE del SII'); assert.equal(falta.total, null);
+  assert.ok(falta.faltas.some((x) => /BTE/.test(x)));
+  const cero = C.armar(base());
+  assert.equal(cero.lineas.find((x) => x.id === 'honorarios').valor, 68750);
+  assert.equal(cero.lineas.find((x) => x.id === 'honorarios').nota, null);
 });

@@ -54,6 +54,9 @@
     var h = r.honorarios || null, hr = h && h.honorarios_recibidos, he = h && h.honorarios_emitidos;
     if (hr) out.honorarios = { documentos: n0(hr.documentos), bruto: n0(hr.bruto), retencion: n0(hr.retencion), liquido: n0(hr.bruto) - n0(hr.retencion),
       emitidas: he ? n0(he.documentos) : 0 };
+    // BTE-1 (18-12): boletas de prestación de servicios de terceros emitidas por la empresa (su retención también va al cód. 151)
+    var hb = h && h.bte_emitidas;
+    if (out.honorarios && hb) { out.honorarios.bte = n0(hb.documentos); out.honorarios.bteRetencion = n0(hb.retencion); }
     out.hayDatos = !!(out.ventas || out.compras || out.honorarios);
     return out;
   }
@@ -249,6 +252,7 @@
     var hh = r.honorarios, t3 = tarjeta('Honorarios recibidos', 'maletin', 'dsii-ama', hh ? hh.documentos : 0, al, function () { abrirDetalle(Object.assign({ libro: 'honorarios', resumen: r }, base)); });
     if (hh) {
       fila(t3, 'Bruto', pesos(hh.bruto)); fila(t3, 'Retención', pesos(hh.retencion)); fila(t3, 'Líquido', pesos(hh.liquido), 'tot');
+      if (hh.bte > 0) t3.appendChild(el('div', 'dsii-n', hh.bte + (hh.bte === 1 ? ' BTE emitida' : ' BTE emitidas') + ' (servicios de terceros): retención ' + pesos(hh.bteRetencion) + ', también va al cód. 151 del F29.'));
       if (hh.emitidas > 0) t3.appendChild(el('div', 'dsii-n', hh.emitidas + (hh.emitidas === 1 ? ' boleta emitida' : ' boletas emitidas') + ' por la empresa (no entran aquí).'));
     } else t3.appendChild(el('div', 'dsii-n', 'Sin datos de honorarios para este mes.'));
     t3._pie(); g.appendChild(t3);
