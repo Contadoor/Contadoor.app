@@ -41,7 +41,7 @@ function filaAntesPreIva(d) {   // filaDesdePantalla() del Pre-IVA antes del 19-
 
 // ── Datos ficticios: octubre 2026 (período contable), remanente de septiembre 101.000 en SII y en Contable ──
 const RUT = '76000000-0';
-const RAW = { conexion: { estado: 'conectada' }, datos_al: '2026-11-19T10:00:00Z', avisos: [], cobertura: { rcv_ventas: 'completa', rcv_compras: 'completa', honorarios: 'completa' },
+const RAW = { conexion: { estado: 'conectada' }, datos_al: '2026-11-19T10:00:00Z', avisos: [], cobertura: { rcv_ventas: 'completa', rcv_compras: 'completa', honorarios: 'completa', bte_emitidas: 'completa' },
   ventas: { documentos: 5, neto: 10000000, exento: 500000, iva: 1900000, total: 12400000, por_tipo: { 33: { n: 5 } } },
   compras: { registro: { documentos: 3, neto: 4000000, exento: 0, iva: 760000, total: 4760000 }, pendiente: { documentos: 0, iva: 0 }, por_tipo: { 33: { n: 3 } } },
   honorarios: { honorarios_recibidos: { documentos: 2, bruto: 500000, retencion: 68750 } },
