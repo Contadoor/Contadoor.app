@@ -114,6 +114,7 @@ body.modal-open{overflow:hidden;}
 <link rel="stylesheet" href="mc-panel.css">
 <link rel="stylesheet" href="sii-tramites-ficha.css">
 <link rel="stylesheet" href="onb-accesos-ficha.css">
+<link rel="stylesheet" href="firma-ficha.css"><!-- FIRMA-1D: acuerdo de servicios (solo Master y `acuerdos`; lo decide el servidor) -->
 <style id="gestoor-auth-guard">html.auth-pending body{visibility:hidden !important;}</style>
 </head>
 <body class="g-shell g-tema-noche">
@@ -1405,6 +1406,7 @@ function verDetalle(id) {
   h += '<div class="det-item"><div class="det-lbl">Trabajadores incl.</div><div class="det-val">'+(c.trab||0)+'</div></div>';
   h += '</div>';
   if (c.obs) h += '<div style="background:#fef3c7;border-radius:8px;padding:10px 12px;font-size:12px;margin-top:8px"><b>Obs:</b> '+esc(c.obs)+'</div>';
+  h += '<div id="det-firma"></div>';  // FIRMA-1D: acuerdo de servicios · firma electrónica (firma-ficha.js; analistas no ven nada: el servidor responde 403)
   h += '<div id="det-onb"></div>';
   h += '<div id="det-oac"></div>';   // ONB-ACCESOS-1 (07-12): enlace de accesos del cliente y su avance (onb-accesos-ficha.js; solo Master/Admin, lo decide el servidor)   // ONBOARDING-L2: pasos que faltan (onboarding-ficha.js); vacío si no vino de Onboarding
   // DIAGNÓSTICO «AQUÍ PARTIMOS» (24-11): informe contable de inicio + propuesta. Lo ve quien ve la ficha; la base re-verifica (diag_datos_cliente).
@@ -1420,6 +1422,7 @@ function verDetalle(id) {
   g('modalDetalle').classList.add('on');
   if (window.GestoorSII) GestoorSII.montar(g('det-sii'), c.id, { esMaster: !!(window._contadoorSesion && window._contadoorSesion.esMaster === true) });
   if (window.GestoorSiiTram) GestoorSiiTram.montar(g('det-sit'), c.id);
+  if (window.FirmaFicha) FirmaFicha.montar(g('det-firma'), c.id);
   if (window.OnbFicha) OnbFicha.montar(g('det-onb'), c.id);
   if (window.OnbAccesosFicha) OnbAccesosFicha.montar(g('det-oac'), c.id);
   if (window.GestoorLevIVA) GestoorLevIVA.montar(g('det-liva'), { id: c.id, razon: c.razon, rut: c.rut }, window._contadoorSesion);
@@ -1888,6 +1891,8 @@ function renderClientes() {
     // Todo el equipo: RPC sii_conexiones_equipo (por cliente_id). Si aún no existe, el estado viene de la Edge («cartera», solo Master).
     var tagSii = window.GestoorSII && GestoorSII.insignia ? GestoorSII.insignia(c.rut, c.id) : null;
     if (tagSii) sp.appendChild(tagSii);
+    var tagFirma = window.FirmaFicha ? FirmaFicha.insignia(c.id) : null;   // FIRMA-1D: estado del acuerdo (solo si el servidor lo permite)
+    if (tagFirma) sp.appendChild(tagFirma);
     cli.appendChild(sp); td1.appendChild(cli); tr.appendChild(td1);
 
     // Plan
@@ -2307,6 +2312,7 @@ function precargarDesdeCotizacion() {
 <script src="../assets/onboarding-pasos.js"></script>
 <script src="onboarding-ficha.js"></script>
 <script src="onb-accesos-ficha.js"></script>
+<script src="firma-ficha.js"></script>
 <script src="../notifications.js"></script>
 <script src="../auth.js"></script>
 </body>
