@@ -350,13 +350,16 @@ function catOpts(sel){
   return '<option value="">Elegir otra…</option>'+l.map(function(c){return '<option value="'+esc(c.categoria)+'"'+(c.categoria===sel?' selected':'')+'>'+esc(c.descripcion||c.categoria)+'</option>';}).join('');
 }
 function descCat(c){var x=((S.cat&&S.cat.lista)||[]).filter(function(y){return y.categoria===c;})[0];return x?(x.descripcion||c):(c||'');}
+function sugerencia(r){return r.estado==='UNKNOWN'?L.sugerirCategoria(r.cuenta_codigo,r.cuenta_nombre,((S.cat&&S.cat.lista)||[]).map(function(c){return c.categoria;})):null;}
+function catInfo(c){return ((S.cat&&S.cat.lista)||[]).filter(function(y){return y.categoria===c;})[0]||null;}
 function filaMapeo(r){
-  var key=esc(r.cuenta_codigo);
+  var key=esc(r.cuenta_codigo), sug=sugerencia(r), gen=r.estado==='UNKNOWN'&&S.yo&&S.yo.es_master&&/^\d{6}$/.test(r.cuenta_codigo||'');
   return '<div class="pry-map-f'+(r.estado==='UNKNOWN'?' unk':'')+'"><div class="pry-map-c"><b>'+key+'</b><span>'+esc(r.cuenta_nombre||'')+'</span><small>'+num(r.n_lineas)+' líneas · saldo '+clp(r.saldo)+'</small></div>'
-    +'<div class="pry-map-p">'+(r.estado==='UNKNOWN'?'<span class="estado rojo">Sin clasificar</span>':'<small>Propuesta del sistema</small><b>'+esc(descCat(r.categoria))+'</b>')+'</div>'
-    +'<div class="pry-map-a"><select data-map-cat="'+key+'" aria-label="Clasificación de la cuenta '+key+'">'+catOpts('')+'</select>'
-    +'<input type="text" data-map-mot="'+key+'" placeholder="Motivo (si cambias)" aria-label="Motivo para la cuenta '+key+'">'
-    +'<button type="button" class="btn chico" data-act="confirmar-cuenta" data-cta="'+key+'" data-prop="'+esc(r.categoria||'')+'"'+(S.ocupado?' disabled':'')+'>'+(ocup('cta-'+r.cuenta_codigo,'…')||(r.estado==='UNKNOWN'?'Clasificar':'Confirmar'))+'</button></div></div>';
+    +'<div class="pry-map-p">'+(r.estado==='UNKNOWN'?(sug?'<small>Sugerencia por el nombre</small><b>'+esc(descCat(sug))+'</b>':'<span class="estado rojo">Sin clasificar</span>'):'<small>Propuesta del sistema</small><b>'+esc(descCat(r.categoria))+'</b>')+'</div>'
+    +'<div class="pry-map-a"><select data-map-cat="'+key+'" aria-label="Clasificación de la cuenta '+key+'">'+catOpts(sug||'')+'</select>'
+    +'<input type="text" data-map-mot="'+key+'" placeholder="'+(sug?'Motivo (opcional)':r.estado==='UNKNOWN'?'Motivo':'Motivo (si cambias)')+'" aria-label="Motivo para la cuenta '+key+'">'
+    +'<button type="button" class="btn chico" data-act="confirmar-cuenta" data-cta="'+key+'" data-prop="'+esc(r.categoria||'')+'"'+(S.ocupado?' disabled':'')+'>'+(ocup('cta-'+r.cuenta_codigo,'…')||(r.estado==='UNKNOWN'?'Clasificar':'Confirmar'))+'</button>'
+    +(gen?'<label class="pry-map-gen"><input type="checkbox" data-map-gen="'+key+'" checked> Regla general: usarla en todos los clientes (no se vuelve a preguntar)</label>':'')+'</div></div>';
 }
 function resultado(m){
   var fin=m.resultado_estado==='FINAL', bl=(S.P[4].bloqueos||[]);
@@ -497,12 +500,29 @@ function accAperturaContable(){
 function accCadena(){S.ocupado='cadena';S.aviso=null;render();cadena().then(function(hs){return hecho('verde',hs.length?esc(hs.join(' · '))+'.':'Nada pendiente que conciliar.');}).catch(function(e){S.ocupado=null;S.aviso={tipo:'rojo',texto:esc(L.mensajeError(e.message))};return recargar();});}
 function accMapeoCalcular(){S.ocupado='mapeo';render();rpc('renta_mapeo_calcular',{p_caso_id:S.caso.id}).then(function(){return hecho('verde','Mapeo calculado.');}).catch(fallo);}
 function accConfirmarCuenta(cta,prop){
-  var sel=document.querySelector('[data-map-cat="'+CSS.escape(cta)+'"]'), mot=document.querySelector('[data-map-mot="'+CSS.escape(cta)+'"]');
-  var cat=(sel&&sel.value)||prop, m=(mot&&mot.value||'').trim();
+  var sel=document.querySelector('[data-map-cat="'+CSS.escape(cta)+'"]'), mot=document.querySelector('[data-map-mot="'+CSS.escape(cta)+'"]'),
+      gen=document.querySelector('[data-map-gen="'+CSS.escape(cta)+'"]');
+  var fila=((S.P[3]&&S.P[3].porConfirmar)||[]).filter(function(r){return r.cuenta_codigo===cta;})[0]||{cuenta_codigo:cta};
+  var sug=sugerencia(fila), cat=(sel&&sel.value)||prop||sug, m=(mot&&mot.value||'').trim();
   if(!cat){S.aviso={tipo:'ambar',texto:'Elige la clasificación de la cuenta '+esc(cta)+'.'};render();return;}
-  if(L.motivoObligatorio(cat,prop)&&m.length<5){S.aviso={tipo:'ambar',texto:'Para clasificar o cambiar la cuenta '+esc(cta)+' escribe un motivo (mínimo 5 caracteres).'};render();return;}
+  if(L.motivoRequerido(cat,prop,sug)&&m.length<5){S.aviso={tipo:'ambar',texto:'Para clasificar o cambiar la cuenta '+esc(cta)+' escribe un motivo (mínimo 5 caracteres).'};render();return;}
+  if(!m)m=L.motivoAutomatico(cat,prop,fila.cuenta_nombre)||'';
+  var regla=!!(gen&&gen.checked)&&L.puedeReglaGeneral(S.yo,cta,cat,catInfo(cat));
   S.ocupado='cta-'+cta;S.aviso=null;render();
-  rpc('renta_mapeo_confirmar',{p_caso_id:S.caso.id,p_snapshot_id:S.d.snapshot.id,p_cuenta_codigo:cta,p_categoria:cat,p_motivo:m||null}).then(function(){return hecho('verde','Cuenta '+esc(cta)+' confirmada.');}).catch(fallo);
+  var confirmar=function(snap){return rpc('renta_mapeo_confirmar',{p_caso_id:S.caso.id,p_snapshot_id:snap,p_cuenta_codigo:cta,p_categoria:cat,p_motivo:m||null});};
+  if(!regla){confirmar(S.d.snapshot.id).then(function(){return hecho('verde','Cuenta '+esc(cta)+' clasificada en este cliente.');}).catch(fallo);return;}
+  // Master + regla general: crea la regla ERP por código (nace PROPOSED), la certifica y recalcula el mapeo del caso.
+  // Si la cuenta igual queda por confirmar (p. ej., saldo contrario a su naturaleza), se confirma en el caso con el mismo motivo.
+  var desde=Math.max(2020,(+S.caso.anio_comercial||new Date().getFullYear())-1), mr='Regla general creada desde MiRenta (cliente '+S.caso.cliente_id+', caso '+S.caso.id+'). '+m;
+  rpc('renta_mapeo_regla_crear',{p_scope:'ERP',p_cliente_id:null,p_selector_tipo:'CODIGO',p_selector:cta,p_categoria:cat,p_valid_from:desde,p_valid_to:null,p_motivo:mr,p_activar:false,p_reemplaza_a:null,p_caso_origen:S.caso.id,p_promovida_de:null})
+    .then(function(r){return rpc('renta_mapeo_regla_transicion',{p_regla_id:r.id,p_accion:'CERTIFICAR',p_motivo:mr});})
+    .then(function(){return rpc('renta_mapeo_calcular',{p_caso_id:S.caso.id});})
+    .then(function(){return API.get('renta_mapeo_snapshots?select=id&caso_id=eq.'+S.caso.id+'&estado=eq.VIGENTE');})
+    .then(function(sn){var id=sn&&sn[0]&&sn[0].id;if(!id)throw new Error('No se encontró el mapeo vigente del caso.');
+      return API.get('renta_mapeo_resultados?select=estado&snapshot_id=eq.'+id+'&cuenta_codigo=eq.'+encodeURIComponent(cta)).then(function(x){
+        var e=x&&x[0]&&x[0].estado;return (e==='RESOLVED'||e==='CONFIRMED')?null:confirmar(id);});})
+    .then(function(){return hecho('verde','Cuenta '+esc(cta)+' clasificada. Quedó como regla general: no se vuelve a preguntar en ningún cliente.');})
+    .catch(fallo);
 }
 function accConfirmarTodas(){
   var inf=S.P[3].porConfirmar.filter(L.confirmableEnBloque);

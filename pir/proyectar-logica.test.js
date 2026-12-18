@@ -229,3 +229,33 @@ test('14D8: caso listo, el F22 anterior queda opcional (sin plan B) y la contabi
 test('mensaje claro si el motor 14D8 aún no está instalado', () => {
   assert.match(L.mensajeError('PGRST202 Could not find the function public.renta_t8_proyectar'), /todavía no está instalado/);
 });
+
+test('mapeo fluido: sugerencia por nombre respeta la clase del código', () => {
+  assert.equal(L.sugerirCategoria('110112', 'MATERIALES'), 'INVENTORY');
+  assert.equal(L.sugerirCategoria('110115', 'ANTICIPO SUELDO'), 'EMPLOYEE_LOAN');
+  assert.equal(L.sugerirCategoria('110117', 'RETIROS CUENTA PARTICULAR'), 'OWNER_WITHDRAWAL');
+  assert.equal(L.sugerirCategoria('220115', 'CRÉDITO AUTOMOTRIZ'), 'LOAN_PAYABLE');
+  assert.equal(L.sugerirCategoria('410127', 'INTERESES FINANCIEROS'), 'FINANCIAL_EXPENSE');
+  assert.equal(L.sugerirCategoria('410199', 'Intereses y multas'), 'INTEREST_AND_FINES');
+  assert.equal(L.sugerirCategoria('110108', 'IVA CRÉDITO FISCAL'), null);
+  assert.equal(L.sugerirCategoria('210199', 'IVA crédito'), null);
+  assert.equal(L.sugerirCategoria('410112', 'MATERIALES'), null);   // misma palabra, otra clase: no sugiere
+  assert.equal(L.sugerirCategoria('110112', 'MATERIALES', ['BANK']), null);   // fuera del catálogo: no sugiere
+  assert.equal(L.sugerirCategoria('', 'MATERIALES'), null);
+});
+
+test('mapeo fluido: motivo y regla general', () => {
+  assert.equal(L.motivoRequerido('INVENTORY', '', 'INVENTORY'), false);
+  assert.equal(L.motivoRequerido('BANK', '', 'INVENTORY'), true);
+  assert.equal(L.motivoRequerido('INVENTORY', '', null), true);
+  assert.equal(L.motivoRequerido('OTHER_ASSET', '', 'OTHER_ASSET'), true);
+  assert.equal(L.motivoRequerido('BANK', 'BANK', null), false);
+  assert.match(L.motivoAutomatico('INVENTORY', '', 'MATERIALES'), /MATERIALES/);
+  assert.equal(L.motivoAutomatico('BANK', 'BANK', 'x'), null);
+  const M = { es_master: true }, A = { es_master: false, rol: 'contable' };
+  assert.equal(L.puedeReglaGeneral(M, '110112', 'INVENTORY', { requiere_confirmacion: false }), true);
+  assert.equal(L.puedeReglaGeneral(A, '110112', 'INVENTORY', { requiere_confirmacion: false }), false);
+  assert.equal(L.puedeReglaGeneral(M, '110117', 'OWNER_WITHDRAWAL', { requiere_confirmacion: true }), false);
+  assert.equal(L.puedeReglaGeneral(M, '110112', 'OTHER_ASSET', null), false);
+  assert.equal(L.puedeReglaGeneral(M, '1101', 'INVENTORY', null), false);
+});
