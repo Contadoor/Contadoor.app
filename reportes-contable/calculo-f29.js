@@ -72,11 +72,20 @@
       netoVentas: p.debito != null ? (p.netoVentas || 0) : null, exentoVentas: p.debito != null && p.exentoVentas != null ? p.exentoVentas : null,
       remanente: rem, tasa: T.tasa, edicionPPM: ed, horizonte: hz });   // rem null = sin remanente del mes anterior → IVA y total null
     out.calculo = R;
-    // Retención de honorarios (boletas recibidas del SII)
-    var hon = raw.honorarios && raw.honorarios.honorarios_recibidos, retHon = null;
-    if (hon) retHon = num(hon.retencion) || 0;
-    else if (cob.honorarios === 'completa') retHon = 0;
+    // Retención de honorarios = boletas de honorarios RECIBIDAS + BTE (prestación de servicios de terceros) que emite la empresa.
+    // Las dos van al código 151 del F29 (BTE-1, 18-12). Cada fuente necesita su mes leído del SII; si falta una, no hay total (fail-closed).
+    var hon = raw.honorarios && raw.honorarios.honorarios_recibidos, bte = raw.honorarios && raw.honorarios.bte_emitidas;
+    var retRec = null, retBte = null, retHon = null;
+    if (hon) retRec = num(hon.retencion) || 0;
+    else if (cob.honorarios === 'completa') retRec = 0;
     else faltas.push('boletas de honorarios del SII (Cartapra aún no las trae)');
+    if (bte) retBte = num(bte.retencion) || 0;
+    else if (cob.bte_emitidas === 'completa') retBte = 0;
+    else faltas.push('boletas de terceros (BTE) del SII (Cartapra aún no las trae)');
+    if (retRec != null && retBte != null) retHon = retRec + retBte;
+    var nBte = bte ? (num(bte.documentos) || 0) : 0;
+    var honSub = 'Boletas de honorarios recibidas' + (nBte > 0 ? ' + ' + nBte + (nBte === 1 ? ' BTE emitida' : ' BTE emitidas') + ' (servicios de terceros)' : ' + BTE (servicios de terceros)');
+    var honDet = retRec != null && retBte != null && retBte > 0 ? 'Honorarios ' + pesos(retRec) + ' + BTE ' + pesos(retBte) : null;
     // Impuesto único de trabajadores: siempre desde RR. HH.
     var iu = null, iuOrigen = 'RR. HH.', iuNota = null;
     if (o.tieneRrhh === false) { iu = 0; iuNota = 'No aplica: el cliente no tiene RR. HH. en Gestoor'; }
@@ -99,7 +108,7 @@
     L.push({ id: 'ppm', op: '+', label: 'PPM', sub: ppmSub, valor: faltaPpm || faltaDeb ? null : R.ppm, origen: R.ppmEditado ? 'Editado con motivo' : origenSii + ' × tasa', falta: faltaPpm ? 'tasa PPM' : faltaDeb ? 'ventas del SII' : null,
       editado: R.ppmEditado, nota: (R.ppmAvisos || []).length ? 'PPM no definitivo: ' + R.ppmAvisos.join(' · ') : null, tasaSii: COB && U ? COB.textoTasa(U) : null, tasaU: U || null });
     if (COB && PP) out.cobertura = COB.cobertura({ meses: PP.sii.meses, siiEstado: PP.sii.estado, periodo: per, ppmMes: faltaPpm || faltaDeb ? 0 : R.ppm, baseMes: R.ppmBase, renta: PP.renta });
-    L.push({ id: 'honorarios', op: '+', label: 'Retención de honorarios', sub: 'Boletas de honorarios recibidas', valor: retHon, origen: origenSii, falta: retHon == null ? 'honorarios del SII' : null });
+    L.push({ id: 'honorarios', op: '+', label: 'Retención de honorarios', sub: honSub, valor: retHon, origen: origenSii, falta: retHon == null ? (retRec == null ? 'honorarios del SII' : 'BTE del SII') : null, nota: honDet });
     L.push({ id: 'iu', op: '+', label: 'Impuesto único trabajadores', sub: iuNota || 'Impuesto único de 2ª categoría', valor: iu, origen: iuOrigen, falta: iu == null ? 'RR. HH. pendiente' : null });
     out.total = faltas.length ? null : F.totalF29(R, retHon, iu);
     // 19-11 (Luciano): lo que escribe «✅ Validar IVA» (pesos enteros, como el F29). El remanente que se escribe es el de Contable

@@ -72,3 +72,9 @@ test('leerResumen / leerDocumentos: llaman a las RPC con cliente, período y lib
   assert.equal((await S.leerResumen(2, '2026-09', prohib)).estado, 'sin_permiso');
   assert.equal((await S.leerResumen(3, '2026-09', () => Promise.reject(new Error('red')))).estado, 'error');
 });
+
+test('BTE-1 (18-12): el resumen trae las BTE emitidas y su retención (solo informativo en la tarjeta)', () => {
+  const D = require('./docs-sii.js');
+  const r = D.resumir({ conexion: { estado: 'conectada' }, avisos: [], honorarios: { honorarios_recibidos: { documentos: 1, bruto: 100000, retencion: 13750 }, bte_emitidas: { documentos: 2, bruto: 150000, retencion: 21750 } } });
+  assert.equal(r.honorarios.bte, 2); assert.equal(r.honorarios.bteRetencion, 21750); assert.equal(r.honorarios.retencion, 13750);
+});
