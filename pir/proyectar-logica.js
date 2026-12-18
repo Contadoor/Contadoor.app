@@ -91,6 +91,58 @@
   function confirmableEnBloque(r) { return !!r && r.estado === 'INFERRED' && !!r.categoria && !/^OTHER_/.test(r.categoria); }
   function motivoObligatorio(cat, prop) { return !prop || cat !== prop || /^OTHER_/.test(cat || ''); }
 
+  // Sugerencia por el NOMBRE de una cuenta sin clasificar (UNKNOWN). Solo propone: la persona confirma con un clic.
+  // Cada patrón exige el primer dígito del código (1 activo · 2 pasivo · 3 patrimonio · 4 resultado), para no cruzar clases.
+  var SUGERENCIAS = [
+    [/MULTA/, 'INTEREST_AND_FINES', '4'],
+    [/INTERES.*(GANAD|PERCIBID)|INGRESOS? FINANCIERO/, 'FINANCIAL_INCOME', '4'],
+    [/GASTOS? BANCARIO|COMISION(ES)? BANCARIA|MANTENCION (DE )?CUENTA/, 'BANK_FEES', '4'],
+    [/INTERES|GASTOS? FINANCIERO/, 'FINANCIAL_EXPENSE', '4'],
+    [/ANTICIPO.*(SUELDO|REMUNERA|PERSONAL|TRABAJADOR)|PRESTAMO.*(PERSONAL|TRABAJADOR|EMPLEADO)/, 'EMPLOYEE_LOAN', '1'],
+    [/RETIRO|CUENTA PARTICULAR|CTA\.? PARTICULAR/, 'OWNER_WITHDRAWAL', '1'],
+    [/GASTOS? (PAGADOS? )?(POR )?ANTICIPADO|SEGUROS? ANTICIPADO/, 'PREPAID_EXPENSE', '1'],
+    [/GARANTIA/, 'SECURITY_DEPOSIT', '1'],
+    [/MATERIAL|MERCADERI|EXISTENCIA|INVENTARIO|INSUMO/, 'INVENTORY', '1'],
+    [/DEPRECIACION/, 'ACCUMULATED_DEPRECIATION', '1'],
+    [/VEHICULO|MAQUINARIA|EQUIPO|MUEBLE|HERRAMIENTA|ACTIVO FIJO|COMPUTADOR|INSTALACION/, 'FIXED_ASSET', '1'],
+    [/^(?!.*(IVA|FISCAL)).*(CREDITO|PRESTAMO|LEASING|OBLIGACION(ES)? (CON )?BANC|TARJETA)/, 'LOAN_PAYABLE', '2'],
+    [/DEPRECIACION/, 'DEPRECIATION', '4'],
+    [/ARRIENDO/, 'RENT', '4'],
+    [/SOFTWARE|LICENCIA|SUSCRIPCION/, 'SOFTWARE_EXPENSE', '4'],
+    [/REPRESENTACION/, 'REPRESENTATION_EXPENSE', '4'],
+    [/HONORARIO/, 'PROFESSIONAL_FEES', '4'],
+    [/TELEFON|INTERNET|CELULAR/, 'TELECOM_EXPENSE', '4'],
+    [/OFICINA|UTILES|PAPELERIA/, 'OFFICE_EXPENSE', '4'],
+    [/REMUNERACION|SUELDO/, 'PAYROLL_EXPENSE', '4'],
+    [/COMBUSTIBLE|PEAJE|ESTACIONAMIENTO|MOVILIZACION|ASEO|MANTENCION|REPARACION|SEGURO|FLETE|VIATICO/, 'GENERAL_EXPENSE', '4'],
+    [/CAPITAL/, 'CAPITAL', '3']
+  ];
+  function normalizar(s) { return String(s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim(); }
+  // cats (opcional): categorías del catálogo vigente; si se entrega, la sugerencia debe existir en él.
+  function sugerirCategoria(codigo, nombre, cats) {
+    var d = String(codigo || '').charAt(0), n = normalizar(nombre);
+    if (!n || !/^[1-4]$/.test(d)) return null;
+    for (var i = 0; i < SUGERENCIAS.length; i++) {
+      var s = SUGERENCIAS[i];
+      if (s[2] === d && s[0].test(n) && (!cats || cats.indexOf(s[1]) >= 0)) return s[1];
+    }
+    return null;
+  }
+  // Motivo: obligatorio si se elige OTHER_* o algo distinto de lo propuesto. Aceptar la propuesta del sistema o la sugerencia
+  // por nombre no lo exige: la pantalla deja un motivo automático y trazable.
+  function motivoRequerido(cat, prop, sug) {
+    if (/^OTHER_/.test(cat || '')) return true;
+    if (prop) return cat !== prop;
+    return !(sug && cat === sug);
+  }
+  function motivoAutomatico(cat, prop, nombre) {
+    return prop && cat === prop ? null : 'Clasificada según el nombre de la cuenta «' + String(nombre || '').trim() + '»';
+  }
+  // Regla general (ERP, por código): solo Master, código de 6 dígitos, categoría que no sea OTHER_* ni de confirmación obligatoria.
+  function puedeReglaGeneral(yo, codigo, cat, catInfo) {
+    return !!(yo && yo.es_master) && /^\d{6}$/.test(String(codigo || '')) && !!cat && !/^OTHER_/.test(cat) && !(catInfo && catInfo.requiere_confirmacion);
+  }
+
   function tiene(lista, prefijo) { return (lista || []).some(function (b) { return String(b).indexOf(prefijo) === 0; }); }
 
   // ── Los 5 pasos ────────────────────────────────────────────────────────────
@@ -306,7 +358,7 @@
     return 'No se pudo completar la acción. ' + m.replace(/^[A-Z_]+:\s*/, '').slice(0, 220);
   }
 
-  var api = { AC_DEFECTO: AC_DEFECTO, REGIMENES: REGIMENES, ARCHIVOS: ARCHIVOS, pasos: pasos, pasoActivo: pasoActivo, pasoInicial: pasoInicial, confirmableEnBloque: confirmableEnBloque, motivoObligatorio: motivoObligatorio, textoBloqueo: textoBloqueo, ETIQUETA_ESTADO: ETIQUETA_ESTADO,
+  var api = { AC_DEFECTO: AC_DEFECTO, REGIMENES: REGIMENES, ARCHIVOS: ARCHIVOS, pasos: pasos, pasoActivo: pasoActivo, pasoInicial: pasoInicial, confirmableEnBloque: confirmableEnBloque, motivoObligatorio: motivoObligatorio, sugerirCategoria: sugerirCategoria, motivoRequerido: motivoRequerido, motivoAutomatico: motivoAutomatico, puedeReglaGeneral: puedeReglaGeneral, textoBloqueo: textoBloqueo, ETIQUETA_ESTADO: ETIQUETA_ESTADO,
               archivoVigente: archivoVigente, esF22Sii: esF22Sii, debeTraerF22Sii: debeTraerF22Sii, puedeConfirmarEnUnClic: puedeConfirmarEnUnClic, itemsParaDeclarar: itemsParaDeclarar, textoSii: textoSii, motivoUnClic: motivoUnClic, estadoArchivo: estadoArchivo, periodoDeFuente: periodoDeFuente, cortes: cortes, fecha: fecha, rutaFuente: rutaFuente, mensajeError: mensajeError };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   raiz.ProyectarLogica = api;

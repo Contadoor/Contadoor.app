@@ -22,7 +22,8 @@
     ['REMUNERACIONES','EXPENSE','Remuneraciones'],['HONORARIOS_PAGADOS','EXPENSE','Servicios de terceros (boletas)'],['ARRIENDOS','EXPENSE','Arriendos'],['DEPRECIACION','EXPENSE','Depreciación'],
     ['GASTOS_RECHAZADOS','EXPENSE','Gastos rechazados (art. 21)'],['CAJA_BANCOS','ASSET','Caja y bancos'],['CLIENTES','ASSET','Clientes por cobrar'],['ACTIVO_FIJO','ASSET','Activo fijo'],
     ['PROVEEDORES','LIABILITY','Proveedores'],['IMPUESTOS_POR_PAGAR','LIABILITY','Impuestos por pagar'],['RETIROS_SOCIOS','EQUITY','Retiros de los socios'],['CAPITAL','EQUITY','Capital'],
-    ['RESULTADOS_ACUMULADOS','EQUITY','Resultados acumulados'],['OTHER_REVENUE','REVENUE','Otros ingresos'],['OTHER_EXPENSE','EXPENSE','Otros gastos']]
+    ['RESULTADOS_ACUMULADOS','EQUITY','Resultados acumulados'],['OTHER_REVENUE','REVENUE','Otros ingresos'],['OTHER_EXPENSE','EXPENSE','Otros gastos'],
+    ['INVENTORY','ASSET','Existencias / mercaderías / materiales'],['LOAN_PAYABLE','LIABILITY','Préstamos / créditos por pagar']]
     .map(function(c){return {categoria:c[0],clase:c[1],descripcion:c[2],requiere_confirmacion:/RECHAZ|RETIROS|OTHER/.test(c[0])};});
   // Cuentas ficticias del Diario de ejemplo
   var CUENTAS=[['110101','Caja','CAJA_BANCOS','RESOLVED',1820000],['110201','Banco Demo cuenta corriente','CAJA_BANCOS','RESOLVED',38450000],['110401','Clientes nacionales','CLIENTES','RESOLVED',21300000],
@@ -30,7 +31,9 @@
     ['310101','Capital pagado','CAPITAL','RESOLVED',-10000000],['310105','Utilidades acumuladas','RESULTADOS_ACUMULADOS','RESOLVED',-28700000],['410101','Ventas del giro','INGRESOS_OPERACIONALES','RESOLVED',-186400000],
     ['510101','Costo de mercaderías','COSTO_VENTAS','RESOLVED',98300000],['520101','Sueldos','REMUNERACIONES','RESOLVED',31200000],['520301','Arriendo oficina','ARRIENDOS','RESOLVED',8400000],
     ['520405','Asesorías externas','HONORARIOS_PAGADOS','INFERRED',4650000],['520410','Gastos de representación','GASTOS_RECHAZADOS','INFERRED',1280000],['330101','Retiros socio A','RETIROS_SOCIOS','INFERRED',12000000],
-    ['520499','Gastos varios','OTHER_EXPENSE','INFERRED',940000],['520777','Diferencias de redondeo',null,'UNKNOWN',-1200],['110999','Cuenta puente cierre',null,'UNKNOWN',350000]];
+    ['520499','Gastos varios','OTHER_EXPENSE','INFERRED',940000],['520777','Diferencias de redondeo',null,'UNKNOWN',-1200],['110999','Cuenta puente cierre',null,'UNKNOWN',350000],
+    ['110112','Materiales',null,'UNKNOWN',6600000],['220115','Crédito automotriz',null,'UNKNOWN',-3300000]];
+  var REGLAS={}, REG_ID={};   // demo: reglas generales por código (crear → certificar)
   var LECTURA={document:{tipo:'F22',anio_tributario:AC},propuesta:[
     {item_key:'opening.rai',estado:'OK',monto:18450000,f22_codigo_ref:'1484',provenance:'DECLARED_F22'},
     {item_key:'opening.sac.no_sujeto_restitucion.sin_devolucion',estado:'OK',monto:2210000,f22_codigo_ref:'1563',provenance:'DECLARED_F22'},
@@ -77,6 +80,7 @@
     return f?s.corridas.filter(function(c){return c.fuente_id===f.id&&c.estado==='PROCESSED';}).pop()||null:null;}
   function calcularMapeo(caso){var s=st(caso), d=vigente(caso,'LIBRO_DIARIO'), b=vigente(caso,'BALANCE',AC);
     if(!s.res.length)s.res=CUENTAS.map(function(c){return {cuenta_codigo:c[0],cuenta_nombre:c[1],categoria:c[2],clase:null,estado:c[3],origen:c[3]==='RESOLVED'?'ERP':'CLIENT',saldo:c[4],n_lineas:20+(+c[0]%37)};});
+    s.res.forEach(function(r){if(r.estado==='UNKNOWN'&&REGLAS[r.cuenta_codigo]){r.categoria=REGLAS[r.cuenta_codigo];r.estado='RESOLVED';r.origen='ERP';}});
     var unk=s.res.filter(function(r){return r.estado==='UNKNOWN';}).length, res=s.res.filter(function(r){return r.estado==='RESOLVED'||r.estado==='CONFIRMED';}).length;
     s.snap={id:nid(),catalogo_version:'1.0.0',corrida_diario:d&&d.id,corrida_balance:b&&b.id,cuentas_usadas:s.res.length,cuentas_mapeadas:s.res.length-unk,cuentas_resueltas:res,cuentas_unknown:unk,creado_at:ahora()};
     return {snapshot_id:s.snap.id,sin_cambios:false};}
@@ -130,7 +134,7 @@
         case 'renta_corridas':out=r.f.fuente_id?Object.keys(ST).reduce(function(a,k){return a.concat(ST[k].corridas);},[]).filter(function(x){return x.fuente_id===+r.f.fuente_id;}):st(c).corridas;break;
         case 'renta_f22_lecturas':out=st(c).lecturas.slice().reverse();break;
         case 'renta_mapeo_snapshots':out=st(c).snap?[st(c).snap]:[];break;
-        case 'renta_mapeo_resultados':out=Object.keys(ST).map(function(k){return ST[k];}).filter(function(s){return s.snap&&s.snap.id===+r.f.snapshot_id;}).map(function(s){return s.res;})[0]||[];break;
+        case 'renta_mapeo_resultados':out=Object.keys(ST).map(function(k){return ST[k];}).filter(function(s){return s.snap&&s.snap.id===+r.f.snapshot_id;}).map(function(s){return s.res;})[0]||[];if(r.f.cuenta_codigo)out=out.filter(function(x){return x.cuenta_codigo===r.f.cuenta_codigo;});break;
         case 'renta_semantica_catalogo':out=CAT;break;
         case 'renta_supuestos_forecast':out=st(c).sup?[st(c).sup]:[];break;
         case 'renta_motor_corridas':out=st(c).motor?[st(c).motor]:[];break;
@@ -155,6 +159,8 @@
         case 'renta_conciliar_apertura':Object.keys(ST).forEach(function(id){if(ST[id].corridas.some(function(c){return c.id===a.p_corrida_diario;}))ST[id].cap=true;});return demora({resultado:'TRASPASO_RESULTADO'},400);
         case 'renta_mapeo_calcular':return demora(calcularMapeo(a.p_caso_id),700);
         case 'renta_mapeo_confirmar':s.res.forEach(function(r){if(r.cuenta_codigo===a.p_cuenta_codigo){r.estado='CONFIRMED';r.categoria=a.p_categoria;}});return demora(calcularMapeo(a.p_caso_id),200);
+        case 'renta_mapeo_regla_crear':var rid=nid();REG_ID[rid]={cod:a.p_selector,cat:a.p_categoria};return demora({id:rid,estado:'PROPOSED'},300);
+        case 'renta_mapeo_regla_transicion':if(REG_ID[a.p_regla_id])REGLAS[REG_ID[a.p_regla_id].cod]=REG_ID[a.p_regla_id].cat;return demora({id:a.p_regla_id,estado:'CERTIFIED'},200);
         case 'renta_asiento_confirmar_clase':return demora({clase_confirmada:'OPENING_BALANCE'});
         case 'renta_apertura_contable_aceptar':s.apc='A2';return demora({aceptacion_id:nid()});
         case 'renta_supuesto_forecast_crear':s.sup={id:nid(),version:1,forecast_method:'MANUAL',parameters:a.p_parametros,estado:'DRAFT'};return demora({id:s.sup.id});
