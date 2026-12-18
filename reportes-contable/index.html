@@ -377,8 +377,13 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);display:flex;m
       </div>
       <div class="fgroup">
         <label>Imp. Único 2ª Cat.</label>
-        <input type="number" id="f-imp-2cat" placeholder="0" readonly style="background:#f0f0f0"/>
-        <span class="hint">Desde módulo RRHH</span>
+        <input type="number" id="f-imp-2cat" placeholder="0" min="0" step="1" readonly style="background:#f0f0f0" oninput="calcTotal()"/>
+        <span class="hint" id="iu-origen-hint">Desde módulo RRHH</span>
+        <button type="button" id="btn-iu-manual" class="btn-s" style="margin-top:6px" onclick="iuManualEditar()">✍️ Ingresar a mano</button>
+        <div id="iu-manual-acciones" style="display:none;gap:6px;margin-top:6px">
+          <button type="button" class="btn-p" id="btn-iu-guardar" onclick="iuManualGuardar()">Guardar IU</button>
+          <button type="button" class="btn-s" onclick="iuManualCancelar()">Cancelar</button>
+        </div>
       </div>
       <div class="fgroup">
         <label>Otros impuestos</label>
@@ -1422,6 +1427,110 @@ function setFiltro(k,v){
 }
 
 // ── MODAL F29 ─────────────────────────────────────────────────────────────
+// ── IU 2ª Cat.: automático desde RRHH; alternativa MANUAL en Contable (remuneraciones en otro sistema: BUK, Zenda…) ──
+// La RPC actualizar_iu_contable guarda con trazabilidad «… · manual Contable». Si después RRHH carga el libro, RRHH manda.
+function esIuManual(por){ return /·\s*manual Contable\s*$/.test(String(por||'')); }
+function pintarInfoIu(borrador){
+  var manual=borrador.imp2catValidado&&esIuManual(borrador.iuSiiActualizadoPor);
+  var hint=document.getElementById('iu-origen-hint');
+  if(hint) hint.textContent=!borrador.imp2catValidado?'Pendiente en RRHH · puedes ingresarlo a mano'
+    :(manual?'✍️ Ingresado a mano en Contable':'Desde módulo RRHH');
+  iuManualModo(false);
+  var el=document.getElementById('info-rrhh-imp');
+  if(!el) return;
+  // A: pendiente / B: validado con trazabilidad (RRHH o manual) / C: validado sin trazabilidad
+  if(!borrador.imp2catValidado){
+    el.textContent='⏳ Imp. Único 2ª Cat. pendiente de validación en RRHH. Si las remuneraciones se llevan en otro sistema, ingrésalo a mano en «Retenciones».';
+  }else if(borrador.iuSiiActualizadoAt){
+    var d=new Date(borrador.iuSiiActualizadoAt);
+    var dStr=d.toLocaleDateString('es-CL')+' '+d.toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'});
+    var por=String(borrador.iuSiiActualizadoPor||'').replace(/\s*·\s*manual Contable\s*$/,'');
+    el.innerHTML=(manual?'✍️ Imp. Único 2ª Cat. ingresado a mano en Contable: ':'✅ Imp. Único 2ª Cat. desde RRHH: ')
+      +'<strong>'+ff(borrador.imp2cat)+'</strong>'
+      +'<br><span style="font-size:10px;opacity:.8">Última actualización: '+hesc(dStr)
+      +(por?' &nbsp;·&nbsp; Por: '+hesc(por):'')+'</span>';
+  }else{
+    el.innerHTML='✅ Imp. Único 2ª Cat. registrado desde RRHH: <strong>'+ff(borrador.imp2cat)+'</strong>'
+      +'<br><span style="font-size:10px;opacity:.7">Trazabilidad anterior no disponible.</span>';
+  }
+}
+var _iuValorAntesEditar='';
+function iuManualModo(editando){
+  var inp=document.getElementById('f-imp-2cat');
+  var btn=document.getElementById('btn-iu-manual');
+  var acc=document.getElementById('iu-manual-acciones');
+  if(!inp) return;
+  inp.readOnly=!editando;
+  inp.style.background=editando?'':'#f0f0f0';
+  if(btn) btn.style.display=editando?'none':'';
+  if(acc) acc.style.display=editando?'flex':'none';
+}
+function iuManualEditar(){
+  var inp=document.getElementById('f-imp-2cat');
+  _iuValorAntesEditar=inp.value;
+  iuManualModo(true);
+  inp.focus(); inp.select();
+}
+function iuManualCancelar(){
+  document.getElementById('f-imp-2cat').value=_iuValorAntesEditar;
+  iuManualModo(false);
+  calcTotal();
+}
+function iuManualGuardar(){
+  var rut=sv('m-rut'), periodo=sv('m-periodo');
+  var raw=sv('f-imp-2cat');
+  if(raw===''){ alert('Ingresa el monto del Impuesto Único (0 si no corresponde).'); return; }
+  var monto=Number(raw);
+  if(!isFinite(monto)||monto<0||Math.floor(monto)!==monto){ alert('El Impuesto Único debe ser un monto en pesos enteros, 0 o mayor.'); return; }
+  var reportes=getReportes();
+  var rep=reportes.find(function(r){return r.rut===rut&&r.periodo===periodo;});
+  if(!rep||!rep.id||!/^\d+$/.test(String(rep.id))){
+    alert('No existe un reporte mensual base para este cliente y período.\n\nRecarga el módulo e inténtalo de nuevo.'); return;
+  }
+  var tiene=rep.iuSii!==null&&rep.iuSii!==undefined;
+  var cambia=!tiene||Number(rep.iuSii)!==monto;
+  if(tiene&&cambia&&!esIuManual(rep.iuSiiActualizadoPor)&&
+     !confirm('Este Impuesto Único viene de RRHH ('+ff(rep.iuSii)+').\n\n¿Reemplazarlo por '+ff(monto)+' ingresado a mano?')) return;
+  if(cambia&&(rep.estadoContable==='completado'||rep.listoPanelControl===true)&&
+     !confirm('El IVA de este período ya está validado.\n\nAl cambiar el Impuesto Único vuelve a «pendiente» y tendrás que validarlo de nuevo. ¿Continuar?')) return;
+  var btn=document.getElementById('btn-iu-guardar');
+  if(btn){ btn.disabled=true; btn.textContent='Guardando…'; }
+  sbFetch('rpc/actualizar_iu_contable',{
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({p_reporte_id:Number(rep.id), p_iu_sii:monto})
+  }).then(function(r){
+    return r.text().then(function(t){
+      var j=null; try{ j=JSON.parse(t); }catch(e){}
+      if(!r.ok) throw new Error((j&&j.message)||('HTTP '+r.status));
+      if(!j||j.ok!==true) throw new Error('Respuesta inesperada del servidor.');
+      return j;
+    });
+  }).then(function(j){
+    var reps=getReportes();
+    var x=reps.find(function(r){return r.rut===rut&&r.periodo===periodo;});
+    if(x){
+      x.iuSii=Number(j.iu_nuevo);
+      x.iuSiiActualizadoAt=j.iu_sii_actualizado_at||null;
+      x.iuSiiActualizadoPor=j.iu_sii_actualizado_por||null;
+      if(j.estado_contable_nuevo!==undefined) x.estadoContable=j.estado_contable_nuevo;
+      if(j.listo_panel_control_nuevo!==undefined) x.listoPanelControl=j.listo_panel_control_nuevo===true;
+      setReportes(reps);
+    }
+    var c=getClientes().find(function(k){return k.rut===rut;})||{};
+    var bor=buildBorradorF29(x||rep,c,periodo);
+    document.getElementById('f-imp-2cat').value=String(bor.imp2cat);
+    pintarInfoIu(bor);
+    calcTotal();
+    if(typeof renderTabla==='function') renderTabla();
+    if(j.preiva_invalidado) alert('Impuesto Único guardado. El IVA del período volvió a «pendiente»: valídalo de nuevo.');
+  }).catch(function(e){
+    var m=String((e&&e.message)||e||'').replace(/^[A-Z_]+:\s*/,'');
+    alert('No se guardó el Impuesto Único.\n'+m);
+  }).then(function(){
+    if(btn){ btn.disabled=false; btn.textContent='Guardar IU'; }
+  });
+}
+
 function abrirF29(rut){
   _editRut=rut;
   var c=getClientes().find(function(x){return x.rut===rut;})||{};
@@ -1502,27 +1611,7 @@ function abrirF29(rut){
     setHint('precalc-credito-info','Cliente exento de IVA: sin crédito fiscal (el IVA de compras no se recupera).');
   }
 
-  // Info RRHH
-  // info-rrhh-imp: tres estados explícitos (A: pendiente / B: validado con trazabilidad / C: validado sin trazabilidad)
-  var _iuInfoEl=document.getElementById('info-rrhh-imp');
-  if(_iuInfoEl){
-    if(!borrador.imp2catValidado){
-      // A: iuSii=null — RRHH aún no ha validado
-      _iuInfoEl.textContent='⏳ Imp. Único 2ª Cat. pendiente de validación en RRHH.';
-    }else if(borrador.iuSiiActualizadoAt){
-      // B: validado con trazabilidad completa
-      var _at2=new Date(borrador.iuSiiActualizadoAt);
-      var _at2Str=_at2.toLocaleDateString('es-CL')+' '+_at2.toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'});
-      _iuInfoEl.innerHTML='✅ Imp. Único 2ª Cat. desde RRHH: <strong>'+ff(borrador.imp2cat)+'</strong>'
-        +'<br><span style="font-size:10px;opacity:.8">Última actualización: '+hesc(_at2Str)
-        +(borrador.iuSiiActualizadoPor?' &nbsp;·&nbsp; Por: '+hesc(borrador.iuSiiActualizadoPor):'')
-        +'</span>';
-    }else{
-      // C: validado pero sin metadata de trazabilidad
-      _iuInfoEl.innerHTML='✅ Imp. Único 2ª Cat. registrado desde RRHH: <strong>'+ff(borrador.imp2cat)+'</strong>'
-        +'<br><span style="font-size:10px;opacity:.7">Trazabilidad anterior no disponible.</span>';
-    }
-  }
+  pintarInfoIu(borrador);
 
   // Postergación y obs
   document.getElementById('f-postergar-iva').checked=Boolean(borrador.postergado);
