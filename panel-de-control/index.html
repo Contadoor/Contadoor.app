@@ -226,6 +226,18 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
   .main{margin-left:0;}
   body{background:#fff;}
 }
+.pc-acc{flex-direction:column;align-items:flex-end;gap:6px}
+.pc-estados{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;font-size:11.5px;font-weight:700;white-space:nowrap}
+.pc-est.pub{color:#E39BE5}.pc-est.env{color:#5FCF9C}
+.pc-botones{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.pc-b{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 11px;border-radius:999px;border:1px solid #4A2B50;background:transparent;color:#E3CFE5;font:600 12px var(--g-texto,Inter,sans-serif);cursor:pointer;white-space:nowrap}
+.pc-b svg,.pc-b .g-i{width:14px;height:14px}
+.pc-b:hover{border-color:#C77BC9;color:#fff;background:rgba(199,123,201,.12)}
+.pc-b.pri{border-color:#924893;background:linear-gradient(135deg,#803889,#A4599C);color:#fff}
+.pc-b.wa:hover{border-color:#25d366;color:#5FE08F}
+.g-item:not(.con-sii){grid-template-columns:28px minmax(170px,2fr) 72px repeat(3,minmax(0,1fr)) 110px 230px}
+@media (max-width:1366px){.g-item:not(.con-sii){grid-template-columns:28px minmax(160px,1.6fr) repeat(3,minmax(0,1fr)) 110px 230px}}
+@media (max-width:980px){.g-item:not(.con-sii){grid-template-columns:28px minmax(0,1fr)}.pc-acc{align-items:flex-start}.pc-estados,.pc-botones{justify-content:flex-start}}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
@@ -1468,7 +1480,9 @@ function renderNomina(){
     return;
   }
   var _u0=getUsuario();
-  var verSii=_u0.esMaster===true||_u0.rol==='contable';
+  // 19-12: la columna «SII» era el monitor del sincronizador antiguo (decía «Nunca sincronizado»); los datos del SII
+  // ahora vienen de Cartapra y se ven en Contable. Se quita de la nómina.
+  var verSii=false;
   var cls='g-item'+(verSii?' con-sii':'');
   var html='<div class="g-lista" id="nomina-tbody">';
   html+='<div class="'+cls+' cab"><span><input type="checkbox" id="chk-all" aria-label="Seleccionar todos"></span><span>Cliente</span><span class="h-av">Asesores</span><span>RRHH</span><span>Contable</span><span>Servicios</span><span style="text-align:right">Total</span>'
@@ -1505,13 +1519,18 @@ function renderNomina(){
     if(verSii){
       html+='<div class="g-sii">'+(c.id?'<div id="_mon-ind-'+c.id+'" title="">···</div>':'')+'</div>';
     }
-    html+='<div class="g-acc">';
-    if(est.enviado)html+='<span class="g-est env">'+gIcon('enviar')+' Enviado</span>';
-    if(r.cierreVigente)html+='<span class="g-est env" title="Cerrado y publicado en MiContadoor (versión '+hesc(String(r.cierreVigente.version))+')">🔒 Publicado</span>';
-    html+='<button class="g-ico" data-accion="ver" data-rid="'+rid+'" title="Ver reporte" aria-label="Ver reporte">'+gIcon('ver')+'</button>';
-    if(est.enviado)html+='<button class="g-ico opc" data-accion="rec" data-rid="'+rid+'" title="Enviar recordatorio" aria-label="Enviar recordatorio">'+gIcon('campana')+'</button>';
-    else html+='<button class="g-btn pri sm" data-accion="mail" data-rid="'+rid+'" title="Enviar reporte por correo">'+gIcon('correo')+' Enviar</button>';
-    if(r.clienteWa)html+='<button class="g-ico wa opc" data-accion="wa" data-rid="'+rid+'" title="WhatsApp" aria-label="WhatsApp">'+gIcon('chat')+'</button>';
+    // 19-12 (Luciano): estado en texto (no parece botón) y botones con nombre.
+    html+='<div class="g-acc pc-acc">';
+    var _estTxt=[];
+    if(r.cierreVigente)_estTxt.push('<span class="pc-est pub" title="Cerrado y publicado en MiContadoor (versión '+hesc(String(r.cierreVigente.version))+')">🔒 Publicado</span>');
+    if(est.enviado)_estTxt.push('<span class="pc-est env" title="Reporte enviado al cliente">✈️ Enviado</span>');
+    if(_estTxt.length)html+='<div class="pc-estados">'+_estTxt.join('')+'</div>';
+    html+='<div class="pc-botones">';
+    html+='<button class="pc-b" data-accion="ver" data-rid="'+rid+'" title="Abrir la vista previa del reporte del cliente">'+gIcon('ver')+'Ver</button>';
+    if(est.enviado)html+='<button class="pc-b" data-accion="rec" data-rid="'+rid+'" title="Enviar al cliente un recordatorio del reporte">'+gIcon('campana')+'Recordar</button>';
+    else html+='<button class="pc-b pri" data-accion="mail" data-rid="'+rid+'" title="Enviar el reporte por correo">'+gIcon('correo')+'Enviar</button>';
+    if(r.clienteWa)html+='<button class="pc-b wa" data-accion="wa" data-rid="'+rid+'" title="Enviar por WhatsApp">'+gIcon('chat')+'WhatsApp</button>';
+    html+='</div>';
     html+='</div></div>';
   });
   html+='</div>';
