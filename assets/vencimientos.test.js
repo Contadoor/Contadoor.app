@@ -53,3 +53,13 @@ test('cargarFeriados usa la base, marca el año y nunca rechaza', async () => {
   assert.equal(await V.cargarFeriados([2027], malo), false);
   assert.equal(V.previred('2026-12').sinFeriados, true);
 });
+
+test('19-12: F29 de noviembre 2026 vence el lunes 21-12 (el 20 es domingo); hábil antes de una fecha salta el fin de semana', () => {
+  const V = require('./vencimientos.js');
+  const f = V.f29('2026-11', []);
+  assert.equal(f.iso, '2026-12-21'); assert.equal(f.movido, true);
+  assert.equal(V.f29('2026-10', []).iso, '2026-11-20');   // viernes: no se mueve
+  const lun = new Date(2026, 11, 21, 12);
+  assert.equal(V.habilAntesDe(lun, []).getDate(), 18);      // viernes 18
+  assert.equal(V.habilSiguiente(2026, 12, 25, ['2026-12-25']).getDate(), 28);
+});

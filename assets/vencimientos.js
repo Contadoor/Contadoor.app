@@ -34,6 +34,24 @@
     return d;
   }
 
+  // 19-12 (Luciano): el F29 vence el día 20; si es inhábil, pasa al día hábil SIGUIENTE (p. ej. dom 20-12-2026 → lun 21-12).
+  function habilSiguiente(anio, mes, dia, feriados) {
+    var d = new Date(anio, mes - 1, dia, 12, 0, 0);
+    for (var k = 0; k < 15 && !esHabil(d, feriados); k++) d.setDate(d.getDate() + 1);
+    return d;
+  }
+  // Día hábil anterior a una fecha dada (Date), sin contar esa fecha: para «transfiere a Contadoor» antes de un vencimiento.
+  function habilAntesDe(fecha, feriados) {
+    var d = new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate() - 1, 12, 0, 0);
+    for (var k = 0; k < 15 && !esHabil(d, feriados); k++) d.setDate(d.getDate() - 1);
+    return d;
+  }
+  function f29(periodo, feriados, dia) {
+    var p = mesPago(periodo); if (!p) return null;
+    var d = habilSiguiente(p.anio, p.mes, dia || 20, feriados);
+    return { fecha: d, iso: iso(d), dia: d.getDate(), movido: d.getDate() !== (dia || 20), sinFeriados: !feriados && !ANIOS_CARGADOS[p.anio] };
+  }
+
   function info(anio, mes, dia, feriados, opciones) {
     var d = habilAnterior(anio, mes, dia, feriados);
     var conMapa = !!feriados || !!ANIOS_CARGADOS[anio];
@@ -78,7 +96,7 @@
       .catch(function () { return false; });
   }
 
-  var API = { esHabil: esHabil, habilAnterior: habilAnterior, previred: previred, postergacion: postergacion, mesPago: mesPago,
+  var API = { esHabil: esHabil, habilAnterior: habilAnterior, habilSiguiente: habilSiguiente, habilAntesDe: habilAntesDe, f29: f29, previred: previred, postergacion: postergacion, mesPago: mesPago,
               cargarFeriados: cargarFeriados, _reiniciar: function () { ANIOS_CARGADOS = {}; FERIADOS = {}; } };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else raiz.GestoorVencimientos = API;
 })(typeof window !== 'undefined' ? window : globalThis);
