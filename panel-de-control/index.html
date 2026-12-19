@@ -974,7 +974,7 @@ function cargarReportesSupabase(periodo,callback){
   var pCie=(typeof GestoorCierreReporte!=='undefined')?GestoorCierreReporte.cierresVigentes(perDash):Promise.resolve({});
   var pEnv=_rpEnvioEstados(perDash);   // REPORTE-ENVIO-1: estado del correo al cliente (reporte_envios, vía RPC)
   sbGetReportesPeriodo(perDash,function(reportes){
-    Promise.all([pCie,pEnv]).then(function(x){var cie=x[0]||{},env=x[1]||{};(reportes||[]).forEach(function(r){r.cierreVigente=cie[String(r.id)]||null;r.envioCorreo=env[String(r.id)]||null;});}).catch(function(){}).then(function(){
+    Promise.all([pCie,pEnv]).then(function(x){var cie=x[0]||{},env=x[1]||{};(reportes||[]).forEach(function(r){r.cierreVigente=cie[String(r.id)]||null;var e=env[String(r.id)]||null;r.envioCorreo=(e&&r.cierreVigente&&Number(e.cierre_version)===Number(r.cierreVigente.version))?e:null;});}).catch(function(){}).then(function(){
       var otros=getReportes().filter(function(x){return String(x.periodo||'').replace('-','')!==perNorm;});
       setReportesCache(otros.concat(reportes||[]));
       pAnt.then(function(){if(callback)callback(reportes||[]);});
@@ -1532,15 +1532,17 @@ function renderNomina(){
     html+='<div class="g-acc pc-acc">';
     var _estTxt=[];
     if(r.cierreVigente)_estTxt.push('<span class="pc-est pub" title="Cerrado y publicado en MiContadoor (versión '+hesc(String(r.cierreVigente.version))+')">🔒 Publicado</span>');
-    // REPORTE-ENVIO-1: «Enviado» = correo REAL entregado (reporte_envios). r.estado='enviado' lo deja también el cierre: no basta.
+    // REPORTE-ENVIO-1 R2: «Enviado» = correo REAL de ESTA versión del cierre aceptado por Microsoft (reporte_envios, por cierre vigente).
+    // r.estado='enviado' lo deja también el cierre: no basta. Una versión nueva (reabierto y vuelto a cerrar) parte sin «Enviado».
     var _env=r.envioCorreo;
-    if(_env&&_env.enviado_at)_estTxt.push('<span class="pc-est env" title="Reporte enviado por correo al cliente el '+hesc(_rpFechaHora(_env.enviado_at))+'">✈️ Enviado</span>');
-    if(_env&&(_env.ultimo_estado==='incierto'||_env.ultimo_estado==='enviando'))_estTxt.push('<span class="pc-est" style="color:#E8B34B" title="El último envío no se pudo confirmar: revisar «Elementos enviados» de reportes@ antes de repetir">⚠️ Envío sin confirmar</span>');
+    if(_env&&_env.enviado_at)_estTxt.push('<span class="pc-est env" title="Versión '+hesc(String(_env.cierre_version))+' enviada — aceptada por Microsoft el '+hesc(_rpFechaHora(_env.enviado_at))+' (no confirma la lectura del cliente)">✈️ Enviado</span>');
+    if(_env&&_env.por_conciliar)_estTxt.push('<span class="pc-est" style="color:#E8B34B" title="No se sabe si el último correo salió. El Master revisa «Elementos enviados» de reportes@ y usa «Conciliar»">⚠️ Envío sin confirmar</span>');
     if(_estTxt.length)html+='<div class="pc-estados">'+_estTxt.join('')+'</div>';
     html+='<div class="pc-botones">';
     html+='<button class="pc-b" data-accion="ver" data-rid="'+rid+'" title="Abrir la vista previa del reporte del cliente">'+gIcon('ver')+'Ver</button>';
     // Recordatorios de pago: salen solos desde Cobranza (sin botón manual).
-    if(r.cierreVigente)html+=(_env&&_env.enviado_at)
+    if(_env&&_env.por_conciliar&&getUsuario().esMaster===true)html+='<button class="pc-b" data-accion="conciliar" data-rid="'+rid+'" title="Resolver el envío sin confirmar después de revisar «Elementos enviados» de reportes@">'+gIcon('correo')+'Conciliar</button>';
+    if(r.cierreVigente&&!(_env&&_env.por_conciliar))html+=(_env&&_env.enviado_at)
       ?'<button class="pc-b" data-accion="remail" data-rid="'+rid+'" title="Volver a enviar el reporte por correo (Reenvío)">'+gIcon('correo')+'Reenviar</button>'
       :'<button class="pc-b pri" data-accion="mail" data-rid="'+rid+'" title="Enviar el reporte por correo (el destino lo decide el servidor: correo de la ficha)">'+gIcon('correo')+'Enviar</button>';
     if(r.clienteWa)html+='<button class="pc-b wa" data-accion="wa" data-rid="'+rid+'" title="Enviar por WhatsApp">'+gIcon('chat')+'WhatsApp</button>';
@@ -1572,6 +1574,7 @@ function renderNomina(){
       if(accion==='ver')verReporte(rid);
       else if(accion==='mail'){_vistaId=rid;enviarEmail();}
       else if(accion==='remail'){_vistaId=rid;enviarEmail('reenvio');}
+      else if(accion==='conciliar'){conciliarEnvio(rid);}
       else if(accion==='rec')enviarRecordatorio(rid,'manual');
       else if(accion==='wa'){_vistaId=rid;enviarWhatsApp();}
     });
@@ -1989,15 +1992,17 @@ function verReporte(id){
   }).catch(function(e){cont.innerHTML='<div style="padding:24px;color:var(--red)">No se pudo armar el reporte: '+hesc(e&&e.message||e)+'</div>';});
 }
 // ── REPORTE-ENVIO-1 (19-12-2026) · ENVÍO POR CORREO DESDE GESTOOR ──────────────────────────────────────────
-// El reporte sale por la Edge `reporte-enviar` (JWT del usuario; Graph desde reportes@contadoor.cl). La BASE valida permiso
-// (Master o analista contable asignado), que el reporte esté CERRADO/PUBLICADO (cierre vigente), los destinatarios (SIEMPRE la
-// ficha del cliente, nunca el navegador) y los duplicados; registra el envío y, solo en REAL, marca el reporte como enviado.
-// Modo PRUEBA (secreto de la Edge): todo va a info@contadoor.cl y el reporte NO cambia. Para apagar: ENVIO_REPORTE_ACTIVO=false.
+// R2 (delta tras STOP de ChatGPT): el navegador pide el envío SOLO con identificadores (reporte, tipo, versión del cierre que vio)
+// + los datos de la vista previa. El SERVIDOR (Edge `reporte-enviar`) comprueba que las cifras cuadren con el cierre VIGENTE, pone
+// empresa/período/plan desde la base y arma el HTML con su copia versionada de reporte-email.js. La BASE valida permiso (Master o
+// analista contable asignado), versión vigente, destinatarios (SIEMPRE la ficha) y duplicados POR CIERRE.
+// «Enviado» = Microsoft aceptó el correo (Graph 202): no confirma la lectura del cliente.
+// Modo PRUEBA (secreto de la Edge): todo va a info@contadoor.cl y el reporte NO cambia. APAGADO (secreto) = el servidor rechaza todo.
 var ENVIO_REPORTE_ACTIVO=true;
 var MSG_ENVIO_PENDIENTE='El envío del reporte por correo está desactivado. Usa «Registrar envío manual» (PDF + Outlook).';
 function _rpFechaHora(iso){var d=new Date(iso);return isNaN(d)?String(iso||''):d.toLocaleString('es-CL',{timeZone:'America/Santiago',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});}
-// Estado del correo por reporte del período: {reporte_id: {enviado_at, ultimo_estado, ultimo_tipo, ultimo_at}}. Solo informa los
-// botones: si la RPC no está instalada o falla, {} (el botón queda en «Enviar» y la BASE decide: REPORTE_YA_ENVIADO → ofrece reenvío).
+// Estado del correo del CIERRE VIGENTE de cada reporte del período: {reporte_id: {cierre_version, enviado_at, ultimo_id, ultimo_estado,
+// ultimo_tipo, ultimo_at, por_conciliar}}. Solo informa los botones: si la RPC falla, {} y la BASE decide al enviar.
 function _rpEnvioEstados(per){
   if(typeof sbFetch!=='function'||!/^\d{4}-\d{2}$/.test(String(per||'')))return Promise.resolve({});
   return sbFetch('rpc/reporte_envio_estados',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_periodo:per})})
@@ -2005,40 +2010,44 @@ function _rpEnvioEstados(per){
     .then(function(filas){var m={};(Array.isArray(filas)?filas:[]).forEach(function(x){if(x&&x.reporte_id!=null)m[String(x.reporte_id)]=x;});return m;})
     .catch(function(){return {};});
 }
-// Llama a la Edge. Devuelve SIEMPRE {ok, prueba, incierto, codigo, mensaje}. Nunca usa la clave anon como Bearer.
-function _rpLlamarEdgeEnvio(reporteId,tipo,html){
+// Datos → JSON simple (fechas a texto, sin funciones): el servidor los revisa y renderiza.
+function _rpDatosParaEnvio(d){return JSON.parse(JSON.stringify(d,function(k,v){return v instanceof Date?v.toISOString():v;}));}
+// Llama a la Edge. Devuelve SIEMPRE {ok, aviso, prueba, incierto, codigo, mensaje}. Nunca usa la clave anon como Bearer.
+//   ok      = Microsoft aceptó + Gestoor lo registró + (REAL) el reporte quedó marcado → éxito completo (verde).
+//   aviso   = Microsoft aceptó pero algo no quedó registrado/marcado → advertencia (ámbar), NO reenviar, avisar al Master.
+//   incierto= no se sabe si salió (red, Microsoft no respondió, ENVIO_INCIERTO o aceptado sin registro) → detener el envío masivo.
+function _rpLlamarEdgeEnvio(reporteId,tipo,version,datos){
   var tok=window._gestoorAccessToken;
   if(!tok)return Promise.resolve({ok:false,codigo:'SIN_SESION',mensaje:'Tu sesión expiró. Vuelve a entrar a Gestoor.'});
   return fetch(SB_URL+'/functions/v1/reporte-enviar',{
     method:'POST',
     headers:{'Authorization':'Bearer '+tok,'apikey':SB_KEY,'Content-Type':'application/json'},
-    body:JSON.stringify({reporte_id:Number(reporteId),tipo:tipo,html:html})
+    body:JSON.stringify({reporte_id:Number(reporteId),tipo:tipo,cierre_version:Number(version),datos:datos})
   }).then(function(res){
     return res.json().catch(function(){return {};}).then(function(d){
       d=d||{};
-      return {ok:d.estado==='enviado',prueba:d.modo==='PRUEBA',incierto:d.estado==='incierto',codigo:d.codigo||null,
-        mensaje:d.mensaje||('No se pudo enviar (HTTP '+res.status+').')};
+      var completo=d.ok===true&&d.aceptado===true&&d.registrado===true;
+      return {ok:completo,aviso:!completo&&d.aceptado===true,prueba:d.modo==='PRUEBA',
+        incierto:d.incierto===true||d.estado==='incierto'||d.codigo==='ENVIO_INCIERTO'||(d.aceptado===true&&d.registrado!==true),
+        codigo:d.codigo||d.discrepancia||null,mensaje:d.mensaje||('No se pudo enviar (HTTP '+res.status+').')};
     });
   }).catch(function(err){
     // La red falló después de pedir el envío: no sabemos si salió → incierto (no reenviar a ciegas).
-    return {ok:false,incierto:true,codigo:'RED',mensaje:'Error de conexión ('+(err&&err.message||err)+'). No sabemos si el correo salió: NO lo reenvíes sin revisar «Elementos enviados» de reportes@.'};
+    return {ok:false,incierto:true,codigo:'RED',mensaje:'Error de conexión ('+(err&&err.message||err)+'). No sabemos si el correo salió: NO lo reenvíes; el Master revisa «Elementos enviados» de reportes@ y concilia.'};
   });
 }
-// Arma el reporte (mismo render que la vista previa) y lo envía. Resuelve {ok, prueba, incierto, codigo, mensaje}; rechaza solo si
-// el reporte no se puede armar (datos incompletos, sin plantilla) — en ese caso NO se llama a la Edge.
-var ENVIO_MAX_HTML=200000;   // igual al tope de la Edge (reporte medido ≈ 28–41 KB)
+// Arma los datos (los mismos de la vista previa) y pide el envío. Rechaza solo si el reporte no se puede armar (datos incompletos,
+// sin plantilla) — en ese caso NO se llama a la Edge.
 function enviarReporteCore(r,tipo){
   tipo=tipo==='reenvio'?'reenvio':'envio';
   if(!ENVIO_REPORTE_ACTIVO)return Promise.reject(new Error(MSG_ENVIO_PENDIENTE));
   if(!r||!/^\d+$/.test(String(r.id)))return Promise.reject(new Error('El reporte aún no está guardado.'));
-  if(!r.cierreVigente)return Promise.reject(new Error('REPORTE_NO_PUBLICADO: ciérralo primero en Contable («🔒 Cerrar reporte»).'));
+  if(!r.cierreVigente||!(Number(r.cierreVigente.version)>=1))return Promise.reject(new Error('REPORTE_NO_PUBLICADO: ciérralo primero en Contable («🔒 Cerrar reporte»).'));
   if(typeof GestoorReporte==='undefined')return Promise.reject(new Error('No se cargó el generador del reporte (reporte-email.js). Recarga la página.'));
   return construirDatosReporte(r).then(function(d){
     if(!d||!d._completo)throw new Error((d&&d.f29Estado==='inconsistente'?'El F29 no cuadra':'El F29 está pendiente')+(d&&d.f29Motivo?': '+d.f29Motivo:'')+'. El reporte no se envía incompleto.');
     if(!GestoorReporte.plantilla(d.plan))throw new Error('No hay plantilla para el plan «'+(d.plan||'sin plan')+'». Revisa el plan en la ficha del cliente.');
-    var html=String(GestoorReporte.render(d));
-    if(html.length>ENVIO_MAX_HTML)throw new Error('El reporte es muy largo ('+Math.round(html.length/1024)+' KB). Avisa a soporte.');
-    return _rpLlamarEdgeEnvio(r.id,tipo,html);
+    return _rpLlamarEdgeEnvio(r.id,tipo,r.cierreVigente.version,_rpDatosParaEnvio(d));
   });
 }
 function _rpToast(txt,ok){
@@ -2047,16 +2056,16 @@ function _rpToast(txt,ok){
   t.textContent=txt;document.body.appendChild(t);setTimeout(function(){t.remove();},5000);
 }
 function _rpConfirmarEnvio(r,tipo){
-  return confirm((tipo==='reenvio'?'¿REENVIAR':'¿Enviar')+' por correo el reporte de '+formatPer(r.periodo)+' a '+(r.clienteNombre||r.rut)+'?\n\n'
+  return confirm((tipo==='reenvio'?'¿REENVIAR':'¿Enviar')+' por correo el reporte de '+formatPer(r.periodo)+' (versión '+r.cierreVigente.version+') a '+(r.clienteNombre||r.rut)+'?\n\n'
     +'Sale desde reportes@contadoor.cl. El destino lo decide el servidor: el correo de la ficha del cliente (máx. 3).\n'
     +'Si Gestoor está en modo PRUEBA, el correo llega solo a info@contadoor.cl.');
 }
 function _rpResultadoEnvio(r,tipo,res){
   if(res.ok){closeVista();_rpToast((res.prueba?'🧪 ':'✅ ')+res.mensaje,true);}
+  else if(res.aviso||res.incierto)alert('⚠️ '+res.mensaje);   // nunca verde si no quedó todo registrado
   else if(res.codigo==='REPORTE_YA_ENVIADO'&&tipo==='envio'){
-    if(confirm('Este reporte ya se envió por correo al cliente.\n\n¿Quieres REENVIARLO? (asunto «Reenvío · …»)'))return enviarEmail('reenvio',true);
+    if(confirm('Esta versión del reporte ya se envió por correo al cliente.\n\n¿Quieres REENVIARLA? (asunto «Reenvío · …»)'))return enviarEmail('reenvio',true);
   }
-  else if(res.incierto)alert('⚠️ '+res.mensaje);
   else _rpToast('❌ No se envió: '+res.mensaje,false);
   cargarReportesSupabase(r.periodo,function(){renderAll();});
 }
@@ -2066,41 +2075,69 @@ function enviarEmail(tipo,yaConfirmado){
   var r=getReportes().find(function(x){return String(x.id)===String(_vistaId);});
   if(!r){alert('Reporte no encontrado.');return;}
   if(!r.cierreVigente){alert('REPORTE_NO_PUBLICADO: ciérralo primero en Contable («🔒 Cerrar reporte»). Solo se envían reportes cerrados y publicados.');return;}
+  if(r.envioCorreo&&r.envioCorreo.por_conciliar){alert('⚠️ El último envío de este reporte quedó sin confirmar. El Master debe revisar «Elementos enviados» de reportes@ y usar «Conciliar» antes de repetirlo.');return;}
   if(!yaConfirmado&&!_rpConfirmarEnvio(r,tipo))return;
   _rpToast('⏳ Enviando el reporte de '+(r.clienteNombre||r.rut)+'…',true);
   return enviarReporteCore(r,tipo).then(function(res){return _rpResultadoEnvio(r,tipo,res);})
     .catch(function(e){_rpToast('❌ No se envió: '+(e&&e.message||e),false);});
 }
-// Envío masivo: SECUENCIAL (uno por uno), solo reportes publicados y sin correo enviado. Los ya enviados se omiten (no se reenvían
-// en masa). Se detiene si un envío queda incierto (no sabemos si salió) para no seguir a ciegas.
+// Conciliar (SOLO Master): resuelve un envío sin confirmar DESPUÉS de revisar «Elementos enviados» de reportes@. No reenvía nada:
+// solo deja registrado si salió o no, quién y cuándo (reporte_envio_conciliar).
+function conciliarEnvio(rid){
+  var r=getReportes().find(function(x){return String(x.id)===String(rid);});
+  var e=r&&r.envioCorreo;
+  if(!e||!e.por_conciliar||!e.ultimo_id){alert('No hay un envío por conciliar en este reporte.');return;}
+  if(getUsuario().esMaster!==true){alert('Solo el Master puede conciliar un envío.');return;}
+  var sal=prompt('Conciliar el envío del reporte de '+(r.clienteNombre||r.rut)+' (intento del '+_rpFechaHora(e.ultimo_at)+').\n\n'
+    +'1) Abre «Elementos enviados» del buzón reportes@contadoor.cl y busca ese correo.\n'
+    +'2) Escribe SALIO si el correo está ahí, o NO SALIO si no está.','');
+  if(sal===null)return;
+  var v=String(sal).trim().toUpperCase().replace('Ó','O');
+  var res=v==='SALIO'?'salio':(v==='NO SALIO'||v==='NO_SALIO')?'no_salio':null;
+  if(!res){alert('Respuesta no válida: escribe SALIO o NO SALIO.');return;}
+  var nota=prompt('Nota de la revisión (mínimo 10 caracteres). Ej.: «Revisé Elementos enviados de reportes@: correo de las 10:42 a la ficha».','Revisé Elementos enviados de reportes@: ');
+  if(nota===null)return;
+  if(String(nota).trim().length<10||String(nota).trim().length>500){alert('La nota debe tener entre 10 y 500 caracteres.');return;}
+  sbFetch('rpc/reporte_envio_conciliar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_envio_id:Number(e.ultimo_id),p_resultado:res,p_nota:String(nota).trim()})})
+    .then(function(x){return x.json().catch(function(){return {};}).then(function(j){
+      if(!x.ok)throw new Error((j&&j.message)||('HTTP '+x.status));
+      _rpToast(res==='salio'?(j.estado_reporte?'✅ Conciliado: salió. Reporte marcado como enviado.':'⚠️ Conciliado: salió, pero el reporte no se marcó ('+(j.estado_reporte_error||'?')+').'):'✅ Conciliado: no salió. Ya se puede volver a enviar.',res!=='salio'||j.estado_reporte===true);
+    });})
+    .catch(function(err){_rpToast('❌ No se pudo conciliar: '+(err&&err.message||err),false);})
+    .then(function(){cargarReportesSupabase(r.periodo,function(){renderAll();});});
+}
+// Envío masivo: SECUENCIAL (uno por uno), solo reportes publicados, sin correo enviado de su versión vigente y sin envíos por conciliar.
+// Los ya enviados se omiten (no se reenvían en masa). Se DETIENE ante cualquier envío incierto o aceptado sin registrar.
 function enviarSeleccionados(){
   if(!ENVIO_REPORTE_ACTIVO){alert(MSG_ENVIO_PENDIENTE);return;}
   var ids=Array.from(document.querySelectorAll('.nomina-chk:checked')).map(function(c){return c.getAttribute('data-id');});
   if(!ids.length){alert('Selecciona al menos un cliente en la nómina.');return;}
   var reps=getReportes().filter(function(r){return ids.indexOf(String(r.id))>=0;});
-  var listos=reps.filter(function(r){return r.cierreVigente&&!(r.envioCorreo&&r.envioCorreo.enviado_at);});
-  var sinPub=reps.filter(function(r){return !r.cierreVigente;}).length, yaEnv=reps.filter(function(r){return r.cierreVigente&&r.envioCorreo&&r.envioCorreo.enviado_at;}).length;
-  if(!listos.length){alert('Ninguno de los seleccionados se puede enviar.'+(sinPub?'\n• '+sinPub+' sin cerrar/publicar en Contable.':'')+(yaEnv?'\n• '+yaEnv+' ya enviado(s): usa «Reenviar» en la fila.':''));return;}
+  var env=function(r){return r.envioCorreo||{};};
+  var listos=reps.filter(function(r){return r.cierreVigente&&!env(r).enviado_at&&!env(r).por_conciliar;});
+  var sinPub=reps.filter(function(r){return !r.cierreVigente;}).length, yaEnv=reps.filter(function(r){return r.cierreVigente&&env(r).enviado_at;}).length;
+  var porConc=reps.filter(function(r){return r.cierreVigente&&!env(r).enviado_at&&env(r).por_conciliar;}).length;
+  var omit=(sinPub?'\n• '+sinPub+' sin cerrar/publicar en Contable.':'')+(yaEnv?'\n• '+yaEnv+' ya enviado(s): usa «Reenviar» en la fila.':'')+(porConc?'\n• '+porConc+' con un envío sin confirmar (el Master concilia).':'');
+  if(!listos.length){alert('Ninguno de los seleccionados se puede enviar.'+omit);return;}
   if(!confirm('Se enviarán por correo '+listos.length+' reporte(s), uno por uno, desde reportes@contadoor.cl.\n'
     +'El destino de cada uno lo decide el servidor (correo de la ficha del cliente). En modo PRUEBA todo va a info@contadoor.cl.'
-    +(sinPub?'\n\nSe omiten '+sinPub+' sin cerrar/publicar en Contable.':'')+(yaEnv?'\nSe omiten '+yaEnv+' ya enviado(s) (usa «Reenviar» en la fila).':'')
-    +'\n\n¿Continuar?'))return;
+    +(omit?'\n\nSe omiten:'+omit:'')+'\n\n¿Continuar?'))return;
   var ok=0, prueba=0, errores=[], detenido=null;
   listos.reduce(function(p,r){return p.then(function(){
     if(detenido)return;
     var nom=r.clienteNombre||r.rut;
     return enviarReporteCore(r,'envio').then(function(res){
       if(res.ok){ok++;if(res.prueba)prueba++;}
-      else if(res.incierto){detenido=nom+': '+res.mensaje;}
+      else if(res.incierto||res.aviso){detenido=nom+': '+res.mensaje;}
       else errores.push(nom+': '+res.mensaje);
     }).catch(function(e){errores.push(nom+': '+(e&&e.message||e));});
   });},Promise.resolve()).then(function(){
     var per=listos[0]&&listos[0].periodo;
     if(per)cargarReportesSupabase(per,function(){renderAll();});else renderAll();
     alert((prueba?'🧪 MODO PRUEBA: los correos fueron SOLO a info@contadoor.cl (no a los clientes).\n\n':'')
-      +'✅ Enviados: '+ok+' de '+listos.length
+      +'✅ Enviados — aceptados por Microsoft y registrados: '+ok+' de '+listos.length
       +(errores.length?'\n\n❌ No enviados ('+errores.length+'):\n• '+errores.join('\n• '):'')
-      +(detenido?'\n\n⚠️ Se DETUVO el envío: '+detenido:''));
+      +(detenido?'\n\n⚠️ Se DETUVO el envío (no se siguió con los demás): '+detenido:''));
   });
 }
 
