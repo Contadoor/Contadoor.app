@@ -1168,7 +1168,7 @@ function renderTabla(){
       // REPORTE-AUTO R3: IVA validado → «🔒 Cerrar reporte» (aquí, en Contable). Cerrado → «🔒 Publicado vN» + «Ver cierre».
       html+=htmlAccionCierre(rep,c,true);
       // Reporte OK: el IVA ya no se edita (la base lo rechaza); el Master usa "Reabrir reporte"
-      if(!rep.listoPanelControl&&!cierreVigenteDe(rep)) html+='<button class="btn-s" onclick="event.stopPropagation();abrirF29(\''+c.rut+'\')">'+gIcon('lapiz')+' Editar</button>';
+      if(!rep.listoPanelControl&&!cierreVigenteDe(rep)&&!siiConectado(c)) html+='<button class="btn-s" onclick="event.stopPropagation();abrirF29(\''+c.rut+'\')">'+gIcon('lapiz')+' Editar</button>';
       // CONT-REAP-1: solo el Master puede reabrir un reporte marcado OK (motivo obligatorio; nunca mueve dinero).
       // R3: con el cierre vigente, primero se reabre el cierre («Ver cierre» → «Reabrir reporte cerrado»).
       if(rep.listoPanelControl&&u.esMaster&&!cierreVigenteDe(rep)){
@@ -1275,7 +1275,7 @@ function renderTabla(){
       // REPORTE-AUTO R3: el cierre del reporte va aquí (después de validar el IVA) → MiContadoor + Pagos (obligación F29)
       html+=htmlAccionCierre(rep,c,false);
       if(rep.listoPanelControl&&!cierreVigenteDe(rep)) html+='<span style="font-size:11px;color:#064e3b;font-weight:600">'+gIcon('check')+' Reporte contable OK</span>';
-      if(!rep.listoPanelControl&&!cierreVigenteDe(rep)) html+='<button class="btn-s" onclick="abrirF29(\''+c.rut+'\')">'+gIcon('lapiz')+' Editar IVA</button>';
+      if(!rep.listoPanelControl&&!cierreVigenteDe(rep)&&!siiConectado(c)) html+='<button class="btn-s" onclick="abrirF29(\''+c.rut+'\')">'+gIcon('lapiz')+' Editar IVA</button>';
     }
     // ── B19: Acciones financieras (RPC exclusivo, no PATCH directo) ────────
     if(oblig&&rep.listoPanelControl){
@@ -4446,15 +4446,17 @@ function pendientesValidarIva(rut, a){
   if(d.debito==null||d.credito==null||d.ppm==null||d.remanenteAnterior==null) pend.push('Faltan montos del F29 (débito, crédito, remanente o PPM).');
   var vistos={}; return pend.filter(function(t){ if(!t||vistos[t]) return false; vistos[t]=1; return true; });
 }
-function validarIvaDesdeTarjeta(rut, a, btn){
-  var x=_cf29Ctx(rut), d=(a&&a.validar)||{};
+function validarIvaDesdeTarjeta(rut, a, btn, op){
+  // op (19-12, lápiz del PPM con IVA validado): {d: montos a validar, sinConfirmar, motivo} → revalida en el mismo paso.
+  op=op||{};
+  var x=_cf29Ctx(rut), d=op.d||(a&&a.validar)||{};
   var pend=pendientesValidarIva(rut, a);
   if(pend.length){ alert('No se puede validar el IVA de '+x.mes+':\n\n• '+pend.join('\n• ')); return Promise.resolve(false); }
   var b=buildBorradorF29(x.rep, x.c, x.periodo);
   var patch=IvaValidacion.patchReporte({debito:d.debito, credito:d.credito, remanenteAnterior:d.remanenteAnterior, postergado:false,
     ppmBase:d.ppmBase, ppmTasa:d.ppmTasa, ppm:d.ppm, retHon:d.retHon, otrosImp:b.otrosImp, obs:((x.rep.f29||{}).obs)||null});
   var ivaPagar=Math.max(0, d.debito-d.credito-d.remanenteAnterior);
-  if(!confirm('Validar el IVA de '+x.mes+' · '+(x.c.razonSocial||x.c.razon||rut)+'\n\n'
+  if(!op.sinConfirmar&&!confirm('Validar el IVA de '+x.mes+' · '+(x.c.razonSocial||x.c.razon||rut)+'\n\n'
     +'Débito '+ff(d.debito)+' − crédito '+ff(d.credito)+' − remanente '+ff(d.remanenteAnterior)+' = IVA a pagar '+ff(ivaPagar)
     +(patch.iva_remanente_sig>0?' (queda remanente '+ff(patch.iva_remanente_sig)+')':'')+'\nPPM '+ff(d.ppm)+' · retención honorarios '+ff(d.retHon)
     +'\n\nQueda validado con tu nombre y el flujo pasa a «Reporte».')) return Promise.resolve(false);
@@ -4463,6 +4465,7 @@ function validarIvaDesdeTarjeta(rut, a, btn){
   // R4 (RA-H2): valida el SERVIDOR (reporte_validar_iva); «patch» es solo la vista previa mostrada arriba.
   var cuerpoVal=IvaValidacion.cuerpoValidar(x.rep.id,{debito:d.debito, credito:d.credito, postergado:false, ppmBase:d.ppmBase, ppmTasa:d.ppmTasa, ppm:d.ppm, retHon:d.retHon,
     otrosImp:b.otrosImp, obs:((x.rep.f29||{}).obs)||null});
+  if(op.motivo) cuerpoVal.p_motivo_diferencia=op.motivo;
   return validarIvaServidor(cuerpoVal).then(function(resG){
     var fila=resG&&resG.fila;
     if(!fila||typeof fila!=='object'||!fila.id){
@@ -4500,11 +4503,20 @@ function validarIvaDesdeTarjeta(rut, a, btn){
 function guardarPPMDesdeTarjeta(rut, o, a, btn, err){
   var x=_cf29Ctx(rut), d=(a&&a.validar)||{};
   err=err||function(t){alert(t);};
-  if(x.rep&&x.rep.estadoContable==='completado'){ err('El IVA de '+x.mes+' ya está validado: para cambiar el PPM el Master reabre el reporte.'); return Promise.resolve(false); }
   if(a&&a.filaLeida===false){ err('No se pudo leer el Pre-IVA guardado: recarga la página.'); return Promise.resolve(false); }
   var u=getUsuario();
   var ed=o?PreIvaF29.edicionPPMDesdeForm(Object.assign({},o,{por:u.nombre||u.email||null,at:new Date().toISOString()}),{calculado:d.ppmCalculado||0,tasaCalculada:d.tasaCalculada||0}):null;
   var P=PreIvaF29.aplicarEdicionPPM(d.ppmBaseRaw!=null?d.ppmBaseRaw:d.ppmBase, d.tasaCalculada||0, ed);
+  // 19-12 (Luciano, Centauri): con el IVA ya validado, el lápiz guarda el PPM nuevo y VALIDA DE NUEVO en el mismo paso
+  // (RPC reporte_validar_iva: queda una nueva validación con nombre, hora y motivo «PPM editado a mano en Contable»).
+  if(x.rep&&x.rep.estadoContable==='completado'){
+    if(Math.round(P.ppm)===Math.round(d.ppm||0)){ _cf29Refrescar(rut); return Promise.resolve(true); }
+    if(!confirm('El IVA de '+x.mes+' ya está validado.\n\nSe cambia el PPM de '+ff(d.ppm||0)+' a '+ff(P.ppm)+' y el IVA queda validado de nuevo con tu nombre. ¿Continuar?')){ err('No se cambió el PPM.'); return Promise.resolve(false); }
+    var nd=Object.assign({},d,{ppm:Math.round(P.ppm), ppmTasa:ed&&ed.tasa!=null?Number(ed.tasa):d.ppmTasa, edicionPPM:ed});
+    return validarIvaDesdeTarjeta(rut, a, btn, {d:nd, sinConfirmar:true, motivo:'PPM editado a mano en Contable'+(u.nombre?' por '+u.nombre:'')}).then(function(ok){
+      if(!ok) err('No se cambió el PPM.'); return ok;
+    });
+  }
   var filaH=IvaValidacion.filaHistorial({clienteRut:rut, periodo:x.periodo, debito:d.debito||0, credito:d.credito||0, remanente:d.remanenteAnterior,
     f29:d.ivaPagar==null?null:d.ivaPagar+P.ppm, ppm:P.ppm, tasaPpm:ed&&ed.tasa!=null?Number(ed.tasa):d.tasaCalculada,
     netoVentas:d.netoVentas, netoCompras:d.netoCompras, porTipoVentas:d.porTipoVentas, porTipoCompras:d.porTipoCompras,
@@ -5281,7 +5293,7 @@ function _siiF29MostrarMensaje(tipo, texto){
 <script src="../pre-iva/sii-cartapra.js?v=20261119c"></script>
 <script src="../pre-iva/iva-validacion.js?v=20261120r4"></script>   <!-- R4: «Validar IVA» = RPC reporte_validar_iva (+ preiva_historial) -->
 <script src="../pre-iva/ppm-cobertura.js?v=20261119b"></script>
-<script src="calculo-f29.js?v=20261219b"></script>
+<script src="calculo-f29.js?v=20261219c"></script>
 <script src="cierre-reporte.js?v=2026112004"></script>   <!-- REPORTE-AUTO R4: «🔒 Cerrar reporte» en Contable (después de «Validar IVA») -->
 <script src="../clientes/sii-cartapra.js"></script>
 <script src="../notifications.js"></script>
