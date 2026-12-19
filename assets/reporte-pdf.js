@@ -19,6 +19,8 @@
       // overflow:hidden/clip del marco redondeado recorta contenido al paginar en Chrome: se libera solo al imprimir.
       '.rp-pdf table{overflow:visible!important}' +
       '.rp-pdf a{text-decoration:none}' +
+      // Sombras del estilo vidrio (19-12): Chrome las rasteriza como rectángulos oscuros al imprimir → se quitan solo en el PDF.
+      '.rp-pdf *{box-shadow:none!important}' +
     '}';
 
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
