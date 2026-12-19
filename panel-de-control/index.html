@@ -1862,7 +1862,12 @@ function _construirDatosReporte(r,antPer){
     }
     return {iva:ivaInfo,ppmAcumulado:ppmAcumulado,periodo:formatPer(per),contacto:(c.contacto||'').split(' ')[0]||'equipo',empresa:c.razon||r.clienteNombre||r.rut,modalidad:modalidad,plan:c.plan||'',
       diasVence:dias,fechaVence:sinFecha?'':diaVence+' de '+MESES[fVence.getMonth()].toLowerCase(),fechas:fechas,
-      aviso:{diaPostergar:10,diaCot:cfg.prevL,horaCot:'13:40',fechaIva:cfg.f29Ok?(cfg.f29L+' de '+MESES[sig.m-1].toLowerCase()):''},f29Ok:cfg.f29Ok,f29Estado:f29.estado,f29Motivo:f29.motivo,_completo:(f29.estado==='ok'||f29.estado==='no_aplica'),
+      aviso:(function(){
+        // 19-12: fechas reales del mes de pago. Postergar (DNP): día 10 → si es inhábil, hábil ANTERIOR. Pago Previred: día de config → hábil ANTERIOR.
+        var fPost=_rpFechaAnt(sig.y,sig.m,10), fCot=_rpFechaAnt(sig.y,sig.m,cfg.prevL), fI=_rpFechaSig(sig.y,sig.m,cfg.f29L);
+        var txt=function(d){return d.getDate()+' de '+MESES[d.getMonth()].toLowerCase();};
+        return {diaPostergar:fPost.getDate(),diaCot:fCot.getDate(),horaCot:'13:40',fechaIva:cfg.f29Ok?txt(fI):'',fechaPostergar:txt(fPost),fechaCot:txt(fCot)};
+      })(),f29Ok:cfg.f29Ok,f29Estado:f29.estado,f29Motivo:f29.motivo,_completo:(f29.estado==='ok'||f29.estado==='no_aplica'),
       items:items.filter(function(i){return i.monto>0;}),deuda:null,tip:tip,anexo:anexo,historial:historial,remuneraciones:remu,_avisoSocios:avisoSocios,
       analista:analista,asesores:asesores,revisor:revisor,
       _email:c.email||r.clienteEmail||'',_emailAsesor:emailAsesor,_total:totalAct};
