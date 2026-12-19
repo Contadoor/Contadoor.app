@@ -65,6 +65,7 @@
           montar();
         },
         guardarPPM: function (o, a) { FILA[0] = Object.assign({}, FILA[0] || { periodo: '2026-10' }, { sii_detalle: { ppm_editado: o ? PreIvaF29.edicionPPMDesdeForm(o, { calculado: a.validar.ppmCalculado, tasaCalculada: a.validar.tasaCalculada }) : null } }); montar(); },
+        guardarIU: function (monto) { REP.iuSii = monto; REP.iuSiiActualizadoPor = 'Analista Ficticia · manual Contable'; REP.iuSiiActualizadoAt = new Date().toISOString(); montar(); },
         remanenteManual: function () { alert('DEMO: aquí se pide el cód. 77 y el motivo (RPC registrar_remanente_anterior_manual).'); }
       } });
   }

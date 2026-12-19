@@ -86,11 +86,16 @@
     var nBte = bte ? (num(bte.documentos) || 0) : 0;
     var honSub = 'Boletas de honorarios recibidas' + (nBte > 0 ? ' + ' + nBte + (nBte === 1 ? ' BTE emitida' : ' BTE emitidas') + ' (servicios de terceros)' : ' + BTE (servicios de terceros)');
     var honDet = retRec != null && retBte != null && retBte > 0 ? 'Honorarios ' + pesos(retRec) + ' + BTE ' + pesos(retBte) : null;
-    // Impuesto único de trabajadores: siempre desde RR. HH.
-    var iu = null, iuOrigen = 'RR. HH.', iuNota = null;
-    if (o.tieneRrhh === false) { iu = 0; iuNota = 'No aplica: el cliente no tiene RR. HH. en Gestoor'; }
-    else if (num(o.iuSii) != null) { iu = num(o.iuSii); iuNota = o.iuAt ? 'Informado por RR. HH. el ' + fechaCorta(o.iuAt) : 'Informado por RR. HH.'; }
-    else faltas.push('impuesto único de trabajadores (RR. HH. aún no lo informa)');
+    // Impuesto único de trabajadores: desde RR. HH. o ingresado a mano en Contable (19-12: lápiz en la línea; vale también
+    // para clientes sin RR. HH. en Gestoor, p. ej. remuneraciones en BUK / Zenda).
+    var iu = null, iuOrigen = 'RR. HH.', iuNota = null, iuManual = /·\s*manual Contable\s*$/.test(String(o.iuPor || ''));
+    if (num(o.iuSii) != null) {
+      iu = num(o.iuSii);
+      if (iuManual) { iuOrigen = 'Ingresado a mano'; iuNota = 'Ingresado a mano en Contable' + (o.iuAt ? ' el ' + fechaCorta(o.iuAt) : ''); }
+      else iuNota = o.iuAt ? 'Informado por RR. HH. el ' + fechaCorta(o.iuAt) : 'Informado por RR. HH.';
+    }
+    else if (o.tieneRrhh === false) { iu = 0; iuNota = 'No aplica: el cliente no tiene RR. HH. en Gestoor (si tiene trabajadores, ingrésalo con el lápiz)'; }
+    else faltas.push('impuesto único de trabajadores (RR. HH. aún no lo informa: puedes ingresarlo con el lápiz)');
 
     var L = out.lineas, faltaDeb = debito == null, faltaCred = credito == null;
     L.push({ id: 'debito', op: '', label: 'Débito fiscal', sub: 'IVA de tus ventas', valor: faltaDeb ? null : R.debito, origen: origenSii, falta: faltaDeb ? 'ventas del SII' : null });
@@ -105,11 +110,11 @@
     var ppmSub = R.ppmEditado ? F.etiquetaPPMEditado(R) + (R.ppmMotivo ? ' · Motivo: ' + R.ppmMotivo : '')
       : 'Base ' + pesos(R.ppmBase) + ' (neto + exento' + (hz.esMesActual ? ', proyectada al cierre' : '') + ') × tasa ' + tasaTxt(R.tasa) + '% (' + tasaOrigen + ')';
     var faltaPpm = !(T.tasa > 0) && !ed;
-    L.push({ id: 'ppm', op: '+', label: 'PPM', sub: ppmSub, valor: faltaPpm || faltaDeb ? null : R.ppm, origen: R.ppmEditado ? 'Editado con motivo' : origenSii + ' × tasa', falta: faltaPpm ? 'tasa PPM' : faltaDeb ? 'ventas del SII' : null,
-      editado: R.ppmEditado, nota: (R.ppmAvisos || []).length ? 'PPM no definitivo: ' + R.ppmAvisos.join(' · ') : null, tasaSii: COB && U ? COB.textoTasa(U) : null, tasaU: U || null });
+    L.push({ id: 'ppm', op: '+', label: 'PPM', sub: ppmSub, valor: faltaPpm || faltaDeb ? null : R.ppm, origen: R.ppmEditado ? 'Editado a mano' : origenSii + ' × tasa', falta: faltaPpm ? 'tasa PPM' : faltaDeb ? 'ventas del SII' : null,
+      editado: R.ppmEditado, editable: 'ppm', nota: (R.ppmAvisos || []).length ? 'PPM no definitivo: ' + R.ppmAvisos.join(' · ') : null, tasaSii: COB && U ? COB.textoTasa(U) : null, tasaU: U || null });
     if (COB && PP) out.cobertura = COB.cobertura({ meses: PP.sii.meses, siiEstado: PP.sii.estado, periodo: per, ppmMes: faltaPpm || faltaDeb ? 0 : R.ppm, baseMes: R.ppmBase, renta: PP.renta });
     L.push({ id: 'honorarios', op: '+', label: 'Retención de honorarios', sub: honSub, valor: retHon, origen: origenSii, falta: retHon == null ? (retRec == null ? 'honorarios del SII' : 'BTE del SII') : null, nota: honDet });
-    L.push({ id: 'iu', op: '+', label: 'Impuesto único trabajadores', sub: iuNota || 'Impuesto único de 2ª categoría', valor: iu, origen: iuOrigen, falta: iu == null ? 'RR. HH. pendiente' : null });
+    L.push({ id: 'iu', op: '+', label: 'Impuesto único trabajadores', sub: iuNota || 'Impuesto único de 2ª categoría', valor: iu, origen: iuOrigen, editado: iuManual, editable: 'iu', falta: iu == null ? 'RR. HH. pendiente' : null });
     out.total = faltas.length ? null : F.totalF29(R, retHon, iu);
     // 19-11 (Luciano): lo que escribe «✅ Validar IVA» (pesos enteros, como el F29). El remanente que se escribe es el de Contable
     // (la base lo revisa contra public.remanente_anterior); el del SII solo se contrasta (IvaValidacion.remanenteValidacion).
@@ -179,6 +184,10 @@
       '.cf29-or.ed{border-color:rgba(255,200,90,.6);color:#FFC85A}',
       '.cf29-tabla tr.tot td{background:rgba(146,72,147,.10)}',
       '.cf29-falta{color:#FFC85A;font-weight:600;font-size:11.5px}',
+      '.cf29-lapiz{margin-left:8px;padding:2px 6px;border-radius:7px;border:1px solid rgba(199,123,201,.45);background:transparent;cursor:pointer;font-size:12px;line-height:1;vertical-align:middle;opacity:.8}',
+      '.cf29-lapiz:hover{opacity:1;background:rgba(146,72,147,.25)}',
+      '.cf29-ined{display:flex;gap:6px;justify-content:flex-end;align-items:center}.cf29-ined input{width:130px;text-align:right;padding:5px 8px;border-radius:8px;border:1px solid #924893;background:rgba(0,0,0,.25);color:inherit;font:inherit}',
+      '.cf29-ined .cf29-btn{padding:5px 9px}.cf29-hint{font-size:10.5px;font-weight:400;opacity:.7;margin-top:4px}',
       '.cf29-tabla .bq{display:block;color:#F5C2BB;font-size:10.5px;margin-top:3px;line-height:1.4;font-weight:600}',
       '.cf29-bloq{margin:0 0 10px;padding:9px 12px;border-radius:10px;border:1px solid rgba(224,122,110,.5);background:rgba(224,122,110,.10);color:#F5C2BB;font-size:12px;line-height:1.5;font-weight:600}',
       '.cf29-fin td{border-top:2px solid #924893;border-bottom:0;padding-top:10px}.cf29-fin .l{font:800 13px var(--g-titulo,Montserrat,sans-serif)}.cf29-fin td.v{font-size:16px;color:#F3E9F4}',
@@ -193,8 +202,6 @@
       'button.cf29-btn{cursor:pointer}.cf29-acc{display:flex;gap:8px;flex-wrap:wrap;align-items:center}',
       '.cf29-sig{display:inline-flex;align-items:center;min-height:32px;padding:0 14px;border-radius:999px;border:1px solid rgba(70,214,154,.5);color:#46D69A;font-weight:700;font-size:12px}',
       '.cf29-nov{margin:10px 0 0;padding:8px 12px;border-radius:10px;border:1px solid rgba(224,122,110,.45);background:rgba(224,122,110,.08);color:#F5C2BB;font-size:11.5px;line-height:1.5}.cf29-nov ul{margin:4px 0 0;padding-left:18px}',
-      '.cf29-ppmed{margin:10px 0 0;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,200,90,.45);background:rgba(255,200,90,.06);display:grid;gap:8px;font-size:12px}',
-      '.cf29-ppmed label{display:grid;gap:3px}.cf29-ppmed label span{color:#C9A8CC;font-size:11px}.cf29-ppmed input{min-height:34px;border-radius:9px;border:1px solid #6B4672;background:rgba(0,0,0,.25);color:#F3E9F4;padding:0 10px;font:500 13px Inter,sans-serif}',
       '.cf29-err{color:#F5C2BB;font-weight:600;font-size:11.5px}',
       '@media (max-width:560px){.cf29{padding:12px}.cf29-tabla td{padding:6px 4px}.cf29-pie{flex-direction:column;align-items:stretch}.cf29-acc{flex-direction:column;align-items:stretch}.cf29-btn{justify-content:center}}'
     ].join('\n');
@@ -208,6 +215,8 @@
     t.appendChild(el('small', null, a && a.datosAlTxt ? 'Datos del SII al ' + a.datosAlTxt + ' (hora de Chile) · período contable: aquí se valida el IVA' : 'Período contable: aquí se valida el IVA'));
     hd.appendChild(t); box.appendChild(hd);
     var ESPERA = 'Esperando datos del SII (próxima sincronización 10:00/17:00): el IVA se valida cuando Cartapra traiga el período.';
+    var acc = op.acciones || {}, valOk = !!(val && val.validado);
+    function puedeEditar(k) { return !valOk && a && a.conectado && (k === 'ppm' ? !!acc.guardarPPM : !!acc.guardarIU); }
     if (!a) box.appendChild(el('div', op.conectada ? 'cf29-nov' : 'cf29-nota', op.conectada ? ESPERA : 'No se pudieron leer los datos del SII para calcular el F29.'));
     else if (!a.conectado && op.conectada) box.appendChild(el('div', 'cf29-nov', ESPERA));
     else if (!a.conectado) box.appendChild(el('div', 'cf29-nota', 'Esta empresa aún no está conectada al SII: el cálculo aparece cuando Cartapra traiga sus datos. Mientras tanto, valida el IVA con «Revisar / Validar IVA».'));
@@ -224,7 +233,13 @@
         if (x.tasaU && COB) { var ts = el('span'); COB.pintarTasa(ts, x.tasaU); td.appendChild(ts); }   // «Tasa usada en el último F29: X % (mes, según SII)»
         if (x.origen) td.appendChild(el('span', 'cf29-or' + (x.editado ? ' ed' : ''), x.origen));
         tr.appendChild(td);
-        var v = el('td', 'v'); if (x.falta) v.appendChild(el('span', 'cf29-falta', 'Falta: ' + x.falta)); else v.textContent = pesos(x.valor);
+        var v = el('td', 'v'); if (x.falta) v.appendChild(el('span', 'cf29-falta', 'Falta: ' + x.falta)); else v.appendChild(doc.createTextNode(pesos(x.valor)));
+        if (x.editable && puedeEditar(x.editable)) {
+          var bl = el('button', 'cf29-lapiz', '✏️'); bl.type = 'button'; bl.setAttribute('data-cf29', 'editar-' + x.editable);
+          bl.title = x.editable === 'ppm' ? 'Editar el PPM (monto, o tasa escribiendo «%»)' : 'Editar el impuesto único';
+          (function (linea, celda) { bl.onclick = function () { editarEnLinea(celda, linea, a, acc); }; })(x, v);
+          v.appendChild(bl);
+        }
         tr.appendChild(v); body.appendChild(tr);
       });
       var fin = el('tr', 'cf29-fin'); fin.appendChild(el('td', 'op', '='));
@@ -243,7 +258,7 @@
     est.appendChild(icono(v.validado ? 'check' : 'reloj', v.validado ? 'cf29-ver' : 'cf29-ama')); est.appendChild(doc.createTextNode(v.texto));
     pie.appendChild(est);
     // 19-11 (Luciano): el IVA del PERÍODO CONTABLE se valida AQUÍ (ya no en el Pre-IVA, que es el estimado del mes en curso).
-    var acc = op.acciones || {}, accBox = el('div', 'cf29-acc');
+    var accBox = el('div', 'cf29-acc');
     if (v.validado) {
       accBox.appendChild(el('span', 'cf29-sig', 'Siguiente: ' + (op.siguiente || 'Reporte')));
     } else if (a && a.conectado) {
@@ -253,9 +268,6 @@
         bm.title = 'Cód. 77 del F29 de ' + rv.bloqueo.mesAnterior + ' + motivo obligatorio (solo el analista contable asignado o el Master)';
         bm.onclick = function () { acc.remanenteManual(a, bm); }; accBox.appendChild(bm);
       }
-      var bp = el('button', 'cf29-btn sec', 'Editar PPM'); bp.type = 'button'; bp.setAttribute('data-cf29', 'editar-ppm');
-      bp.disabled = !acc.guardarPPM; bp.title = 'Cambia la tasa o el monto del PPM con motivo (queda registrado)';
-      bp.onclick = function () { abrirEdicionPPM(box, a, acc); }; accBox.appendChild(bp);
       var bv = el('button', 'cf29-btn', '✅ Validar IVA de ' + mesTxt(op.periodo)); bv.type = 'button'; bv.setAttribute('data-cf29', 'validar');
       bv.disabled = !!bloq.length || !acc.validar;
       bv.title = bloq.length ? 'No se puede validar: ' + bloq.join(' · ') : 'Valida el IVA del período, lo pasa al reporte y avanza el flujo';
@@ -268,31 +280,44 @@
     }
     slot.appendChild(box);
   }
-  // «Editar PPM» con motivo (misma regla y validación del Pre-IVA, f29-formula.js). Lo guarda Contable (acciones.guardarPPM) en
-  // preiva_historial.sii_detalle.ppm_editado / ppm / tasa_ppm, igual que antes el Pre-IVA.
-  function abrirEdicionPPM(box, a, acc) {
-    var prev = box.querySelector('.cf29-ppmed'); if (prev) { prev.remove(); return; }
-    var e = (a.validar && a.validar.edicionPPM) || {}, f = el('div', 'cf29-ppmed');
-    f.appendChild(el('b', null, 'Editar PPM · calculado ' + pesos(a.validar.ppmCalculado) + ' con tasa ' + tasaTxt(a.validar.tasaCalculada) + '%'));
-    function campo(lbl, id, val, ph) { var l = el('label'); l.appendChild(el('span', null, lbl)); var i = el('input'); i.type = 'text'; i.id = id; i.value = val == null ? '' : String(val); i.placeholder = ph || ''; l.appendChild(i); f.appendChild(l); return i; }
-    var iT = campo('Nueva tasa PPM (%)', 'cf29-ed-tasa', e.tasa != null ? String(e.tasa).replace('.', ',') : '', 'Vacío = la tasa calculada');
-    var iM = campo('o monto del PPM ($)', 'cf29-ed-monto', e.monto, 'Vacío = base × tasa');
-    var iR = campo('Motivo (obligatorio)', 'cf29-ed-motivo', e.motivo || '', 'Ej.: tasa nueva informada por el SII');
-    var er = el('div', 'cf29-err'); er.hidden = true; f.appendChild(er);
-    var fila = el('div', 'cf29-acc'), bg = el('button', 'cf29-btn', 'Guardar PPM'), bc = el('button', 'cf29-btn sec', 'Cancelar');
-    bg.type = bc.type = 'button'; bg.setAttribute('data-cf29', 'guardar-ppm');
-    bg.onclick = function () {
-      var o = { tasa: iT.value, monto: iM.value, motivo: iR.value }, msg = F.validarEdicionPPM(o);
-      if (msg) { er.textContent = msg; er.hidden = false; return; }
-      er.hidden = true; acc.guardarPPM(o, a, bg, function (t) { er.textContent = t; er.hidden = false; });
-    };
-    bc.onclick = function () { f.remove(); };
-    fila.appendChild(bg); fila.appendChild(bc);
-    if (e && (e.tasa != null || e.monto != null)) { var bq = el('button', 'cf29-btn sec', 'Volver al calculado'); bq.type = 'button';
-      bq.onclick = function () { acc.guardarPPM(null, a, bq, function (t) { er.textContent = t; er.hidden = false; }); }; fila.appendChild(bq); }
-    f.appendChild(fila);
-    var pie = box.querySelector('.cf29-pie'); box.insertBefore(f, pie);
-    iT.focus && iT.focus();
+  // 19-12 (Luciano): editar directo en la línea (lápiz) — solo PPM e impuesto único. Sin motivo obligatorio:
+  // queda registrado quién y cuándo (PPM: sii_detalle.ppm_editado; IU: RPC actualizar_iu_contable «· manual Contable»).
+  // PPM: se escribe el monto en pesos, o la tasa terminada en «%» (ej. 1,25%). Vacío en PPM = volver al calculado.
+  function leerEdicion(tipo, raw) {
+    var t = String(raw == null ? '' : raw).trim();
+    if (tipo === 'ppm') {
+      if (t === '') return { volver: true };
+      if (/%$/.test(t)) { var ta = t.replace(/%$/, '').trim().replace(',', '.'); if (!/^\d+(\.\d+)?$/.test(ta) || Number(ta) > 10) return { error: 'La tasa debe ser un número entre 0 y 10 (ej.: 1,25%).' }; return { tasa: ta }; }
+    }
+    var m = t.replace(/[$\s.]/g, '');
+    if (!/^\d+$/.test(m)) return { error: tipo === 'ppm' ? 'Escribe el monto en pesos (sin decimales) o la tasa con % (ej.: 1,25%).' : 'Escribe el monto en pesos, sin decimales (0 si no corresponde).' };
+    return { monto: Number(m) };
+  }
+  function editarEnLinea(celda, x, a, acc) {
+    if (celda.querySelector('.cf29-ined')) return;
+    var antes = Array.prototype.slice.call(celda.childNodes);
+    celda.textContent = '';
+    var w = el('div', 'cf29-ined'), inp = el('input'); inp.type = 'text'; inp.inputMode = 'decimal';
+    inp.value = x.valor == null ? '' : String(x.valor);
+    inp.setAttribute('aria-label', x.label); inp.placeholder = x.editable === 'ppm' ? 'monto o 1,25%' : 'monto';
+    var ok = el('button', 'cf29-btn', '✓'), no = el('button', 'cf29-btn sec', '✕'), er = el('div', 'cf29-err'); er.hidden = true;
+    ok.type = no.type = 'button'; ok.title = 'Guardar'; no.title = 'Cancelar'; ok.setAttribute('data-cf29', 'guardar-' + x.editable);
+    w.appendChild(inp); w.appendChild(ok); w.appendChild(no); celda.appendChild(w); celda.appendChild(er);
+    if (x.editable === 'ppm' && x.editado) celda.appendChild(el('div', 'cf29-hint', 'Déjalo vacío y guarda para volver al calculado.'));
+    function cancelar() { celda.textContent = ''; antes.forEach(function (n) { celda.appendChild(n); }); }
+    function falla(t) { er.textContent = t; er.hidden = false; ok.disabled = false; inp.disabled = false; }
+    function guardar() {
+      var e = leerEdicion(x.editable, inp.value);
+      if (e.error) return falla(e.error);
+      er.hidden = true; ok.disabled = true; inp.disabled = true;
+      if (x.editable === 'ppm') {
+        var o = e.volver ? null : { tasa: e.tasa != null ? e.tasa : '', monto: e.monto != null ? String(e.monto) : '', motivo: 'Editado en Contable' };
+        acc.guardarPPM(o, a, ok, falla);
+      } else acc.guardarIU(e.monto, a, ok, falla);
+    }
+    ok.onclick = guardar; no.onclick = cancelar;
+    inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); guardar(); } else if (ev.key === 'Escape') { ev.preventDefault(); cancelar(); } });
+    inp.focus && inp.focus(); inp.select && inp.select();
   }
 
   var seq = 0;
@@ -306,7 +331,7 @@
       if (slot.getAttribute('data-seq') !== String(n) || !slot.isConnected) return;
       var sii = x[0], pv = x[1], c = op.cliente || {}, rep = op.rep || {};
       var a = sii.estado === 'ok' && sii.raw ? armar({ raw: sii.raw, remContable: op.remContable, fila: pv.fila, hist: pv.hist, fichaTasa: c.ppmTasaDefault,
-        tieneRrhh: c.tieneRrhh, iuSii: rep.iuSii, iuAt: rep.iuSiiActualizadoAt, periodo: op.periodo, hoy: new Date(), estadoContable: rep.estadoContable, ppm: x[2], conectada: op.conectada }) : null;
+        tieneRrhh: c.tieneRrhh, iuSii: rep.iuSii, iuAt: rep.iuSiiActualizadoAt, iuPor: rep.iuSiiActualizadoPor, periodo: op.periodo, hoy: new Date(), estadoContable: rep.estadoContable, ppm: x[2], conectada: op.conectada }) : null;
       if (a) { a.fila = pv.fila; a.filaLeida = pv.estado === 'ok'; a.clienteRut = op.rut; }
       if (a && pv.estado !== 'ok' && a.bloqueosValidar) a.bloqueosValidar.push('No se pudo leer el Pre-IVA guardado del período (PPM editado): recarga la página.');
       if (a && pv.estado !== 'ok') a.notas.push('No se pudo leer el Pre-IVA guardado: la tasa PPM sale de la ficha del cliente y no se ve si el PPM fue editado.');
@@ -314,7 +339,7 @@
     });
   }
 
-  var api = { armar: armar, estadoValidacion: estadoValidacion, leerPreiva: leerPreiva, montar: montar, pesos: pesos,
+  var api = { armar: armar, leerEdicion: leerEdicion, estadoValidacion: estadoValidacion, leerPreiva: leerPreiva, montar: montar, pesos: pesos,
     _limpiarCache: function () { cacheHist = {}; } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   raiz.ContableCalculoF29 = api;
