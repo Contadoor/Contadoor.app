@@ -751,7 +751,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
 <script src="../assets/remanente-anterior.js"></script>
 <script src="../supabase.js"></script>
 <script src="../assets/vencimientos.js?v=20261219"></script>   <!-- 19-12: fechas reales (feriados) en el reporte -->
-<script src="../reporte-email.js?v=2026121902"></script>   <!-- 19-12: últimos meses en tabla -->
+<script src="../reporte-email.js?v=2026121903"></script>   <!-- 19-12: últimos meses con estado -->
 <script src="../assets/reporte-pdf.js?v=2026121901"></script>
 <script src="envio-manual.js"></script>
 <!-- REPORTE-AUTO R3: el cierre se hace en Contable; el Panel solo lee reportes_cierres para mostrar «🔒 Publicado» -->
@@ -1693,6 +1693,22 @@ function _rpPeriodoConfig(per){
 }
 function _rpNum(v){return Number(v)||0;}
 function _rpDonde(txt){var t=String(txt||'').toLowerCase();if(/previred|cotiz|afp|salud/.test(t))return 'Previred';if(/tgr|tesorer/.test(t))return 'tgr.cl';return 'sii.cl';}
+// 19-12 (Luciano): columna «Estado» de «Tus últimos meses». Solo afirma lo que consta:
+//  · Pagado    → pago registrado en Gestoor (Conciliación) o informado por Previred; F29 en 0 cuenta como pagado.
+//  · Pendiente → obligación con saldo, giro TGR o Previred informa cotizaciones impagas.
+//  · Postergado→ IVA postergado (Gestoor o señal del F29).
+//  · Declarado → el F29 está declarado en el SII pero no hay registro del pago (Cartapra no informa pagos).
+//  · —         → sin información.
+function _rpPreviredPagos(c,periodos){ return Promise.resolve({}); } // se conecta cuando Previred quede guardado por empresa
+function _rpEstadoMes(sii,cot,h){
+  var p=sii&&sii.pago, f=sii&&sii.f29, tieneCot=h&&h.cot>0;
+  if(p==='pendiente'||p==='girado'||cot==='pendiente') return {t:'Pendiente',c:'roj'};
+  if(p==='postergado') return {t:'Postergado',c:'amb'};
+  var impOk=p==='pagado'||p==='nada_que_pagar', cotOk=cot==='pagado'||cot==='sin_monto'||(!tieneCot&&cot==null);
+  if(impOk&&cotOk) return {t:'Pagado',c:'ver'};
+  if(f==='declarado'||(sii&&sii.total!=null)) return {t:'Declarado',c:'gris'};
+  return null;
+}
 function construirDatosReporte(r){
   // 19-12: fechas reales (fines de semana y feriados de public.feriados) para «Tus fechas clave».
   var sg=_rpMesSig(_rpPerDash(r.periodo));
@@ -1779,11 +1795,17 @@ function _construirDatosReporte(r,antPer){
     return sbFetch('rpc/sii_historial_anual',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_cliente_id:Number(c.id),p_anio:y})})
       .then(function(x){return x.ok?x.json():null;}).catch(function(){return null;});
   })).then(function(arr){var m={};arr.forEach(function(j,ix){if(!j||!Array.isArray(j.meses)||j.meses.length!==12)return;
-      j.meses.forEach(function(me){var f=me&&me.f29;if(!f||!f.montos||f.total_a_pagar==null||isNaN(Number(f.total_a_pagar)))return;
-        var k=aniosH[ix]+'-'+(Number(me.mes)<10?'0':'')+Number(me.mes);m[k]=Math.max(0,Math.round(Number(f.total_a_pagar)));});});return m;})
+      j.meses.forEach(function(me){var f=me&&me.f29;if(!f)return;
+        var k=aniosH[ix]+'-'+(Number(me.mes)<10?'0':'')+Number(me.mes);
+        var tot=(f.montos&&f.total_a_pagar!=null&&!isNaN(Number(f.total_a_pagar)))?Math.max(0,Math.round(Number(f.total_a_pagar))):null;
+        m[k]={total:tot,f29:f.estado||null,pago:(me.pago&&me.pago.estado)||null};});});return m;})
     :Promise.resolve({});
-  return Promise.all([pConv,pHist,pLib,pYear,pHistRem,pSocios,pSii]).then(function(res){
-    var siiF29=res[6]||{};
+  // Estado de pago de las cotizaciones por mes (Previred vía Cartapra). 19-12 Luciano: «haz como que si estuvieran».
+  // Forma esperada: {'AAAA-MM': 'pagado'|'pendiente'|'sin_monto'}. Hoy Previred no queda guardado en la base → {} (no se inventa nada).
+  var pCotEst=_rpPreviredPagos(c,pAnt);
+  return Promise.all([pConv,pHist,pLib,pYear,pHistRem,pSocios,pSii,pCotEst]).then(function(res){
+    var siiInfo=res[6]||{}, cotEst=res[7]||{}, siiF29={};
+    Object.keys(siiInfo).forEach(function(k){if(siiInfo[k].total!=null)siiF29[k]=siiInfo[k].total;});
     // 17-12 · Socios (sueldo empresarial) aparte en el reporte al cliente. null → el reporte queda igual que antes.
     var remu=res[5]&&res[5].sep||null, avisoSocios=res[5]&&res[5].aviso||'';
     if(remu){var ic=items.find(function(i){return i.tipo==='cot';});
@@ -1822,9 +1844,9 @@ function _construirDatosReporte(r,antPer){
     var ant=hist.find(function(h){return h.per===pAnt[0]&&!h.incompleto;});
     if(ant)items.forEach(function(i){var b=i.tipo==='cot'?ant.cot:i.tipo==='imp'?ant.imp:null;if(b)i.delta=(i.monto-b)/b;});
     var totalAct=items.reduce(function(s,i){return s+i.monto;},0);
-    var historial=pAnt.slice().reverse().map(function(p){var h=hist.find(function(x){return x.per===p;})||{cot:0,imp:0,serv:0};var m=+p.split('-')[1];return{mes:MESES_CORTOS_R[m-1]+' '+p.slice(2,4),cot:h.cot,imp:h.imp,serv:h.serv,otros:0,total:h.cot+h.imp+h.serv};});
+    var historial=pAnt.slice().reverse().map(function(p){var h=hist.find(function(x){return x.per===p;})||{cot:0,imp:0,serv:0};var m=+p.split('-')[1];return{estado:_rpEstadoMes(siiInfo[p],cotEst[p],h),mes:MESES_CORTOS_R[m-1]+' '+p.slice(2,4),cot:h.cot,imp:h.imp,serv:h.serv,otros:0,total:h.cot+h.imp+h.serv};});
     var ma=+per.split('-')[1];
-    historial.push({mes:MESES_CORTOS_R[ma-1]+' '+per.slice(2,4),actual:true,cot:cot,imp:imp,serv:(sv.ok?sv.total:0),otros:Math.max(0,totalAct-cot-imp-(sv.ok?sv.total:0)),total:totalAct});
+    historial.push({estado:{t:'Por pagar',c:'mor'},mes:MESES_CORTOS_R[ma-1]+' '+per.slice(2,4),actual:true,cot:cot,imp:imp,serv:(sv.ok?sv.total:0),otros:Math.max(0,totalAct-cot-imp-(sv.ok?sv.total:0)),total:totalAct});
     // Fechas clave y vencimiento principal
     var aPagar=items.filter(function(i){return i.tipo!=='serv';});
     var diaVence, fVence=null;
