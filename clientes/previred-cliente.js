@@ -155,20 +155,55 @@
     });
   }
 
+  // ── Asientos dentro del Excel (ExcelJS 4.4.0, misma versión + SRI que levantamiento-detalle.js; se carga solo al descargar) ──
+  var EXCELJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+  var EXCELJS_SRI = 'sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz';
+  var cargaExcel = null;
+  function excelJS() {
+    if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+    if (cargaExcel) return cargaExcel;
+    cargaExcel = new Promise(function (ok, mal) {
+      var s = document.createElement('script'); s.src = EXCELJS_URL; s.integrity = EXCELJS_SRI; s.crossOrigin = 'anonymous'; s.referrerPolicy = 'no-referrer';
+      s.onload = function () { window.ExcelJS ? ok(window.ExcelJS) : mal({ mensaje: 'no cargó el lector de Excel' }); };
+      s.onerror = function () { cargaExcel = null; mal({ mensaje: 'no cargó el lector de Excel' }); };
+      document.head.appendChild(s);
+    });
+    return cargaExcel;
+  }
+  function conAsientos(ab) {
+    if (!window.PreviredAsientos) return Promise.reject({ mensaje: 'falta el módulo de asientos' });
+    return excelJS().then(function (X) { return window.PreviredAsientos.enriquecer(X, ab); });
+  }
+  function bajar(buf, nombre) {
+    var b = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    var a = document.createElement('a'), u = URL.createObjectURL(b);
+    a.href = u; a.download = nombre;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(u); }, 30000);
+  }
+
   function excel(anio, btn) {
     if (!actual) return; var mio = actual;
     btn.disabled = true; btn.textContent = 'Descargando…';
     pedir({ accion: 'previred_excel', cliente_id: mio.clienteId, anio: anio }).then(function (r) {
       var tipo = (r.headers.get('content-type') || '');
       if (!r.ok || tipo.indexOf('spreadsheetml') < 0) return r.json().catch(function () { return {}; }).then(function (j) { throw { status: r.status, error: j && j.error, detalle: j && j.detalle }; });
-      return r.blob().then(function (b) {
-        var a = document.createElement('a'), u = URL.createObjectURL(b);
-        a.href = u; a.download = 'Previred ' + anio + ' - cliente ' + mio.clienteId + '.xlsx';
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(function () { URL.revokeObjectURL(u); }, 30000);
+      return r.arrayBuffer().then(function (ab) {
+        // 19-12: se agregan las hojas «Asiento por mes» y «Asiento consolidado» al MISMO Excel (previred-asientos.js).
+        // Si no se pueden armar, se entrega el Excel de Previred tal cual y se AVISA (nunca en silencio).
+        btn.textContent = 'Armando asientos…';
+        return conAsientos(ab).then(function (x) {
+          bajar(x.buffer, 'Previred ' + anio + ' - cliente ' + mio.clienteId + ' (con asientos).xlsx');
+          return { ok: true, meses: x.meses };
+        }, function (e) {
+          bajar(ab, 'Previred ' + anio + ' - cliente ' + mio.clienteId + '.xlsx');
+          return { ok: false, motivo: (e && e.mensaje) || 'no se pudo leer el Excel' };
+        });
       });
-    }).then(function () {
+    }).then(function (res) {
       if (actual !== mio) return; btn.disabled = false; btn.textContent = 'Descargar Excel';
+      if (res && res.ok) pintar(mio.ultimo, 'Excel descargado con los asientos contables de ' + res.meses + (res.meses === 1 ? ' mes' : ' meses') + ' (hojas «Asiento por mes» y «Asiento consolidado»).', '');
+      else if (res) pintar(mio.ultimo, 'Se descargó el Excel de Previred SIN asientos: ' + res.motivo + '.', 'roj');
     }, function (e) {
       if (actual !== mio) return; btn.disabled = false; btn.textContent = 'Descargar Excel';
       pintar(mio.ultimo, e && e.status === 409 && !e.detalle ? 'Ese año aún no está leído: usa «Traer año» primero.' : textoError(e), 'roj');
