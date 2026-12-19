@@ -1772,7 +1772,18 @@ function _construirDatosReporte(r,antPer){
   var mesAct=+per.split('-')[1], pAnio=[];for(var k=1;k<mesAct;k++)pAnio.push(_rpPerAnt(per,k));
   var pYear=pAnio.length?_rpGetReportesClienteEstricto(r.rut,pAnio):Promise.resolve([]);
   var pSocios=_rpCargarSocios(r,cot);
-  return Promise.all([pConv,pHist,pLib,pYear,pHistRem,pSocios]).then(function(res){
+  // 19-12 (Luciano): «Tus últimos meses» completa con el F29 declarado en el SII (Cartapra, RPC sii_historial_anual) los meses
+  // que en Gestoor no están completos. Informativo: si no se puede leer, el historial queda como antes.
+  var aniosH=[];pAnt.forEach(function(p){var y=+p.slice(0,4);if(aniosH.indexOf(y)<0)aniosH.push(y);});
+  var pSii=(c&&c.id)?Promise.all(aniosH.map(function(y){
+    return sbFetch('rpc/sii_historial_anual',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_cliente_id:Number(c.id),p_anio:y})})
+      .then(function(x){return x.ok?x.json():null;}).catch(function(){return null;});
+  })).then(function(arr){var m={};arr.forEach(function(j,ix){if(!j||!Array.isArray(j.meses)||j.meses.length!==12)return;
+      j.meses.forEach(function(me){var f=me&&me.f29;if(!f||!f.montos||f.total_a_pagar==null||isNaN(Number(f.total_a_pagar)))return;
+        var k=aniosH[ix]+'-'+(Number(me.mes)<10?'0':'')+Number(me.mes);m[k]=Math.max(0,Math.round(Number(f.total_a_pagar)));});});return m;})
+    :Promise.resolve({});
+  return Promise.all([pConv,pHist,pLib,pYear,pHistRem,pSocios,pSii]).then(function(res){
+    var siiF29=res[6]||{};
     // 17-12 · Socios (sueldo empresarial) aparte en el reporte al cliente. null → el reporte queda igual que antes.
     var remu=res[5]&&res[5].sep||null, avisoSocios=res[5]&&res[5].aviso||'';
     if(remu){var ic=items.find(function(i){return i.tipo==='cot';});
@@ -1800,8 +1811,14 @@ function _construirDatosReporte(r,antPer){
       var fh=_rpF29(h,_rpAntInfo((res[4]||[])[pAnt.indexOf(hp)]));
       var guardado=_rpNum(h.honTotal),s=guardado>0?null:calcularServicios(h);
       var okH=fh.estado==='ok'||fh.estado==='no_aplica';
-      return okH?{per:hp,cot:_rpNum(h.totalCot),imp:fh.estado==='ok'?fh.aPagarAhora:0,serv:guardado>0?guardado:(s.ok?s.total:0)}:{per:hp,cot:0,imp:0,serv:0,incompleto:true};
+      var servH=guardado>0?guardado:(s.ok?s.total:0);
+      if(okH)return{per:hp,cot:_rpNum(h.totalCot),imp:fh.estado==='ok'?fh.aPagarAhora:0,serv:servH};
+      // F29 incompleto en Gestoor → el declarado en el SII (si Cartapra lo trae); si no, «sin datos» como antes.
+      if(siiF29[hp]!=null)return{per:hp,cot:_rpNum(h.totalCot),imp:siiF29[hp],serv:servH,sii:true};
+      return{per:hp,cot:0,imp:0,serv:0,incompleto:true};
     });
+    // Meses sin reporte en Gestoor: solo el F29 del SII.
+    pAnt.forEach(function(hp){if(!hist.some(function(x){return x.per===hp;})&&siiF29[hp]!=null)hist.push({per:hp,cot:0,imp:siiF29[hp],serv:0,sii:true});});
     var ant=hist.find(function(h){return h.per===pAnt[0]&&!h.incompleto;});
     if(ant)items.forEach(function(i){var b=i.tipo==='cot'?ant.cot:i.tipo==='imp'?ant.imp:null;if(b)i.delta=(i.monto-b)/b;});
     var totalAct=items.reduce(function(s,i){return s+i.monto;},0);
