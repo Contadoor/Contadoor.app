@@ -751,7 +751,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
 <script src="../assets/remanente-anterior.js"></script>
 <script src="../supabase.js"></script>
 <script src="../assets/vencimientos.js?v=20261219"></script>   <!-- 19-12: fechas reales (feriados) en el reporte -->
-<script src="../reporte-email.js?v=2026121903"></script>   <!-- 19-12: últimos meses con estado -->
+<script src="../reporte-email.js?v=2026121904"></script>   <!-- 19-12: estado compacto por concepto -->
 <script src="../assets/reporte-pdf.js?v=2026121901"></script>
 <script src="envio-manual.js"></script>
 <!-- REPORTE-AUTO R3: el cierre se hace en Contable; el Panel solo lee reportes_cierres para mostrar «🔒 Publicado» -->
@@ -1700,12 +1700,25 @@ function _rpDonde(txt){var t=String(txt||'').toLowerCase();if(/previred|cotiz|af
 //  · Declarado → el F29 está declarado en el SII pero no hay registro del pago (Cartapra no informa pagos).
 //  · —         → sin información.
 function _rpPreviredPagos(c,periodos){ return Promise.resolve({}); } // se conecta cuando Previred quede guardado por empresa
-function _rpEstadoMes(sii,cot,h){
-  var p=sii&&sii.pago, f=sii&&sii.f29, tieneCot=h&&h.cot>0;
-  if(p==='pendiente'||p==='girado'||cot==='pendiente') return {t:'Pendiente',c:'roj'};
-  if(p==='postergado') return {t:'Postergado',c:'amb'};
-  var impOk=p==='pagado'||p==='nada_que_pagar', cotOk=cot==='pagado'||cot==='sin_monto'||(!tieneCot&&cot==null);
-  if(impOk&&cotOk) return {t:'Pagado',c:'ver'};
+// Nuestros servicios por mes desde Cobranza (RPC de solo lectura reporte_servicios_estado). Si no está o falla → {} (no se afirma nada).
+function _rpServiciosEstado(c,periodos){
+  if(!(c&&c.id)||!periodos.length)return Promise.resolve({});
+  return sbFetch('rpc/reporte_servicios_estado',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_cliente_id:Number(c.id),p_periodos:periodos})})
+    .then(function(x){return x.ok?x.json():{};}).then(function(j){var m={};Object.keys(j||{}).forEach(function(k){m[k]=j[k]&&j[k].estado;});return m;}).catch(function(){return {};});
+}
+// Estado compacto: un chip y, solo si falta algo, qué falta (d). Nunca afirma un pago que no consta.
+function _rpEstadoMes(sii,cot,serv,h){
+  var p=sii&&sii.pago, f=sii&&sii.f29, falta=[];
+  if(p==='pendiente'||p==='girado')falta.push('IVA');
+  if(cot==='pendiente')falta.push('Cotizaciones');
+  if(serv==='pendiente')falta.push('Servicios');
+  if(falta.length) return {t:'Pendiente',c:'roj',d:falta.join(' · ')};
+  if(p==='postergado') return {t:'Postergado',c:'amb',d:'IVA'};
+  var impOk=p==='pagado'||p==='nada_que_pagar';
+  var cotOk=cot==='pagado'||cot==='sin_monto'||(!(h&&h.cot>0)&&cot==null);
+  var servOk=serv==='pagado'||(!(h&&h.serv>0)&&serv==null);
+  if(p==='nada_que_pagar'&&!(h&&(h.cot>0||h.serv>0||h.imp>0))) return {t:'Sin monto',c:'gris'};
+  if(impOk&&cotOk&&servOk) return {t:'Pagado',c:'ver'};
   if(f==='declarado'||(sii&&sii.total!=null)) return {t:'Declarado',c:'gris'};
   return null;
 }
@@ -1803,8 +1816,9 @@ function _construirDatosReporte(r,antPer){
   // Estado de pago de las cotizaciones por mes (Previred vía Cartapra). 19-12 Luciano: «haz como que si estuvieran».
   // Forma esperada: {'AAAA-MM': 'pagado'|'pendiente'|'sin_monto'}. Hoy Previred no queda guardado en la base → {} (no se inventa nada).
   var pCotEst=_rpPreviredPagos(c,pAnt);
-  return Promise.all([pConv,pHist,pLib,pYear,pHistRem,pSocios,pSii,pCotEst]).then(function(res){
-    var siiInfo=res[6]||{}, cotEst=res[7]||{}, siiF29={};
+  var pServEst=_rpServiciosEstado(c,pAnt);
+  return Promise.all([pConv,pHist,pLib,pYear,pHistRem,pSocios,pSii,pCotEst,pServEst]).then(function(res){
+    var siiInfo=res[6]||{}, cotEst=res[7]||{}, servEst=res[8]||{}, siiF29={};
     Object.keys(siiInfo).forEach(function(k){if(siiInfo[k].total!=null)siiF29[k]=siiInfo[k].total;});
     // 17-12 · Socios (sueldo empresarial) aparte en el reporte al cliente. null → el reporte queda igual que antes.
     var remu=res[5]&&res[5].sep||null, avisoSocios=res[5]&&res[5].aviso||'';
@@ -1844,7 +1858,7 @@ function _construirDatosReporte(r,antPer){
     var ant=hist.find(function(h){return h.per===pAnt[0]&&!h.incompleto;});
     if(ant)items.forEach(function(i){var b=i.tipo==='cot'?ant.cot:i.tipo==='imp'?ant.imp:null;if(b)i.delta=(i.monto-b)/b;});
     var totalAct=items.reduce(function(s,i){return s+i.monto;},0);
-    var historial=pAnt.slice().reverse().map(function(p){var h=hist.find(function(x){return x.per===p;})||{cot:0,imp:0,serv:0};var m=+p.split('-')[1];return{estado:_rpEstadoMes(siiInfo[p],cotEst[p],h),mes:MESES_CORTOS_R[m-1]+' '+p.slice(2,4),cot:h.cot,imp:h.imp,serv:h.serv,otros:0,total:h.cot+h.imp+h.serv};});
+    var historial=pAnt.slice().reverse().map(function(p){var h=hist.find(function(x){return x.per===p;})||{cot:0,imp:0,serv:0};var m=+p.split('-')[1];return{conDatos:!!(h.per&&!h.incompleto),estado:_rpEstadoMes(siiInfo[p],cotEst[p],servEst[p],h),mes:MESES_CORTOS_R[m-1]+' '+p.slice(2,4),cot:h.cot,imp:h.imp,serv:h.serv,otros:0,total:h.cot+h.imp+h.serv};});
     var ma=+per.split('-')[1];
     historial.push({estado:{t:'Por pagar',c:'mor'},mes:MESES_CORTOS_R[ma-1]+' '+per.slice(2,4),actual:true,cot:cot,imp:imp,serv:(sv.ok?sv.total:0),otros:Math.max(0,totalAct-cot-imp-(sv.ok?sv.total:0)),total:totalAct});
     // Fechas clave y vencimiento principal

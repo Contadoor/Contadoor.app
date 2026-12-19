@@ -219,7 +219,7 @@ function renderReporteEmail(d){
       var conEst=d.historial.some(function(m){return m.estado&&m.estado.t;});
       var nH=colsH.length+2+(conEst?1:0);
       var EST={ver:[C.verde,'rgba(95,207,156,.14)','✓ '],roj:[C.rojo,C.rojoSuave,'! '],amb:[C.ambar,C.ambarSuave,''],gris:[C.tinta2,'rgba(255,255,255,.06)',''],mor:[C.cifra,'rgba(227,155,229,.14)','']};
-      function chipEst(e){if(!e||!e.t)return '<span style="color:'+C.tinta2+'">—</span>';var k=EST[e.c]||EST.gris;return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:'+k[1]+';color:'+k[0]+';font:700 10.5px '+F_B+';white-space:nowrap">'+k[2]+esc(e.t)+'</span>';}
+      function chipEst(e){if(!e||!e.t)return '<span style="color:'+C.tinta2+'">—</span>';var k=EST[e.c]||EST.gris;return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:'+k[1]+';color:'+k[0]+';font:700 10.5px '+F_B+';white-space:nowrap">'+k[2]+esc(e.t)+'</span>'+(e.d?'<div style="font:600 10px '+F_B+';color:'+k[0]+';margin-top:3px;white-space:nowrap">'+esc(e.d)+'</div>':'');}
       h+='<tr><td style="padding:12px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.panel+'" style="'+CARD+';border-radius:14px">';
       h+='<tr><td colspan="'+nH+'" style="padding:12px 16px 8px;font:700 13px '+F_B+';color:'+C.cifra+'">📈 Tus últimos meses</td></tr>';
       h+='<tr><td style="padding:4px 0 4px 16px;font:600 11px '+F_B+';color:'+C.tinta2+'">Mes</td>';
@@ -228,9 +228,9 @@ function renderReporteEmail(d){
       d.historial.forEach(function(m){
         var f=m.actual?'800':'600', col=m.actual?'#fff':C.tinta, bt='border-top:1px solid '+C.borde, fondo=m.actual?' style="background:rgba(255,255,255,.05)"':'';
         h+='<tr'+fondo+'><td style="padding:7px 0 7px 16px;font:'+(m.actual?'700':'600')+' 12px '+F_B+';color:'+(m.actual?'#fff':C.tinta2)+';white-space:nowrap;'+bt+'">'+esc(m.mes)+'</td>';
-        if(!(m.total>0)){h+='<td colspan="'+(colsH.length)+'" align="right" style="padding:7px 6px;font:400 11px '+F_B+';color:'+C.tinta2+';'+bt+'">Sin datos</td>';}
-        else colsH.forEach(function(c){var v=m[c[0]]||0;h+='<td align="right" style="padding:7px 6px;font:'+f+' 12px '+F_B+';color:'+(v>0?col:C.tinta2)+';white-space:nowrap;font-variant-numeric:tabular-nums;'+bt+'">'+(v>0?$(v):'—')+'</td>';});
-        h+='<td align="right" style="padding:7px '+(conEst?'6':'16')+'px 7px 6px;font:'+(m.actual?'800':'700')+' 12px '+F_B+';color:'+(m.actual?C.cifra:C.tinta)+';white-space:nowrap;font-variant-numeric:tabular-nums;'+bt+'">'+(m.total>0?$(m.total):'—')+'</td>';
+        if(!(m.total>0)&&!m.conDatos){h+='<td colspan="'+(colsH.length)+'" align="right" style="padding:7px 6px;font:400 11px '+F_B+';color:'+C.tinta2+';'+bt+'">Sin datos</td>';}
+        else colsH.forEach(function(c){var v=m[c[0]]||0, cero=m.conDatos&&c[0]==='imp';h+='<td align="right" style="padding:7px 6px;font:'+f+' 12px '+F_B+';color:'+(v>0?col:C.tinta2)+';white-space:nowrap;font-variant-numeric:tabular-nums;'+bt+'">'+(v>0?$(v):(cero?$(0):'—'))+'</td>';});
+        h+='<td align="right" style="padding:7px '+(conEst?'6':'16')+'px 7px 6px;font:'+(m.actual?'800':'700')+' 12px '+F_B+';color:'+(m.actual?C.cifra:C.tinta)+';white-space:nowrap;font-variant-numeric:tabular-nums;'+bt+'">'+(m.total>0?$(m.total):(m.conDatos?$(0):'—'))+'</td>';
         if(conEst)h+='<td align="right" style="padding:7px 16px 7px 6px;'+bt+'">'+chipEst(m.estado)+'</td>';
         h+='</tr>';
       });
