@@ -213,20 +213,23 @@ function renderReporteEmail(d){
     h+='<div style="font:400 12px '+F_B+';color:'+C.tinta2+';margin-top:4px">Para quien quiera revisar cada cifra.</div></td></tr>';
     // Historial: últimos meses (el actual destacado)
     if(d.historial&&d.historial.length){
-      var maxH=Math.max.apply(null,d.historial.map(function(m){return m.total||0;}).concat([1]));
+      // 19-12 (Luciano): tabla por concepto en vez de franjas (más útil para comparar mes a mes).
+      var conConv=d.historial.some(function(m){return (m.otros||0)>0;});
+      var colsH=[['cot','Cotizaciones'],['imp','Impuestos'],['serv','Servicios']].concat(conConv?[['otros','Convenios']]:[]);
+      var nH=colsH.length+2;
       h+='<tr><td style="padding:12px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.panel+'" style="'+CARD+';border-radius:14px">';
-      h+='<tr><td colspan="3" style="padding:12px 16px 8px;font:700 13px '+F_B+';color:'+C.cifra+'">📈 Tus últimos meses</td></tr>';
+      h+='<tr><td colspan="'+nH+'" style="padding:12px 16px 8px;font:700 13px '+F_B+';color:'+C.cifra+'">📈 Tus últimos meses</td></tr>';
+      h+='<tr><td style="padding:4px 0 4px 16px;font:600 11px '+F_B+';color:'+C.tinta2+'">Mes</td>';
+      colsH.forEach(function(c){var col=c[0]==='otros'?TIPOS.conv.color:TIPOS[c[0]].color;h+='<td align="right" style="padding:4px 6px;font:600 11px '+F_B+';color:'+col+';white-space:nowrap">'+c[1]+'</td>';});
+      h+='<td align="right" style="padding:4px 16px 4px 6px;font:600 11px '+F_B+';color:'+C.tinta2+'">Total</td></tr>';
       d.historial.forEach(function(m){
-        var ancho=Math.max(4,Math.round((m.total||0)/maxH*100));
-        h+='<tr><td width="70" style="padding:6px 0 6px 16px;font:'+(m.actual?'700':'600')+' 12px '+F_B+';color:'+(m.actual?'#fff':C.tinta2)+';white-space:nowrap">'+esc(m.mes)+'</td><td style="padding:6px 10px">';
-        if(m.total>0){
-          h+='<table role="presentation" width="'+ancho+'%" cellpadding="0" cellspacing="0" style="border-radius:999px;overflow:hidden"><tr>';
-          [['cot',m.cot],['imp',m.imp],['serv',m.serv],['conv',m.otros]].forEach(function(x){ if(x[1]>0){h+='<td width="'+Math.max(2,Math.round(x[1]/m.total*100))+'%" height="10" bgcolor="'+TIPOS[x[0]].color+'" style="background:'+TIPOS[x[0]].color+';height:10px;font-size:0;line-height:0'+(m.actual?'':';opacity:.7')+'">&nbsp;</td>';} });
-          h+='</tr></table>';
-        } else h+='<span style="font:400 11px '+F_B+';color:'+C.tinta2+'">Sin datos</span>';
-        h+='</td><td align="right" style="padding:6px 16px 6px 0;font:'+(m.actual?'800':'600')+' 12px '+F_B+';color:'+(m.actual?C.cifra:C.tinta)+';white-space:nowrap;font-variant-numeric:tabular-nums">'+(m.total>0?$(m.total):'—')+'</td></tr>';
+        var f=m.actual?'800':'600', col=m.actual?'#fff':C.tinta, bt='border-top:1px solid '+C.borde, fondo=m.actual?' style="background:rgba(255,255,255,.05)"':'';
+        h+='<tr'+fondo+'><td style="padding:7px 0 7px 16px;font:'+(m.actual?'700':'600')+' 12px '+F_B+';color:'+(m.actual?'#fff':C.tinta2)+';white-space:nowrap;'+bt+'">'+esc(m.mes)+'</td>';
+        if(!(m.total>0)){h+='<td colspan="'+(colsH.length)+'" align="right" style="padding:7px 6px;font:400 11px '+F_B+';color:'+C.tinta2+';'+bt+'">Sin datos</td>';}
+        else colsH.forEach(function(c){var v=m[c[0]]||0;h+='<td align="right" style="padding:7px 6px;font:'+f+' 12px '+F_B+';color:'+(v>0?col:C.tinta2)+';white-space:nowrap;font-variant-numeric:tabular-nums;'+bt+'">'+(v>0?$(v):'—')+'</td>';});
+        h+='<td align="right" style="padding:7px 16px 7px 6px;font:'+(m.actual?'800':'700')+' 12px '+F_B+';color:'+(m.actual?C.cifra:C.tinta)+';white-space:nowrap;font-variant-numeric:tabular-nums;'+bt+'">'+(m.total>0?$(m.total):'—')+'</td></tr>';
       });
-      h+='<tr><td colspan="3" style="height:8px;font-size:0;line-height:0">&nbsp;</td></tr></table></td></tr>';
+      h+='<tr><td colspan="'+nH+'" style="height:8px;font-size:0;line-height:0">&nbsp;</td></tr></table></td></tr>';
     }
     (d.anexo||[]).forEach(function(sec){
       h+='<tr><td style="padding:12px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.panel+'" style="'+CARD+';border-radius:14px">';
