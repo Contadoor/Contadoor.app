@@ -194,10 +194,16 @@ test('Editar PPM (con motivo) desde Contable: guarda IGUAL que el Pre-IVA (borra
   assert.deepEqual(sinNuevo, antes);
   // La tarjeta lo muestra con lo guardado
   assert.equal(C.armar({ raw: RAW, remContable: { valor: 101000, fuente: 'contable' }, fila: Object.assign({ periodo: '2026-10' }, b), hist: [], tieneRrhh: true, iuSii: 45000, periodo: '2026-10', hoy: new Date(2026, 10, 19) }).calculo.ppm, 131250);
-  // Con el IVA ya validado no se cambia
+  // 19-12: con el IVA ya validado se pide confirmar y se VALIDA DE NUEVO (nunca se pisa el borrador en silencio)
   const V2 = entorno({ rep: { estadoContable: 'completado' } }); let msg = '';
+  V2.ctx.confirm = () => false; vm.runInContext('confirm=this.confirm', V2.ctx);
   assert.equal(await V2.ctx.guardarPPMDesdeTarjeta(RUT, { tasa: '1', motivo: 'Otra tasa distinta' }, tarjeta(V2.ctx), null, (t) => { msg = t; }), false);
-  assert.match(msg, /ya está validado/); assert.equal(V2.peticiones.length, 0);
+  assert.match(msg, /No se cambió el PPM/); assert.equal(V2.peticiones.length, 0);
+  const V3 = entorno({ rep: { estadoContable: 'completado' } });
+  V3.ctx.confirm = () => true; vm.runInContext('confirm=this.confirm', V3.ctx);
+  await V3.ctx.guardarPPMDesdeTarjeta(RUT, { tasa: '1', motivo: 'x' }, tarjeta(V3.ctx), null, () => {});
+  const rv = V3.peticiones.find((p) => p.path === 'rpc/reporte_validar_iva');
+  assert.ok(rv, 'revalida con la RPC del servidor'); assert.equal(rv.body.p_ppm, 105000); assert.match(rv.body.p_motivo_diferencia, /PPM editado a mano/);
 });
 
 test('Ingresar remanente a mano desde la tarjeta: la RPC existente (registrar_remanente_anterior_manual) con el reporte del período', async () => {
