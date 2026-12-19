@@ -1500,7 +1500,14 @@ function renderNomina(){
         if(sv.ok)return'<span class="g-est ok">'+gIcon('check')+' '+ff(sv.total)+'</span>';
         return'<span class="g-est pend" title="Falta: '+hesc(sv.falta.join(', '))+'">'+gIcon('alerta')+' Falta: '+hesc(String(sv.falta[0]||'datos').split(' en la ')[0].replace('trabajadores informados por RRHH','dato de RRHH'))+'</span>';
       }
-      if(est[sec])return'<span class="g-est ok">'+gIcon('check')+' Listo</span>';
+      // 19-12 (Luciano): el monto final de cada sección como referencia (RR. HH. = cotizaciones; Contable = F29 a pagar ahora).
+      if(est[sec]){
+        if(sec==='rrhh')return'<span class="g-est ok" title="Cotizaciones previsionales a pagar">'+gIcon('check')+' '+ff(r.totalCot||0)+'</span>';
+        if(sec==='imp'){var f9=_rpF29Sync(r);
+          if(f9.estado==='ok')return'<span class="g-est ok" title="F29 a pagar este mes">'+gIcon('check')+' '+ff(f9.aPagarAhora||0)+'</span>';
+          if(f9.estado==='inconsistente')return'<span class="g-est pend" title="'+hesc(f9.motivo||'')+'">'+gIcon('alerta')+' F29 no cuadra</span>';}
+        return'<span class="g-est ok">'+gIcon('check')+' Listo</span>';
+      }
       return'<span class="g-est pend">'+gIcon('reloj')+' Pendiente</span>';
     }
     var _ti=_totalReporteInfo(r), _tot=_ti.total;   // F29 fail-closed (PR #15): parcial nunca como total
@@ -1527,8 +1534,8 @@ function renderNomina(){
     if(_estTxt.length)html+='<div class="pc-estados">'+_estTxt.join('')+'</div>';
     html+='<div class="pc-botones">';
     html+='<button class="pc-b" data-accion="ver" data-rid="'+rid+'" title="Abrir la vista previa del reporte del cliente">'+gIcon('ver')+'Ver</button>';
-    if(est.enviado)html+='<button class="pc-b" data-accion="rec" data-rid="'+rid+'" title="Enviar al cliente un recordatorio del reporte">'+gIcon('campana')+'Recordar</button>';
-    else html+='<button class="pc-b pri" data-accion="mail" data-rid="'+rid+'" title="Enviar el reporte por correo">'+gIcon('correo')+'Enviar</button>';
+    // Recordatorios de pago: salen solos desde Cobranza (sin botón manual).
+    if(!est.enviado)html+='<button class="pc-b pri" data-accion="mail" data-rid="'+rid+'" title="Enviar el reporte por correo">'+gIcon('correo')+'Enviar</button>';
     if(r.clienteWa)html+='<button class="pc-b wa" data-accion="wa" data-rid="'+rid+'" title="Enviar por WhatsApp">'+gIcon('chat')+'WhatsApp</button>';
     html+='</div>';
     html+='</div></div>';
