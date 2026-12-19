@@ -1191,8 +1191,9 @@ function renderTabla(){
     if(c.id) html+='<div class="sii-cartapra-slot" data-cid="'+Number(c.id)+'"></div>';
     // Tarjetas IVA + PPM en vivo desde borrador (sin esperar rep.f29 guardado)
     var _conSii=siiConectado(c);
-    if(_conSii&&!borrador._periodoValidado){
-      // 19-11: conectada y sin validar → el cálculo es la tarjeta «Cálculo del F29» (datos del SII); no se muestran cifras de libros
+    if(_conSii&&(window.ContableCalculoF29||!borrador._periodoValidado)){
+      // 19-11: conectada → el cálculo es la tarjeta «Cálculo del F29» (datos del SII).
+      // 19-12 (Luciano): tampoco se repite el resumen IVA / PPM + Retenciones tras validar: «esta parte está demás».
     } else if(borrador.ivaDebito>0||borrador.ivaCredito>0||borrador.ppm>0||borrador.retHon>0||borrador.imp2catValidado||rep.f29||borrador._exentoNoCuadra){
       html+='<div class="det-grid">';
       // ── Tarjeta IVA ──
@@ -1350,6 +1351,7 @@ function _cargarSiiDe(rut){
       acciones:{
         validar:function(a,btn){ validarIvaDesdeTarjeta(frut,a,btn); },
         guardarPPM:function(o,a,btn,err){ guardarPPMDesdeTarjeta(frut,o,a,btn,err); },
+        guardarIU:function(monto,a,btn,err){ guardarIUDesdeTarjeta(frut,monto,btn,err); },
         remanenteManual:function(a,btn){ remanenteManualDesdeTarjeta(frut,a,btn); }
       }});
   }
@@ -4522,6 +4524,32 @@ function guardarPPMDesdeTarjeta(rut, o, a, btn, err){
     return false;
   });
 }
+// 19-12 · Impuesto único editado con el lápiz de la tarjeta: misma RPC actualizar_iu_contable (queda «· manual Contable», quién y cuándo).
+function guardarIUDesdeTarjeta(rut, monto, btn, err){
+  var x=_cf29Ctx(rut); err=err||function(t){alert(t);};
+  if(!x.rep||!x.rep.id||!/^\d+$/.test(String(x.rep.id))){ err('No existe el reporte de '+x.mes+' para este cliente: recarga la página.'); return Promise.resolve(false); }
+  return sbFetch('rpc/actualizar_iu_contable',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({p_reporte_id:Number(x.rep.id), p_iu_sii:Number(monto)})
+  }).then(function(r){
+    return r.text().then(function(t){ var j=null; try{ j=JSON.parse(t); }catch(e){}
+      if(!r.ok) throw new Error((j&&j.message)||('HTTP '+r.status));
+      if(!j||j.ok!==true) throw new Error('Respuesta inesperada del servidor.');
+      return j; });
+  }).then(function(j){
+    var reps=getReportes(), y=reps.find(function(r){return r.rut===rut&&r.periodo===x.periodo;});
+    if(y){
+      y.iuSii=Number(j.iu_nuevo); y.iuSiiActualizadoAt=j.iu_sii_actualizado_at||null; y.iuSiiActualizadoPor=j.iu_sii_actualizado_por||null;
+      if(j.estado_contable_nuevo!==undefined) y.estadoContable=j.estado_contable_nuevo;
+      if(j.listo_panel_control_nuevo!==undefined) y.listoPanelControl=j.listo_panel_control_nuevo===true;
+      setReportes(reps);
+    }
+    _cf29Refrescar(rut); return true;
+  }).catch(function(e){
+    if(btn) btn.disabled=false;
+    err('No se guardó el impuesto único: '+String((e&&e.message)||e||'').replace(/^[A-Z_]+:\s*/,'').substring(0,200));
+    return false;
+  });
+}
 // «Ingresar remanente a mano» desde la tarjeta: la RPC EXISTENTE registrar_remanente_anterior_manual (lógica compartida PreIvaSii).
 function remanenteManualDesdeTarjeta(rut, a, btn){
   var x=_cf29Ctx(rut), B=(a&&a.remValidacion&&a.remValidacion.bloqueo)||{}, mA=B.mesAnterior||'el mes anterior';
@@ -5251,7 +5279,7 @@ function _siiF29MostrarMensaje(tipo, texto){
 <script src="../pre-iva/sii-cartapra.js?v=20261119c"></script>
 <script src="../pre-iva/iva-validacion.js?v=20261120r4"></script>   <!-- R4: «Validar IVA» = RPC reporte_validar_iva (+ preiva_historial) -->
 <script src="../pre-iva/ppm-cobertura.js?v=20261119b"></script>
-<script src="calculo-f29.js?v=20261218"></script>
+<script src="calculo-f29.js?v=20261219"></script>
 <script src="cierre-reporte.js?v=2026112004"></script>   <!-- REPORTE-AUTO R4: «🔒 Cerrar reporte» en Contable (después de «Validar IVA») -->
 <script src="../clientes/sii-cartapra.js"></script>
 <script src="../notifications.js"></script>

@@ -195,3 +195,22 @@ test('BTE-1: mes de BTE no leído → «Falta» y sin total (fail-closed); leíd
   assert.equal(cero.lineas.find((x) => x.id === 'honorarios').valor, 68750);
   assert.equal(cero.lineas.find((x) => x.id === 'honorarios').nota, null);
 });
+
+test('19-12 impuesto único ingresado a mano: vale aunque el cliente no tenga RR. HH. y se rotula', () => {
+  const a = C.armar(base({ iuSii: 200000, tieneRrhh: false, iuPor: 'Ana · manual Contable', iuAt: '2026-12-19T20:47:00Z' }));
+  const l = linea(a, 'iu');
+  assert.equal(l.valor, 200000); assert.equal(l.origen, 'Ingresado a mano'); assert.equal(l.editado, true); assert.equal(l.editable, 'iu');
+  const b = C.armar(base({ iuSii: 45000, iuPor: 'Pedro' }));
+  assert.equal(linea(b, 'iu').origen, 'RR. HH.'); assert.equal(linea(b, 'ppm').editable, 'ppm');
+});
+
+test('19-12 lápiz: lectura del monto / tasa escrita en la línea', () => {
+  assert.deepEqual(C.leerEdicion('iu', '$ 1.234'), { monto: 1234 });
+  assert.deepEqual(C.leerEdicion('iu', '0'), { monto: 0 });
+  assert.ok(C.leerEdicion('iu', '').error);
+  assert.ok(C.leerEdicion('iu', '12,5').error);
+  assert.deepEqual(C.leerEdicion('ppm', ''), { volver: true });
+  assert.deepEqual(C.leerEdicion('ppm', '1,25%'), { tasa: '1.25' });
+  assert.ok(C.leerEdicion('ppm', '12%').error);
+  assert.deepEqual(C.leerEdicion('ppm', '1170312'), { monto: 1170312 });
+});
