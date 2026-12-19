@@ -154,7 +154,8 @@ const valores = (archivo: any) => ({ destinatarios: 'Cliente.Uno@Ejemplo.test', 
 res('Panel: ya no hay window.print() de la página completa', !/onclick="window\.print\(\)"/.test(panel));
 res('Panel: botón "Registrar envío manual" y scripts cargados', /abrirEnvioManual\(\)/.test(panel) && /assets\/reporte-pdf\.js/.test(panel) && /envio-manual\.js/.test(panel));
 res('Panel: la nota se escapa en el textarea (hesc)', /hesc\(r\.obsAnalista\|\|''\)/.test(panel));
-res('Panel: el envío automático sigue apagado (ENVIO_REPORTE_ACTIVO=false)', /var ENVIO_REPORTE_ACTIVO=false;/.test(panel));
+// REPORTE-ENVIO-1 (19-12): el envío por correo se activa por la Edge reporte-enviar (JWT); no hay otro transporte en el panel.
+res('Panel: envío por correo solo vía la Edge reporte-enviar (REPORTE-ENVIO-1)', /var ENVIO_REPORTE_ACTIVO=true;/.test(panel) && /functions\/v1\/reporte-enviar/.test(panel) && !/contafunnel/.test(panel));
 
 console.log(`\nRESULTADO: ${total - fallas} OK · ${fallas} MAL · total ${total}`);
 if (fallas) Deno.exit(1);

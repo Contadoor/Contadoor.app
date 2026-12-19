@@ -288,7 +288,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
         <span id="barraEnvio" style="display:none;align-items:center;gap:8px">
           <span id="barraEnvioCount" style="font-size:12px;color:var(--g-tinta-2)"></span>
           <button class="g-btn sm" onclick="deseleccionarTodos()">Quitar selección</button>
-          <button class="g-btn pri sm" onclick="enviarSeleccionados()" title="Se activa con el servicio seguro de correos (PR #10B)"><span data-g-ic="enviar"></span> Enviar seleccionados</button>
+          <button class="g-btn pri sm" onclick="enviarSeleccionados()" title="Envía por correo, uno por uno, los reportes publicados que aún no se han enviado"><span data-g-ic="enviar"></span> Enviar seleccionados</button>
         </span>
       </div>
       <div id="stats-bar" style="display:none"></div>
@@ -709,7 +709,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
       <button class="btn-s" onclick="imprimirReportePdf()" title="Imprime solo el reporte, en páginas A4 completas">🖨️ Imprimir PDF</button>
       <button class="btn-s" onclick="abrirEditRapido()" style="color:var(--p);border-color:var(--p)">📝 Nota analista</button>
       <button class="btn-s" onclick="abrirEnvioManual()" style="color:var(--blue);border-color:var(--blue)" title="Puente 12-nov: PDF + Outlook + registro con evidencia">📤 Registrar envío manual</button>
-      <button class="btn-p" onclick="enviarEmail()" style="opacity:.55" title="Se activa con el servicio seguro de correos (PR #10B)">✉️ Enviar reporte mensual</button>
+      <button class="btn-p" onclick="enviarEmail()" title="Envía este reporte por correo desde reportes@contadoor.cl (destino: correo de la ficha del cliente)">✉️ Enviar reporte mensual</button>
       <button class="btn-s" onclick="enviarRecordatorio(_vistaId,'manual')" style="color:var(--amber);border-color:var(--amber)">🔔 Recordatorio</button>
     </div>
 </div>
@@ -972,8 +972,9 @@ function cargarReportesSupabase(periodo,callback){
   var pAnt=_rpCargarAnterior(perDash);   // 1 request del período anterior (remanentes), en paralelo
   // REPORTE-AUTO B03: el cierre oficial es public.reportes_cierres (foto vigente); se lee en paralelo y marca «Publicado».
   var pCie=(typeof GestoorCierreReporte!=='undefined')?GestoorCierreReporte.cierresVigentes(perDash):Promise.resolve({});
+  var pEnv=_rpEnvioEstados(perDash);   // REPORTE-ENVIO-1: estado del correo al cliente (reporte_envios, vía RPC)
   sbGetReportesPeriodo(perDash,function(reportes){
-    pCie.then(function(cie){(reportes||[]).forEach(function(r){r.cierreVigente=cie[String(r.id)]||null;});}).catch(function(){}).then(function(){
+    Promise.all([pCie,pEnv]).then(function(x){var cie=x[0]||{},env=x[1]||{};(reportes||[]).forEach(function(r){r.cierreVigente=cie[String(r.id)]||null;r.envioCorreo=env[String(r.id)]||null;});}).catch(function(){}).then(function(){
       var otros=getReportes().filter(function(x){return String(x.periodo||'').replace('-','')!==perNorm;});
       setReportesCache(otros.concat(reportes||[]));
       pAnt.then(function(){if(callback)callback(reportes||[]);});
@@ -1531,12 +1532,17 @@ function renderNomina(){
     html+='<div class="g-acc pc-acc">';
     var _estTxt=[];
     if(r.cierreVigente)_estTxt.push('<span class="pc-est pub" title="Cerrado y publicado en MiContadoor (versión '+hesc(String(r.cierreVigente.version))+')">🔒 Publicado</span>');
-    if(est.enviado)_estTxt.push('<span class="pc-est env" title="Reporte enviado al cliente">✈️ Enviado</span>');
+    // REPORTE-ENVIO-1: «Enviado» = correo REAL entregado (reporte_envios). r.estado='enviado' lo deja también el cierre: no basta.
+    var _env=r.envioCorreo;
+    if(_env&&_env.enviado_at)_estTxt.push('<span class="pc-est env" title="Reporte enviado por correo al cliente el '+hesc(_rpFechaHora(_env.enviado_at))+'">✈️ Enviado</span>');
+    if(_env&&(_env.ultimo_estado==='incierto'||_env.ultimo_estado==='enviando'))_estTxt.push('<span class="pc-est" style="color:#E8B34B" title="El último envío no se pudo confirmar: revisar «Elementos enviados» de reportes@ antes de repetir">⚠️ Envío sin confirmar</span>');
     if(_estTxt.length)html+='<div class="pc-estados">'+_estTxt.join('')+'</div>';
     html+='<div class="pc-botones">';
     html+='<button class="pc-b" data-accion="ver" data-rid="'+rid+'" title="Abrir la vista previa del reporte del cliente">'+gIcon('ver')+'Ver</button>';
     // Recordatorios de pago: salen solos desde Cobranza (sin botón manual).
-    if(!est.enviado)html+='<button class="pc-b pri" data-accion="mail" data-rid="'+rid+'" title="Enviar el reporte por correo">'+gIcon('correo')+'Enviar</button>';
+    if(r.cierreVigente)html+=(_env&&_env.enviado_at)
+      ?'<button class="pc-b" data-accion="remail" data-rid="'+rid+'" title="Volver a enviar el reporte por correo (Reenvío)">'+gIcon('correo')+'Reenviar</button>'
+      :'<button class="pc-b pri" data-accion="mail" data-rid="'+rid+'" title="Enviar el reporte por correo (el destino lo decide el servidor: correo de la ficha)">'+gIcon('correo')+'Enviar</button>';
     if(r.clienteWa)html+='<button class="pc-b wa" data-accion="wa" data-rid="'+rid+'" title="Enviar por WhatsApp">'+gIcon('chat')+'WhatsApp</button>';
     html+='</div>';
     html+='</div></div>';
@@ -1565,6 +1571,7 @@ function renderNomina(){
       var accion=btn.getAttribute('data-accion');
       if(accion==='ver')verReporte(rid);
       else if(accion==='mail'){_vistaId=rid;enviarEmail();}
+      else if(accion==='remail'){_vistaId=rid;enviarEmail('reenvio');}
       else if(accion==='rec')enviarRecordatorio(rid,'manual');
       else if(accion==='wa'){_vistaId=rid;enviarWhatsApp();}
     });
@@ -1981,44 +1988,119 @@ function verReporte(id){
     };
   }).catch(function(e){cont.innerHTML='<div style="padding:24px;color:var(--red)">No se pudo armar el reporte: '+hesc(e&&e.message||e)+'</div>';});
 }
-// Envío: arma el HTML, lo envía y registra el envío en la BD. Devuelve una promesa.
-// PR #10A: el envío real está DESACTIVADO hasta el servicio seguro de correos (CORREO-GESTOOR, PR #10B).
-var ENVIO_REPORTE_ACTIVO=false;
-var MSG_ENVIO_PENDIENTE='El envío real del reporte se activa con el servicio seguro de correos (PR #10B). Por ahora solo está disponible la vista previa.';
-function enviarReporteCore(r){
-  // PR #10A no tiene transporte de correo. PR #10B agrega el único transporte válido: CORREO-GESTOOR.
-  return Promise.reject(new Error(MSG_ENVIO_PENDIENTE));
+// ── REPORTE-ENVIO-1 (19-12-2026) · ENVÍO POR CORREO DESDE GESTOOR ──────────────────────────────────────────
+// El reporte sale por la Edge `reporte-enviar` (JWT del usuario; Graph desde reportes@contadoor.cl). La BASE valida permiso
+// (Master o analista contable asignado), que el reporte esté CERRADO/PUBLICADO (cierre vigente), los destinatarios (SIEMPRE la
+// ficha del cliente, nunca el navegador) y los duplicados; registra el envío y, solo en REAL, marca el reporte como enviado.
+// Modo PRUEBA (secreto de la Edge): todo va a info@contadoor.cl y el reporte NO cambia. Para apagar: ENVIO_REPORTE_ACTIVO=false.
+var ENVIO_REPORTE_ACTIVO=true;
+var MSG_ENVIO_PENDIENTE='El envío del reporte por correo está desactivado. Usa «Registrar envío manual» (PDF + Outlook).';
+function _rpFechaHora(iso){var d=new Date(iso);return isNaN(d)?String(iso||''):d.toLocaleString('es-CL',{timeZone:'America/Santiago',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});}
+// Estado del correo por reporte del período: {reporte_id: {enviado_at, ultimo_estado, ultimo_tipo, ultimo_at}}. Solo informa los
+// botones: si la RPC no está instalada o falla, {} (el botón queda en «Enviar» y la BASE decide: REPORTE_YA_ENVIADO → ofrece reenvío).
+function _rpEnvioEstados(per){
+  if(typeof sbFetch!=='function'||!/^\d{4}-\d{2}$/.test(String(per||'')))return Promise.resolve({});
+  return sbFetch('rpc/reporte_envio_estados',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_periodo:per})})
+    .then(function(r){return r.ok?r.json():[];})
+    .then(function(filas){var m={};(Array.isArray(filas)?filas:[]).forEach(function(x){if(x&&x.reporte_id!=null)m[String(x.reporte_id)]=x;});return m;})
+    .catch(function(){return {};});
+}
+// Llama a la Edge. Devuelve SIEMPRE {ok, prueba, incierto, codigo, mensaje}. Nunca usa la clave anon como Bearer.
+function _rpLlamarEdgeEnvio(reporteId,tipo,html){
+  var tok=window._gestoorAccessToken;
+  if(!tok)return Promise.resolve({ok:false,codigo:'SIN_SESION',mensaje:'Tu sesión expiró. Vuelve a entrar a Gestoor.'});
+  return fetch(SB_URL+'/functions/v1/reporte-enviar',{
+    method:'POST',
+    headers:{'Authorization':'Bearer '+tok,'apikey':SB_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify({reporte_id:Number(reporteId),tipo:tipo,html:html})
+  }).then(function(res){
+    return res.json().catch(function(){return {};}).then(function(d){
+      d=d||{};
+      return {ok:d.estado==='enviado',prueba:d.modo==='PRUEBA',incierto:d.estado==='incierto',codigo:d.codigo||null,
+        mensaje:d.mensaje||('No se pudo enviar (HTTP '+res.status+').')};
+    });
+  }).catch(function(err){
+    // La red falló después de pedir el envío: no sabemos si salió → incierto (no reenviar a ciegas).
+    return {ok:false,incierto:true,codigo:'RED',mensaje:'Error de conexión ('+(err&&err.message||err)+'). No sabemos si el correo salió: NO lo reenvíes sin revisar «Elementos enviados» de reportes@.'};
+  });
+}
+// Arma el reporte (mismo render que la vista previa) y lo envía. Resuelve {ok, prueba, incierto, codigo, mensaje}; rechaza solo si
+// el reporte no se puede armar (datos incompletos, sin plantilla) — en ese caso NO se llama a la Edge.
+var ENVIO_MAX_HTML=200000;   // igual al tope de la Edge (reporte medido ≈ 28–41 KB)
+function enviarReporteCore(r,tipo){
+  tipo=tipo==='reenvio'?'reenvio':'envio';
+  if(!ENVIO_REPORTE_ACTIVO)return Promise.reject(new Error(MSG_ENVIO_PENDIENTE));
+  if(!r||!/^\d+$/.test(String(r.id)))return Promise.reject(new Error('El reporte aún no está guardado.'));
+  if(!r.cierreVigente)return Promise.reject(new Error('REPORTE_NO_PUBLICADO: ciérralo primero en Contable («🔒 Cerrar reporte»).'));
+  if(typeof GestoorReporte==='undefined')return Promise.reject(new Error('No se cargó el generador del reporte (reporte-email.js). Recarga la página.'));
+  return construirDatosReporte(r).then(function(d){
+    if(!d||!d._completo)throw new Error((d&&d.f29Estado==='inconsistente'?'El F29 no cuadra':'El F29 está pendiente')+(d&&d.f29Motivo?': '+d.f29Motivo:'')+'. El reporte no se envía incompleto.');
+    if(!GestoorReporte.plantilla(d.plan))throw new Error('No hay plantilla para el plan «'+(d.plan||'sin plan')+'». Revisa el plan en la ficha del cliente.');
+    var html=String(GestoorReporte.render(d));
+    if(html.length>ENVIO_MAX_HTML)throw new Error('El reporte es muy largo ('+Math.round(html.length/1024)+' KB). Avisa a soporte.');
+    return _rpLlamarEdgeEnvio(r.id,tipo,html);
+  });
 }
 function _rpToast(txt,ok){
   var t=document.createElement('div');
   t.style.cssText='position:fixed;bottom:24px;right:24px;background:'+(ok?'#E7F8F0':'#FAE8E6')+';border:1px solid '+(ok?'#28865B':'#D34433')+';color:'+(ok?'#28865B':'#D34433')+';padding:12px 18px;border-radius:8px;font-size:13px;z-index:9999;max-width:420px';
   t.textContent=txt;document.body.appendChild(t);setTimeout(function(){t.remove();},5000);
 }
-function enviarEmail(){
+function _rpConfirmarEnvio(r,tipo){
+  return confirm((tipo==='reenvio'?'¿REENVIAR':'¿Enviar')+' por correo el reporte de '+formatPer(r.periodo)+' a '+(r.clienteNombre||r.rut)+'?\n\n'
+    +'Sale desde reportes@contadoor.cl. El destino lo decide el servidor: el correo de la ficha del cliente (máx. 3).\n'
+    +'Si Gestoor está en modo PRUEBA, el correo llega solo a info@contadoor.cl.');
+}
+function _rpResultadoEnvio(r,tipo,res){
+  if(res.ok){closeVista();_rpToast((res.prueba?'🧪 ':'✅ ')+res.mensaje,true);}
+  else if(res.codigo==='REPORTE_YA_ENVIADO'&&tipo==='envio'){
+    if(confirm('Este reporte ya se envió por correo al cliente.\n\n¿Quieres REENVIARLO? (asunto «Reenvío · …»)'))return enviarEmail('reenvio',true);
+  }
+  else if(res.incierto)alert('⚠️ '+res.mensaje);
+  else _rpToast('❌ No se envió: '+res.mensaje,false);
+  cargarReportesSupabase(r.periodo,function(){renderAll();});
+}
+function enviarEmail(tipo,yaConfirmado){
+  tipo=tipo==='reenvio'?'reenvio':'envio';
   if(!ENVIO_REPORTE_ACTIVO){alert(MSG_ENVIO_PENDIENTE);return;}
   var r=getReportes().find(function(x){return String(x.id)===String(_vistaId);});
   if(!r){alert('Reporte no encontrado.');return;}
-  var est=_estadoSecciones(r);
-  if(!est.completo&&!confirm('Este reporte aún no está completo (RRHH, Contable o Nuestros servicios pendiente). ¿Enviarlo igual?'))return;
-  if(!confirm('¿Enviar el reporte de '+formatPer(r.periodo)+' a '+(r.clienteNombre||r.rut)+'?'))return;
-  enviarReporteCore(r).then(function(d){closeVista();renderAll();_rpToast('✅ Reporte enviado a '+d._email,true);})
+  if(!r.cierreVigente){alert('REPORTE_NO_PUBLICADO: ciérralo primero en Contable («🔒 Cerrar reporte»). Solo se envían reportes cerrados y publicados.');return;}
+  if(!yaConfirmado&&!_rpConfirmarEnvio(r,tipo))return;
+  _rpToast('⏳ Enviando el reporte de '+(r.clienteNombre||r.rut)+'…',true);
+  return enviarReporteCore(r,tipo).then(function(res){return _rpResultadoEnvio(r,tipo,res);})
     .catch(function(e){_rpToast('❌ No se envió: '+(e&&e.message||e),false);});
 }
+// Envío masivo: SECUENCIAL (uno por uno), solo reportes publicados y sin correo enviado. Los ya enviados se omiten (no se reenvían
+// en masa). Se detiene si un envío queda incierto (no sabemos si salió) para no seguir a ciegas.
 function enviarSeleccionados(){
   if(!ENVIO_REPORTE_ACTIVO){alert(MSG_ENVIO_PENDIENTE);return;}
   var ids=Array.from(document.querySelectorAll('.nomina-chk:checked')).map(function(c){return c.getAttribute('data-id');});
   if(!ids.length){alert('Selecciona al menos un cliente en la nómina.');return;}
   var reps=getReportes().filter(function(r){return ids.indexOf(String(r.id))>=0;});
-  var listos=reps.filter(function(r){return _estadoSecciones(r).listo;});
-  var noListos=reps.length-listos.length;
-  if(!listos.length){alert('Ninguno de los seleccionados está listo para enviar (o ya fue enviado).');return;}
-  if(!confirm('Se enviarán '+listos.length+' reporte(s).'+(noListos?'\n'+noListos+' seleccionado(s) no están listos o ya se enviaron y se omitirán.':'')+'\n\n¿Continuar?'))return;
-  var ok=0, errores=[];
+  var listos=reps.filter(function(r){return r.cierreVigente&&!(r.envioCorreo&&r.envioCorreo.enviado_at);});
+  var sinPub=reps.filter(function(r){return !r.cierreVigente;}).length, yaEnv=reps.filter(function(r){return r.cierreVigente&&r.envioCorreo&&r.envioCorreo.enviado_at;}).length;
+  if(!listos.length){alert('Ninguno de los seleccionados se puede enviar.'+(sinPub?'\n• '+sinPub+' sin cerrar/publicar en Contable.':'')+(yaEnv?'\n• '+yaEnv+' ya enviado(s): usa «Reenviar» en la fila.':''));return;}
+  if(!confirm('Se enviarán por correo '+listos.length+' reporte(s), uno por uno, desde reportes@contadoor.cl.\n'
+    +'El destino de cada uno lo decide el servidor (correo de la ficha del cliente). En modo PRUEBA todo va a info@contadoor.cl.'
+    +(sinPub?'\n\nSe omiten '+sinPub+' sin cerrar/publicar en Contable.':'')+(yaEnv?'\nSe omiten '+yaEnv+' ya enviado(s) (usa «Reenviar» en la fila).':'')
+    +'\n\n¿Continuar?'))return;
+  var ok=0, prueba=0, errores=[], detenido=null;
   listos.reduce(function(p,r){return p.then(function(){
-    return enviarReporteCore(r).then(function(){ok++;}).catch(function(e){errores.push((r.clienteNombre||r.rut)+': '+(e&&e.message||e));});
+    if(detenido)return;
+    var nom=r.clienteNombre||r.rut;
+    return enviarReporteCore(r,'envio').then(function(res){
+      if(res.ok){ok++;if(res.prueba)prueba++;}
+      else if(res.incierto){detenido=nom+': '+res.mensaje;}
+      else errores.push(nom+': '+res.mensaje);
+    }).catch(function(e){errores.push(nom+': '+(e&&e.message||e));});
   });},Promise.resolve()).then(function(){
-    renderAll();
-    alert('✅ Enviados: '+ok+(errores.length?'\n\n❌ No enviados ('+errores.length+'):\n• '+errores.join('\n• '):''));
+    var per=listos[0]&&listos[0].periodo;
+    if(per)cargarReportesSupabase(per,function(){renderAll();});else renderAll();
+    alert((prueba?'🧪 MODO PRUEBA: los correos fueron SOLO a info@contadoor.cl (no a los clientes).\n\n':'')
+      +'✅ Enviados: '+ok+' de '+listos.length
+      +(errores.length?'\n\n❌ No enviados ('+errores.length+'):\n• '+errores.join('\n• '):'')
+      +(detenido?'\n\n⚠️ Se DETUVO el envío: '+detenido:''));
   });
 }
 
