@@ -4528,6 +4528,8 @@ function guardarPPMDesdeTarjeta(rut, o, a, btn, err){
 function guardarIUDesdeTarjeta(rut, monto, btn, err){
   var x=_cf29Ctx(rut); err=err||function(t){alert(t);};
   if(!x.rep||!x.rep.id||!/^\d+$/.test(String(x.rep.id))){ err('No existe el reporte de '+x.mes+' para este cliente: recarga la página.'); return Promise.resolve(false); }
+  if(x.rep.estadoContable==='completado'&&Number(x.rep.iuSii)!==Number(monto)&&
+     !confirm('El IVA de '+x.mes+' ya está validado.\n\nAl cambiar el impuesto único vuelve a «pendiente» y tendrás que validarlo de nuevo. ¿Continuar?')){ err('No se cambió el impuesto único.'); return Promise.resolve(false); }
   return sbFetch('rpc/actualizar_iu_contable',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({p_reporte_id:Number(x.rep.id), p_iu_sii:Number(monto)})
   }).then(function(r){
@@ -5279,7 +5281,7 @@ function _siiF29MostrarMensaje(tipo, texto){
 <script src="../pre-iva/sii-cartapra.js?v=20261119c"></script>
 <script src="../pre-iva/iva-validacion.js?v=20261120r4"></script>   <!-- R4: «Validar IVA» = RPC reporte_validar_iva (+ preiva_historial) -->
 <script src="../pre-iva/ppm-cobertura.js?v=20261119b"></script>
-<script src="calculo-f29.js?v=20261219"></script>
+<script src="calculo-f29.js?v=20261219b"></script>
 <script src="cierre-reporte.js?v=2026112004"></script>   <!-- REPORTE-AUTO R4: «🔒 Cerrar reporte» en Contable (después de «Validar IVA») -->
 <script src="../clientes/sii-cartapra.js"></script>
 <script src="../notifications.js"></script>

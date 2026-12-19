@@ -216,7 +216,10 @@
     hd.appendChild(t); box.appendChild(hd);
     var ESPERA = 'Esperando datos del SII (próxima sincronización 10:00/17:00): el IVA se valida cuando Cartapra traiga el período.';
     var acc = op.acciones || {}, valOk = !!(val && val.validado);
-    function puedeEditar(k) { return !valOk && a && a.conectado && (k === 'ppm' ? !!acc.guardarPPM : !!acc.guardarIU); }
+    // 19-12: el impuesto único también se edita con el IVA validado (la RPC lo vuelve a «pendiente» y queda registrado),
+    // salvo con el reporte ya marcado OK para el Panel. El PPM, solo antes de validar.
+    var listo = !!(op.rep && op.rep.listoPanelControl === true);
+    function puedeEditar(k) { return a && a.conectado && (k === 'ppm' ? !valOk && !!acc.guardarPPM : !listo && !!acc.guardarIU); }
     if (!a) box.appendChild(el('div', op.conectada ? 'cf29-nov' : 'cf29-nota', op.conectada ? ESPERA : 'No se pudieron leer los datos del SII para calcular el F29.'));
     else if (!a.conectado && op.conectada) box.appendChild(el('div', 'cf29-nov', ESPERA));
     else if (!a.conectado) box.appendChild(el('div', 'cf29-nota', 'Esta empresa aún no está conectada al SII: el cálculo aparece cuando Cartapra traiga sus datos. Mientras tanto, valida el IVA con «Revisar / Validar IVA».'));
