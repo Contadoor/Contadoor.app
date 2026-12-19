@@ -750,6 +750,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
 
 <script src="../assets/remanente-anterior.js"></script>
 <script src="../supabase.js"></script>
+<script src="../assets/vencimientos.js?v=20261219"></script>   <!-- 19-12: fechas reales (feriados) en el reporte -->
 <script src="../reporte-email.js?v=2026121701"></script>   <!-- 17-12: socios aparte en el reporte al cliente -->
 <script src="../assets/reporte-pdf.js"></script>
 <script src="envio-manual.js"></script>
@@ -1693,8 +1694,16 @@ function _rpPeriodoConfig(per){
 function _rpNum(v){return Number(v)||0;}
 function _rpDonde(txt){var t=String(txt||'').toLowerCase();if(/previred|cotiz|afp|salud/.test(t))return 'Previred';if(/tgr|tesorer/.test(t))return 'tgr.cl';return 'sii.cl';}
 function construirDatosReporte(r){
-  return _rpCargarAnterior(_rpPerDash(r.periodo)).then(function(antPer){ return _construirDatosReporte(r,antPer); });
+  // 19-12: fechas reales (fines de semana y feriados de public.feriados) para «Tus fechas clave».
+  var sg=_rpMesSig(_rpPerDash(r.periodo));
+  var pFer=window.GestoorVencimientos?GestoorVencimientos.cargarFeriados([sg.y,sg.y+1]):Promise.resolve(false);
+  return Promise.all([_rpCargarAnterior(_rpPerDash(r.periodo)),pFer]).then(function(x){ return _construirDatosReporte(r,x[0]); });
 }
+// Fecha real: Previred y gestiones → hábil ANTERIOR; F29 → hábil SIGUIENTE (Luciano 19-12: «este mes el IVA vence el lunes»).
+function _rpFechaAnt(y,m,d){var GV=window.GestoorVencimientos;return GV?GV.habilAnterior(y,m,d):new Date(y,m-1,d,12);}
+function _rpFechaSig(y,m,d){var GV=window.GestoorVencimientos;return GV?GV.habilSiguiente(y,m,d):new Date(y,m-1,d,12);}
+function _rpAntesDe(f){var GV=window.GestoorVencimientos;if(GV)return GV.habilAntesDe(f);var d=new Date(f.getFullYear(),f.getMonth(),f.getDate()-1,12);return d;}
+function _rpF(d,que){return{dia:d.getDate(),mes:MESES_CORTOS_R[d.getMonth()],que:que,_t:d.getTime()};}
 function _construirDatosReporte(r,antPer){
   var c=getClientes().find(function(x){return x.rut===r.rut;})||{};
   var per=_rpPerDash(r.periodo), cfg=_rpPeriodoConfig(per), sig=_rpMesSig(per), mc=MESES_CORTOS_R[sig.m-1];
@@ -1703,8 +1712,9 @@ function _construirDatosReporte(r,antPer){
   // Cotizaciones (RRHH)
   var cot=_rpNum(r.totalCot);
   if(cot>0){
-    items.push({tipo:'cot',titulo:'Cotizaciones previsionales',detalle:(r.nTrab||0)+' trabajadores · se pagan en Previred (AFP, salud, cesantía y mutual)',monto:cot,vence:'Vence '+cfg.prevL+' '+mc,paga:paga,donde:'Previred',postergable:true,_dia:cfg.prevL});
-    fechas.push({dia:cfg.prevL,mes:mc,que:'Cotizaciones en Previred'});
+    var fPrev=_rpFechaAnt(sig.y,sig.m,cfg.prevL);
+    items.push({tipo:'cot',titulo:'Cotizaciones previsionales',detalle:(r.nTrab||0)+' trabajadores · se pagan en Previred (AFP, salud, cesantía y mutual)',monto:cot,vence:'Vence '+fPrev.getDate()+' '+MESES_CORTOS_R[fPrev.getMonth()],paga:paga,donde:'Previred',postergable:true,_dia:fPrev.getDate(),_fecha:fPrev});
+    fechas.push(_rpF(fPrev,'Cotizaciones en Previred'));
     var fc=[{c:'AFP',v:_rpNum(r.afp)},{c:'Salud',v:_rpNum(r.salud)},{c:'Seguro de cesantía (trabajador)',v:_rpNum(r.cesTrab)},{c:'Seguro de cesantía (empleador)',v:_rpNum(r.cesEmp)},{c:'SIS',v:_rpNum(r.sis)},{c:'Mutual',v:_rpNum(r.mutual)},{c:'APV',v:_rpNum(r.apv)},{c:'Cuenta individual (empleador)',v:_rpNum(r.capInd)},{c:'Expectativa de vida',v:_rpNum(r.expVida)},{c:'Rentabilidad protegida',v:_rpNum(r.rentProt)}].filter(function(f){return f.v>0;});
     fc.push({c:'Total a pagar en Previred',v:cot,total:true});
     anexo.push({icono:'👥',titulo:'Cotizaciones · Previred',color:'#FFD24D',filas:fc});
@@ -1713,14 +1723,14 @@ function _construirDatosReporte(r,antPer){
   var f29=_rpF29(r,_rpAntDe(r,antPer));
   var imp=f29.estado==='ok'?f29.aPagarAhora:0;   // pendiente / inconsistente: no se muestra ni se suma
   // Vencimiento tal como lo define el calendario del período; el reporte no recalcula días hábiles.
-  var diaIva=cfg.f29L, mcIva=MESES_CORTOS_R[sig.m-1];
+  var fIva=_rpFechaSig(sig.y,sig.m,cfg.f29L), diaIva=fIva.getDate(), mcIva=MESES_CORTOS_R[fIva.getMonth()];
   if(imp>0){
     var ppm=f29.ppm, iu=f29.iu, ret=f29.retHon, otros=f29.otros;
     var iva=f29.impuestoDeterminado-f29.ivaPostergado;
     var partes=[];if(iva)partes.push('IVA '+ff(iva));if(ppm)partes.push('PPM '+ff(ppm));if(iu)partes.push('Impuesto único '+ff(iu));if(ret)partes.push('Retención honorarios '+ff(ret));
     // Fecha del F29 solo si el calendario del período la define; si no, sin día (no se ordena ni se lista como fecha clave).
-    items.push({tipo:'imp',titulo:'Impuestos del mes (F29)',detalle:'Formulario 29 del SII · '+partes.join(' · '),monto:imp,vence:cfg.f29Ok?'Vence '+diaIva+' '+mcIva:'Vence según calendario del SII',paga:paga,donde:'sii.cl',postergable:true,_dia:cfg.f29Ok?diaIva:null});
-    if(cfg.f29Ok)fechas.push({dia:diaIva,mes:mcIva,que:'Impuestos F29 en SII'});
+    items.push({tipo:'imp',titulo:'Impuestos del mes (F29)',detalle:'Formulario 29 del SII · '+partes.join(' · '),monto:imp,vence:cfg.f29Ok?'Vence '+diaIva+' '+mcIva:'Vence según calendario del SII',paga:paga,donde:'sii.cl',postergable:true,_dia:cfg.f29Ok?diaIva:null,_fecha:cfg.f29Ok?fIva:null});
+    if(cfg.f29Ok)fechas.push(_rpF(fIva,'Impuestos F29 en SII'));
     var fi=[{c:'IVA débito (ventas)',v:_rpNum(r.ivaDebito)},{c:'IVA crédito (compras)',v:_rpNum(r.ivaCredito)},{c:'IVA a pagar',v:iva},{c:'PPM',v:ppm},{c:'Retención boletas de honorarios',v:ret},{c:'Impuesto único trabajadores',v:iu},{c:'Otros impuestos',v:otros},{c:'Remanente de crédito para el mes siguiente',v:f29.remanenteSiguiente}].filter(function(f){return f.v>0;});
     if(f29.ivaPostergado>0)fi.push({c:'IVA postergado'+(r.ivaFechaVenc?' (vence '+r.ivaFechaVenc+')':''),v:f29.ivaPostergado});
     fi.push({c:'Total a pagar en el SII',v:imp,total:true});
@@ -1771,11 +1781,14 @@ function _construirDatosReporte(r,antPer){
     // Convenios vigentes: próxima cuota pendiente
     (res[0]||[]).forEach(function(cv){
       var cs=Array.isArray(cv.cuotas_detalle)?cv.cuotas_detalle:[];
-      var q=cs.find(function(x){return x.estado!=='pagada';});if(!q)return;
+      // 19-12: la cuota que se paga en el mes del reporte (o la siguiente), nunca una cuota de meses ya pasados.
+      var desde=sig.y+'-'+(sig.m<10?'0':'')+sig.m+'-01';
+      var q=cs.filter(function(x){return x.estado!=='pagada'&&/^\d{4}-\d{2}-\d{2}/.test(String(x.vencimiento||''))&&String(x.vencimiento).slice(0,10)>=desde;})
+        .sort(function(a,b){return String(a.vencimiento).localeCompare(String(b.vencimiento));})[0];if(!q)return;
       var pag=cs.filter(function(x){return x.estado==='pagada';}).length;
-      var fv=String(q.vencimiento||'').split('-'), dia=+fv[2]||0, mes=MESES_CORTOS_R[(+fv[1]||1)-1];
-      items.push({tipo:'conv',titulo:'Convenio '+(cv.tipo||'')+' · cuota '+q.numero+' de '+cs.length,detalle:'Deuda de origen: '+(cv.concepto||'')+(cv.periodo_deuda?' · '+cv.periodo_deuda:''),monto:_rpNum(q.monto),vence:'Vence '+dia+' '+mes,paga:paga,donde:_rpDonde(cv.tipo),progreso:{pagadas:pag,total:cs.length},_dia:dia});
-      if(dia)fechas.push({dia:dia,mes:mes,que:'Cuota convenio '+(cv.tipo||'')});
+      var fv=String(q.vencimiento).slice(0,10).split('-'), fq=new Date(+fv[0],+fv[1]-1,+fv[2],12), dia=fq.getDate(), mes=MESES_CORTOS_R[fq.getMonth()];
+      items.push({tipo:'conv',titulo:'Convenio '+(cv.tipo||'')+' · cuota '+q.numero+' de '+cs.length,detalle:'Deuda de origen: '+(cv.concepto||'')+(cv.periodo_deuda?' · '+cv.periodo_deuda:''),monto:_rpNum(q.monto),vence:'Vence '+dia+' '+mes,paga:paga,donde:_rpDonde(cv.tipo),progreso:{pagadas:pag,total:cs.length},_dia:dia,_fecha:fq});
+      fechas.push(_rpF(fq,'Cuota convenio '+(cv.tipo||'')));
     });
     // Historial y comparación con el mes anterior
     // Meses pasados: se usa el monto de Nuestros servicios GUARDADO en ese período (hon_total), no se recalcula con la ficha actual.
@@ -1797,19 +1810,26 @@ function _construirDatosReporte(r,antPer){
     historial.push({mes:MESES_CORTOS_R[ma-1]+' '+per.slice(2,4),actual:true,cot:cot,imp:imp,serv:(sv.ok?sv.total:0),otros:Math.max(0,totalAct-cot-imp-(sv.ok?sv.total:0)),total:totalAct});
     // Fechas clave y vencimiento principal
     var aPagar=items.filter(function(i){return i.tipo!=='serv';});
-    var diaVence;
+    var diaVence, fVence=null;
+    // 19-12: fechas reales (Date). Transferir a Contadoor = el primer plazo de gestión del mes; para Previred y convenios,
+    // el día hábil anterior a su vencimiento. El F29 entra SOLO con su día de gestión configurado (f29GOk).
+    var candidatos=[];
     if(modalidad==='contadoor'){
-      // El F29 entra al plazo de transferencia SOLO con su día de gestión configurado (f29GOk); su fecha tributaria
-      // (_dia = límite SII) nunca se convierte en fecha de gestión (no se deriva límite − 1).
-      diaVence=Math.min.apply(null,[cot>0?cfg.prevG:99,(imp>0&&cfg.f29GOk)?cfg.f29G:99].concat(aPagar.filter(function(i){return i.tipo!=='imp';}).map(function(i){return i._dia?i._dia-1:99;})));
-      if(diaVence<99)fechas.unshift({dia:diaVence,mes:mc,que:'Transfiere a Contadoor'});
-    }else diaVence=Math.min.apply(null,aPagar.map(function(i){return i._dia||99;}).concat([99]));
+      if(cot>0)candidatos.push(_rpFechaAnt(sig.y,sig.m,cfg.prevG));
+      if(imp>0&&cfg.f29GOk)candidatos.push(_rpFechaAnt(sig.y,sig.m,cfg.f29G));
+      aPagar.forEach(function(i){if(i.tipo!=='imp'&&i.tipo!=='cot'&&i._fecha)candidatos.push(_rpAntesDe(i._fecha));});
+    }else aPagar.forEach(function(i){if(i._fecha)candidatos.push(i._fecha);});
+    candidatos=candidatos.filter(function(d){return d&&!isNaN(d.getTime());}).sort(function(a,b){return a-b;});
+    if(candidatos.length){fVence=candidatos[0];diaVence=fVence.getDate();}else diaVence=99;
+    if(modalidad==='contadoor'&&fVence)fechas.unshift(_rpF(fVence,'Transfiere a Contadoor'));
     // Sin ninguna fecha conocida (p. ej. solo F29 sin calendario del período) no se inventa un vencimiento principal.
-    var sinFecha=diaVence>=99;
+    var sinFecha=!fVence;
+    // Fechas clave en orden de calendario (la de transferir va primero).
+    if(fechas.length>1){var f0=modalidad==='contadoor'&&fVence?fechas.shift():null;fechas.sort(function(a,b){return (a._t||0)-(b._t||0);});if(f0)fechas.unshift(f0);}
     if(items.some(function(i){return i.atrasado;}))fechas.unshift({dia:'Hoy',mes:'urgente',que:'Obligación atrasada'});
     var vistos={};fechas=fechas.filter(function(f){var k=f.dia+f.que;if(vistos[k])return false;vistos[k]=1;return true;}).slice(0,4);
     var hoy0=new Date();hoy0.setHours(12,0,0,0);
-    var dias=sinFecha?null:Math.round((new Date(sig.y,sig.m-1,diaVence,12)-hoy0)/864e5);
+    var dias=sinFecha?null:Math.round((new Date(fVence.getFullYear(),fVence.getMonth(),fVence.getDate(),12)-hoy0)/864e5);
     var asesores=[GestoorReporte.persona(c.analistaContable||c.contador),GestoorReporte.persona(c.analistaRrhh||c.rrhh)].filter(Boolean);
     asesores=asesores.filter(function(a,k){return asesores.findIndex(function(b){return b.nombre===a.nombre;})===k;});
     var revisor=GestoorReporte.persona('Luciano Duarte');
@@ -1841,7 +1861,7 @@ function _construirDatosReporte(r,antPer){
       if(ppmAc>0&&!hueco)ppmAcumulado={anio:per.slice(0,4),desde:MESES_CORTOS_R[desdeM-1],hasta:MESES_CORTOS_R[mesAct-1],monto:ppmAc};
     }
     return {iva:ivaInfo,ppmAcumulado:ppmAcumulado,periodo:formatPer(per),contacto:(c.contacto||'').split(' ')[0]||'equipo',empresa:c.razon||r.clienteNombre||r.rut,modalidad:modalidad,plan:c.plan||'',
-      diasVence:dias,fechaVence:sinFecha?'':diaVence+' de '+MESES[sig.m-1].toLowerCase(),fechas:fechas,
+      diasVence:dias,fechaVence:sinFecha?'':diaVence+' de '+MESES[fVence.getMonth()].toLowerCase(),fechas:fechas,
       aviso:{diaPostergar:10,diaCot:cfg.prevL,horaCot:'13:40',fechaIva:cfg.f29Ok?(cfg.f29L+' de '+MESES[sig.m-1].toLowerCase()):''},f29Ok:cfg.f29Ok,f29Estado:f29.estado,f29Motivo:f29.motivo,_completo:(f29.estado==='ok'||f29.estado==='no_aplica'),
       items:items.filter(function(i){return i.monto>0;}),deuda:null,tip:tip,anexo:anexo,historial:historial,remuneraciones:remu,_avisoSocios:avisoSocios,
       analista:analista,asesores:asesores,revisor:revisor,
