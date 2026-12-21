@@ -289,6 +289,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
           <span id="barraEnvioCount" style="font-size:12px;color:var(--g-tinta-2)"></span>
           <button class="g-btn sm" onclick="deseleccionarTodos()">Quitar selección</button>
           <button class="g-btn pri sm" onclick="enviarSeleccionados()" title="Envía por correo, uno por uno, los reportes publicados que aún no se han enviado"><span data-g-ic="enviar"></span> Enviar seleccionados</button>
+          <button class="g-btn sm" id="btnEnviosPorResolver" onclick="abrirEnviosPorResolver()" style="display:none" title="Solo Master: envíos por correo que quedaron sin confirmar o sin marcar el reporte (cualquier mes, versión o modo)">⚠️ Envíos por resolver <span id="nEnviosPorResolver"></span></button>
         </span>
       </div>
       <div id="stats-bar" style="display:none"></div>
@@ -973,6 +974,7 @@ function cargarReportesSupabase(periodo,callback){
   // REPORTE-AUTO B03: el cierre oficial es public.reportes_cierres (foto vigente); se lee en paralelo y marca «Publicado».
   var pCie=(typeof GestoorCierreReporte!=='undefined')?GestoorCierreReporte.cierresVigentes(perDash):Promise.resolve({});
   var pEnv=_rpEnvioEstados(perDash);   // REPORTE-ENVIO-1: estado del correo al cliente (reporte_envios, vía RPC)
+  _rpUltimoPeriodo=perDash; _rpContarPendientes();   // R3: «Envíos por resolver» del Master (todos los meses, versiones y modos)
   sbGetReportesPeriodo(perDash,function(reportes){
     Promise.all([pCie,pEnv]).then(function(x){var cie=x[0]||{},env=x[1]||{};(reportes||[]).forEach(function(r){r.cierreVigente=cie[String(r.id)]||null;var e=env[String(r.id)]||null;r.envioCorreo=(e&&r.cierreVigente&&Number(e.cierre_version)===Number(r.cierreVigente.version))?e:null;});}).catch(function(){}).then(function(){
       var otros=getReportes().filter(function(x){return String(x.periodo||'').replace('-','')!==perNorm;});
@@ -1536,12 +1538,13 @@ function renderNomina(){
     // r.estado='enviado' lo deja también el cierre: no basta. Una versión nueva (reabierto y vuelto a cerrar) parte sin «Enviado».
     var _env=r.envioCorreo;
     if(_env&&_env.enviado_at)_estTxt.push('<span class="pc-est env" title="Versión '+hesc(String(_env.cierre_version))+' enviada — aceptada por Microsoft el '+hesc(_rpFechaHora(_env.enviado_at))+' (no confirma la lectura del cliente)">✈️ Enviado</span>');
-    if(_env&&_env.por_conciliar)_estTxt.push('<span class="pc-est" style="color:#E8B34B" title="No se sabe si el último correo salió. El Master revisa «Elementos enviados» de reportes@ y usa «Conciliar»">⚠️ Envío sin confirmar</span>');
+    if(_env&&_env.por_conciliar)_estTxt.push('<span class="pc-est" style="color:#E8B34B" title="No se sabe si el último correo salió. El Master revisa «Elementos enviados» de reportes@ y lo concilia en «Envíos por resolver»">⚠️ Envío sin confirmar</span>');
+    if(_env&&_env.por_reparar)_estTxt.push('<span class="pc-est" style="color:#E8B34B" title="Microsoft aceptó el correo, pero el reporte no quedó marcado como enviado. El Master lo repara en «Envíos por resolver»">⚠️ Envío por reparar</span>');
     if(_estTxt.length)html+='<div class="pc-estados">'+_estTxt.join('')+'</div>';
     html+='<div class="pc-botones">';
     html+='<button class="pc-b" data-accion="ver" data-rid="'+rid+'" title="Abrir la vista previa del reporte del cliente">'+gIcon('ver')+'Ver</button>';
     // Recordatorios de pago: salen solos desde Cobranza (sin botón manual).
-    if(_env&&_env.por_conciliar&&getUsuario().esMaster===true)html+='<button class="pc-b" data-accion="conciliar" data-rid="'+rid+'" title="Resolver el envío sin confirmar después de revisar «Elementos enviados» de reportes@">'+gIcon('correo')+'Conciliar</button>';
+    if(_env&&(_env.por_conciliar||_env.por_reparar)&&getUsuario().esMaster===true)html+='<button class="pc-b" data-accion="resolver" data-rid="'+rid+'" title="Abrir «Envíos por resolver» (conciliar el transporte o reparar el reporte)">'+gIcon('correo')+'Resolver</button>';
     if(r.cierreVigente&&!(_env&&_env.por_conciliar))html+=(_env&&_env.enviado_at)
       ?'<button class="pc-b" data-accion="remail" data-rid="'+rid+'" title="Volver a enviar el reporte por correo (Reenvío)">'+gIcon('correo')+'Reenviar</button>'
       :'<button class="pc-b pri" data-accion="mail" data-rid="'+rid+'" title="Enviar el reporte por correo (el destino lo decide el servidor: correo de la ficha)">'+gIcon('correo')+'Enviar</button>';
@@ -1574,7 +1577,7 @@ function renderNomina(){
       if(accion==='ver')verReporte(rid);
       else if(accion==='mail'){_vistaId=rid;enviarEmail();}
       else if(accion==='remail'){_vistaId=rid;enviarEmail('reenvio');}
-      else if(accion==='conciliar'){conciliarEnvio(rid);}
+      else if(accion==='resolver'){abrirEnviosPorResolver();}
       else if(accion==='rec')enviarRecordatorio(rid,'manual');
       else if(accion==='wa'){_vistaId=rid;enviarWhatsApp();}
     });
@@ -2075,36 +2078,108 @@ function enviarEmail(tipo,yaConfirmado){
   var r=getReportes().find(function(x){return String(x.id)===String(_vistaId);});
   if(!r){alert('Reporte no encontrado.');return;}
   if(!r.cierreVigente){alert('REPORTE_NO_PUBLICADO: ciérralo primero en Contable («🔒 Cerrar reporte»). Solo se envían reportes cerrados y publicados.');return;}
-  if(r.envioCorreo&&r.envioCorreo.por_conciliar){alert('⚠️ El último envío de este reporte quedó sin confirmar. El Master debe revisar «Elementos enviados» de reportes@ y usar «Conciliar» antes de repetirlo.');return;}
+  if(r.envioCorreo&&r.envioCorreo.por_conciliar){alert('⚠️ El último envío de este reporte quedó sin confirmar. El Master debe revisar «Elementos enviados» de reportes@ y conciliarlo en «Envíos por resolver» antes de repetirlo.');return;}
+  if(r.envioCorreo&&r.envioCorreo.por_reparar){alert('⚠️ Este reporte YA salió (Microsoft lo aceptó), pero no quedó marcado como enviado. El Master debe repararlo en «Envíos por resolver». No lo reenvíes.');return;}
   if(!yaConfirmado&&!_rpConfirmarEnvio(r,tipo))return;
   _rpToast('⏳ Enviando el reporte de '+(r.clienteNombre||r.rut)+'…',true);
   return enviarReporteCore(r,tipo).then(function(res){return _rpResultadoEnvio(r,tipo,res);})
     .catch(function(e){_rpToast('❌ No se envió: '+(e&&e.message||e),false);});
 }
-// Conciliar (SOLO Master): resuelve un envío sin confirmar DESPUÉS de revisar «Elementos enviados» de reportes@. No reenvía nada:
-// solo deja registrado si salió o no, quién y cuándo (reporte_envio_conciliar).
-function conciliarEnvio(rid){
-  var r=getReportes().find(function(x){return String(x.id)===String(rid);});
-  var e=r&&r.envioCorreo;
-  if(!e||!e.por_conciliar||!e.ultimo_id){alert('No hay un envío por conciliar en este reporte.');return;}
-  if(getUsuario().esMaster!==true){alert('Solo el Master puede conciliar un envío.');return;}
-  var sal=prompt('Conciliar el envío del reporte de '+(r.clienteNombre||r.rut)+' (intento del '+_rpFechaHora(e.ultimo_at)+').\n\n'
-    +'1) Abre «Elementos enviados» del buzón reportes@contadoor.cl y busca ese correo.\n'
-    +'2) Escribe SALIO si el correo está ahí, o NO SALIO si no está.','');
+// R3 · «Envíos por resolver» (SOLO Master): TODOS los intentos pendientes, de cualquier mes, versión del cierre o modo (PRUEBA/REAL),
+// desde public.reporte_envio_pendientes(). Dos acciones distintas:
+//   · CONCILIAR (no se sabe si el correo salió): revisar «Elementos enviados» de reportes@ y registrar SALIÓ / NO SALIÓ (reporte_envio_conciliar).
+//   · REPARAR (salió, pero el reporte no quedó marcado): reintentar la marca o dejar constancia de que ya no aplica (reporte_envio_reparar).
+// Nada se reenvía desde aquí. Cada acción exige una nota y queda quién y cuándo.
+var _rpPendientesN=null;
+function _rpLeerPendientes(){
+  return sbFetch('rpc/reporte_envio_pendientes',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+    .then(function(x){if(!x.ok)throw new Error('HTTP '+x.status);return x.json();});
+}
+function _rpContarPendientes(){
+  var b=document.getElementById('btnEnviosPorResolver');
+  if(!b||getUsuario().esMaster!==true||typeof sbFetch!=='function')return;
+  _rpLeerPendientes().then(function(f){
+    _rpPendientesN=Array.isArray(f)?f.length:null;
+    b.style.display=_rpPendientesN?'':'none';
+    var n=document.getElementById('nEnviosPorResolver');if(n)n.textContent=_rpPendientesN?'('+_rpPendientesN+')':'';
+  }).catch(function(){b.style.display='';var n=document.getElementById('nEnviosPorResolver');if(n)n.textContent='(?)';});
+}
+function abrirEnviosPorResolver(){
+  if(getUsuario().esMaster!==true){alert('Solo el Master resuelve envíos pendientes.');return;}
+  var prev=document.getElementById('rpPendientesModal');if(prev)prev.remove();
+  var m=document.createElement('div');m.id='rpPendientesModal';
+  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9998;display:flex;align-items:flex-start;justify-content:center;padding:60px 16px;overflow:auto';
+  m.innerHTML='<div style="background:var(--bg2,#1c1224);color:var(--tx,#fff);border:1px solid var(--bd,#3a2a44);border-radius:12px;max-width:860px;width:100%;padding:18px 20px">'
+    +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:16px">⚠️ Envíos por resolver</b>'
+    +'<button class="g-btn sm" data-x="cerrar">Cerrar</button></div>'
+    +'<div style="font-size:12px;opacity:.8;margin-bottom:12px"><b>Conciliar</b> = no se sabe si el correo salió: revisa «Elementos enviados» de reportes@contadoor.cl. '
+    +'<b>Reparar</b> = el correo salió, pero el reporte no quedó marcado como enviado. Nada se reenvía desde aquí.</div>'
+    +'<div id="rpPendientesLista">⏳ Cargando…</div></div>';
+  document.body.appendChild(m);
+  m.addEventListener('click',function(e){
+    var t=e.target.closest('[data-x]');if(!t)return;
+    var x=t.getAttribute('data-x');
+    if(x==='cerrar'){m.remove();return;}
+    var id=Number(t.getAttribute('data-id'));
+    if(x==='conciliar')_rpConciliarEnvio(id,t.getAttribute('data-txt'));
+    else if(x==='reparar')_rpRepararEnvio(id,t.getAttribute('data-txt'));
+  });
+  _rpPintarPendientes();
+}
+function _rpPintarPendientes(){
+  var box=document.getElementById('rpPendientesLista');if(!box)return;
+  _rpLeerPendientes().then(function(f){
+    f=Array.isArray(f)?f:[];
+    if(!f.length){box.innerHTML='<div style="padding:12px;opacity:.8">✅ No hay envíos por resolver.</div>';return;}
+    box.innerHTML='<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;opacity:.75">'
+      +'<th style="padding:6px">Cliente</th><th>Período</th><th>Versión</th><th>Modo</th><th>Intento</th><th>Qué pasó</th><th></th></tr></thead><tbody>'
+      +f.map(function(p){
+        var txt=(p.cliente||'')+' · '+formatPer(p.periodo)+' · v'+p.cierre_version+' · '+p.modo+' · '+_rpFechaHora(p.creado_at);
+        var que=p.accion==='reparar'
+          ?'Salió, pero el reporte no quedó marcado'+(p.estado_reporte_error?' ('+hesc(p.estado_reporte_error)+')':'')
+          :(p.estado==='enviando'?'Sin respuesta (más de 10 min)':'No se sabe si salió')+(p.error_codigo?' ('+hesc(p.error_codigo)+')':'')+(p.preparado?'':' · nunca se preparó: no salió');
+        return '<tr style="border-top:1px solid var(--bd,#3a2a44)"><td style="padding:6px">'+hesc(p.cliente||'')+'</td><td>'+hesc(formatPer(p.periodo))+'</td>'
+          +'<td>v'+hesc(String(p.cierre_version))+(p.cierre_vigente?'':' <span title="Ese cierre ya fue reabierto: hay una versión más nueva" style="opacity:.7">(anterior)</span>')+'</td>'
+          +'<td>'+hesc(p.modo)+'</td><td>'+hesc(_rpFechaHora(p.creado_at))+'</td><td>'+que+'</td>'
+          +'<td><button class="g-btn sm" data-x="'+(p.accion==='reparar'?'reparar':'conciliar')+'" data-id="'+Number(p.envio_id)+'" data-txt="'+hesc(txt)+'">'
+          +(p.accion==='reparar'?'Reparar':'Conciliar')+'</button></td></tr>';
+      }).join('')+'</tbody></table>';
+  }).catch(function(e){box.innerHTML='<div style="padding:12px;color:#D34433">No se pudo leer la lista: '+hesc(e&&e.message||e)+'</div>';});
+}
+function _rpNota(txtPorDefecto){
+  var nota=prompt('Nota (mínimo 10 caracteres): qué revisaste.',txtPorDefecto);
+  if(nota===null)return null;
+  nota=String(nota).trim();
+  if(nota.length<10||nota.length>500){alert('La nota debe tener entre 10 y 500 caracteres.');return null;}
+  return nota;
+}
+var _rpUltimoPeriodo=null;   // período que muestra el Panel (el último cargado)
+function _rpTrasResolver(){_rpPintarPendientes();if(_rpUltimoPeriodo)cargarReportesSupabase(_rpUltimoPeriodo,function(){renderAll();});else _rpContarPendientes();}
+function _rpRpc(fn,body){
+  return sbFetch('rpc/'+fn,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    .then(function(x){return x.json().catch(function(){return {};}).then(function(j){if(!x.ok)throw new Error((j&&j.message)||('HTTP '+x.status));return j;});});
+}
+// CONCILIAR el transporte (no se sabe si salió).
+function _rpConciliarEnvio(envioId,txt){
+  var sal=prompt('Conciliar: '+txt+'\n\n1) Abre «Elementos enviados» del buzón reportes@contadoor.cl y busca ese correo.\n2) Escribe SALIO si está ahí, o NO SALIO si no está.','');
   if(sal===null)return;
   var v=String(sal).trim().toUpperCase().replace('Ó','O');
   var res=v==='SALIO'?'salio':(v==='NO SALIO'||v==='NO_SALIO')?'no_salio':null;
   if(!res){alert('Respuesta no válida: escribe SALIO o NO SALIO.');return;}
-  var nota=prompt('Nota de la revisión (mínimo 10 caracteres). Ej.: «Revisé Elementos enviados de reportes@: correo de las 10:42 a la ficha».','Revisé Elementos enviados de reportes@: ');
-  if(nota===null)return;
-  if(String(nota).trim().length<10||String(nota).trim().length>500){alert('La nota debe tener entre 10 y 500 caracteres.');return;}
-  sbFetch('rpc/reporte_envio_conciliar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_envio_id:Number(e.ultimo_id),p_resultado:res,p_nota:String(nota).trim()})})
-    .then(function(x){return x.json().catch(function(){return {};}).then(function(j){
-      if(!x.ok)throw new Error((j&&j.message)||('HTTP '+x.status));
-      _rpToast(res==='salio'?(j.estado_reporte?'✅ Conciliado: salió. Reporte marcado como enviado.':'⚠️ Conciliado: salió, pero el reporte no se marcó ('+(j.estado_reporte_error||'?')+').'):'✅ Conciliado: no salió. Ya se puede volver a enviar.',res!=='salio'||j.estado_reporte===true);
-    });})
-    .catch(function(err){_rpToast('❌ No se pudo conciliar: '+(err&&err.message||err),false);})
-    .then(function(){cargarReportesSupabase(r.periodo,function(){renderAll();});});
+  var nota=_rpNota('Revisé Elementos enviados de reportes@: ');if(!nota)return;
+  _rpRpc('reporte_envio_conciliar',{p_envio_id:envioId,p_resultado:res,p_nota:nota}).then(function(j){
+    if(res==='no_salio')_rpToast('✅ Conciliado: no salió. Ya se puede volver a enviar.',true);
+    else if(j.estado_reporte)_rpToast('✅ Conciliado: salió. Reporte marcado como enviado.',true);
+    else _rpToast('⚠️ Conciliado: salió, pero el reporte no se marcó ('+(j.estado_reporte_error||'?')+'). Queda en la lista para REPARAR.',false);
+  }).catch(function(err){_rpToast('❌ No se pudo conciliar: '+(err&&err.message||err),false);}).then(_rpTrasResolver);
+}
+// REPARAR la actualización del reporte (el correo ya salió).
+function _rpRepararEnvio(envioId,txt){
+  if(!confirm('Reparar: '+txt+'\n\nEl correo YA salió. Se intentará marcar el reporte como enviado.\nSi esa versión del cierre ya no es la vigente, solo queda registrado que no aplica (la versión nueva se envía aparte).\n\n¿Continuar?'))return;
+  var nota=_rpNota('Revisé el envío: el correo salió; ');if(!nota)return;
+  _rpRpc('reporte_envio_reparar',{p_envio_id:envioId,p_nota:nota}).then(function(j){
+    _rpToast(j.reparacion==='actualizado'?'✅ Reparado: reporte marcado como enviado.':'✅ Registrado: no aplica ('+(j.motivo||'?')+'). Si corresponde, envía la versión vigente.',true);
+  }).catch(function(err){_rpToast('❌ No se pudo reparar: '+(err&&err.message||err),false);}).then(_rpTrasResolver);
 }
 // Envío masivo: SECUENCIAL (uno por uno), solo reportes publicados, sin correo enviado de su versión vigente y sin envíos por conciliar.
 // Los ya enviados se omiten (no se reenvían en masa). Se DETIENE ante cualquier envío incierto o aceptado sin registrar.

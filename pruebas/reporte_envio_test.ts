@@ -1,7 +1,8 @@
-// REPORTE-ENVIO-1 R2 · prueba LOCAL del front del Panel (no toca Supabase; datos 100 % ficticios).
+// REPORTE-ENVIO-1 R3 · prueba LOCAL del front del Panel (no toca Supabase; datos 100 % ficticios).
 // Extrae del panel el motor de envío y lo corre con dependencias simuladas: JWT del usuario (nunca la clave anon como Bearer),
 // sin cierre no llama a la Edge, se mandan identificadores + datos (sin HTML), éxito completo vs advertencia, ENVIO_INCIERTO = incierto,
-// masivo secuencial que se detiene, conciliación solo Master, y md5 de reporte-email.js fijado (copia versionada en el backend).
+// masivo secuencial que se detiene, «Envíos por resolver» del Master (conciliar ≠ reparar) y md5 de reporte-email.js fijado
+// (copia versionada en el backend).
 // Uso: deno run --allow-read pruebas/reporte_envio_test.ts
 const RAIZ = new URL('../', import.meta.url);
 const panel = Deno.readTextFileSync(new URL('panel-de-control/index.html', RAIZ));
@@ -14,7 +15,7 @@ const espera = () => new Promise((r) => setTimeout(r, 30));
 const HTML = '<table style="background:#17091A"><tr><td>' + 'Reporte ficticio. '.repeat(40) + '</td></tr></table>';
 const OKC = (modo = 'PRUEBA') => ({ status: 200, body: { ok: true, aceptado: true, registrado: true, reporte_actualizado: modo === 'REAL', estado: 'enviado', modo, mensaje: modo + ': ok' } });
 
-function entorno(respuestas: Array<{ status: number; body: any } | 'red'>, opc: { confirmar?: boolean[]; token?: string | null; datos?: any; master?: boolean; prompts?: (string | null)[]; vista?: string } = {}) {
+function entorno(respuestas: Array<{ status: number; body: any } | 'red'>, opc: { confirmar?: boolean[]; token?: string | null; datos?: any; master?: boolean; prompts?: (string | null)[]; vista?: string; rpc?: any } = {}) {
   const llamadas: { url: string; headers: any; body: any }[] = []; const alertas: string[] = []; const toasts: string[] = []; const confirms: string[] = [];
   const conf = [...(opc.confirmar ?? [])]; const prm = [...(opc.prompts ?? [])]; const rpcs: { url: string; body: any }[] = [];
   const reportes = [
@@ -23,6 +24,7 @@ function entorno(respuestas: Array<{ status: number; body: any } | 'red'>, opc: 
     { id: 103, rut: '33.333.333-3', clienteNombre: 'Empresa Ficticia Tres SpA', periodo: '2026-11', cierreVigente: { version: 2 }, envioCorreo: { enviado_at: '2026-12-01T12:00:00Z' } },
     { id: 104, rut: '44.444.444-4', clienteNombre: 'Empresa Ficticia Cuatro SpA', periodo: '2026-11', cierreVigente: { version: 1 }, envioCorreo: null },
     { id: 105, rut: '55.555.555-5', clienteNombre: 'Empresa Ficticia Cinco SpA', periodo: '2026-11', cierreVigente: { version: 3 }, envioCorreo: { cierre_version: 3, por_conciliar: true, ultimo_id: 77, ultimo_at: '2026-12-01T12:00:00Z' } },
+    { id: 106, rut: '66.666.666-6', clienteNombre: 'Empresa Ficticia Seis SpA', periodo: '2026-11', cierreVigente: { version: 1 }, envioCorreo: { cierre_version: 1, enviado_at: '2026-12-01T12:00:00Z', por_reparar: true } },
   ];
   const g: any = {
     window: {} as any, SB_URL: 'https://ficticio.supabase.test', SB_KEY: 'clave-anon-ficticia', _vistaId: opc.vista ?? '101',
@@ -31,13 +33,16 @@ function entorno(respuestas: Array<{ status: number; body: any } | 'red'>, opc: 
     construirDatosReporte: () => Promise.resolve(opc.datos ?? { _completo: true, plan: 'asesoria', empresa: 'X', items: [{ tipo: 'imp', monto: 10, _fecha: new Date('2026-11-20T12:00:00Z') }] }),
     getUsuario: () => ({ esMaster: opc.master === true }), prompt: () => (prm.length ? prm.shift() : null),
     GestoorReporte: { plantilla: (p: string) => (p === 'asesoria' ? 'completa' : null), render: () => HTML },
-    document: { querySelectorAll: () => ['101', '102', '103', '104', '105'].map((v) => ({ getAttribute: () => v })) },
-    sbFetch: (url: string, o: any) => { rpcs.push({ url, body: o && o.body ? JSON.parse(o.body) : null }); return Promise.resolve(new Response(JSON.stringify(url.includes('conciliar') ? { ok: true, estado_reporte: true } : []))); },
+    document: { querySelectorAll: () => ['101', '102', '103', '104', '105'].map((v) => ({ getAttribute: () => v })), getElementById: () => null },
+    hesc: (x: string) => String(x), getPeriodoActivo: () => ({ periodo: '2026-11' }),
+    sbFetch: (url: string, o: any) => { rpcs.push({ url, body: o && o.body ? JSON.parse(o.body) : null });
+      const j = opc.rpc ?? (url.includes('conciliar') ? { ok: true, estado_reporte: true } : url.includes('reparar') ? { ok: true, reparacion: 'actualizado' } : []);
+      return Promise.resolve(new Response(JSON.stringify(j))); },
     fetch: (url: string, o: any) => { llamadas.push({ url, headers: o.headers, body: JSON.parse(o.body) }); const x = respuestas.shift() ?? { status: 200, body: { estado: 'enviado', modo: 'PRUEBA', mensaje: 'PRUEBA: ok' } };
       if (x === 'red') return Promise.reject(new Error('fallo de red')); return Promise.resolve(new Response(JSON.stringify(x.body), { status: x.status })); },
   };
   g.window._gestoorAccessToken = opc.token === undefined ? 'jwt-ficticio' : opc.token;
-  const fn = new Function(...Object.keys(g), motor + '\nreturn {enviarReporteCore, enviarEmail, enviarSeleccionados, _rpEnvioEstados, conciliarEnvio};');
+  const fn = new Function(...Object.keys(g), motor + '\nreturn {enviarReporteCore, enviarEmail, enviarSeleccionados, _rpEnvioEstados, abrirEnviosPorResolver, _rpConciliarEnvio, _rpRepararEnvio, _rpLeerPendientes};');
   return { api: fn(...Object.values(g)), llamadas, alertas, toasts, confirms, reportes, rpcs, g };
 }
 const OKP = OKC('PRUEBA');
@@ -94,19 +99,32 @@ const OKP = OKC('PRUEBA');
   e.api.enviarSeleccionados(); for (let i = 0; i < 10 && !e.alertas.length; i++) await espera();
   res('Masivo: se detiene ante una discrepancia (aceptado sin marcar)', e.llamadas.length === 1 && /DETUVO/.test(e.alertas[0] || '')); }
 { const e = entorno([], { vista: '105' }); await e.api.enviarEmail();
-  res('Envío individual bloqueado si hay un envío por conciliar', e.llamadas.length === 0 && /Conciliar/.test(e.alertas[0] || '')); }
-{ const e = entorno([], { master: false, prompts: ['SALIO', 'Revisé Elementos enviados de reportes@'] }); e.api.conciliarEnvio('105'); await espera();
-  res('Conciliar: solo Master', e.rpcs.length === 0 && /Solo el Master/.test(e.alertas[0] || '')); }
-{ const e = entorno([], { master: true, prompts: ['SALIO', 'corta'] }); e.api.conciliarEnvio('105'); await espera();
+  res('Envío individual bloqueado si hay un envío por conciliar', e.llamadas.length === 0 && /Envíos por resolver/.test(e.alertas[0] || '')); }
+{ const e = entorno([], { vista: '106' }); await e.api.enviarEmail('reenvio');
+  res('Envío individual bloqueado si hay un envío por REPARAR (ya salió: no reenviar)', e.llamadas.length === 0 && /REPARAR|repararlo/.test(e.alertas[0] || '') && /No lo reenvíes/.test(e.alertas[0] || '')); }
+{ const e = entorno([], { master: false }); e.api.abrirEnviosPorResolver(); await espera();
+  res('Envíos por resolver: solo Master', e.rpcs.length === 0 && /Solo el Master/.test(e.alertas[0] || '')); }
+{ const e = entorno([]); await e.api._rpLeerPendientes();
+  res('Envíos por resolver: lee rpc/reporte_envio_pendientes (todos los meses, versiones y modos)', e.rpcs[0]?.url === 'rpc/reporte_envio_pendientes'); }
+{ const e = entorno([], { master: true, prompts: ['SALIO', 'corta'] }); e.api._rpConciliarEnvio(77, 'x'); await espera();
   res('Conciliar: nota de al menos 10 caracteres', e.rpcs.length === 0 && /10 y 500/.test(e.alertas[0] || '')); }
-{ const e = entorno([], { master: true, prompts: ['no salió', 'Revisé Elementos enviados de reportes@: no está'] }); e.api.conciliarEnvio('105'); for (let i = 0; i < 5 && !e.toasts.length; i++) await espera();
+{ const e = entorno([], { master: true, prompts: ['no salió', 'Revisé Elementos enviados de reportes@: no está'] }); e.api._rpConciliarEnvio(77, 'x'); for (let i = 0; i < 5 && !e.toasts.length; i++) await espera();
   const c = e.rpcs.find((x) => x.url === 'rpc/reporte_envio_conciliar');
   res('Conciliar: llama a la RPC con el intento, el resultado y la nota (no reenvía)', !!c && c.body.p_envio_id === 77 && c.body.p_resultado === 'no_salio' && /Elementos enviados/.test(c.body.p_nota) && e.llamadas.length === 0); }
+{ const e = entorno([], { master: true, prompts: ['SALIO', 'Revisé Elementos enviados de reportes@: está'], rpc: { ok: true, estado_reporte: false, estado_reporte_error: 'CIERRE_NO_VIGENTE', por_reparar: true } });
+  e.api._rpConciliarEnvio(78, 'x'); for (let i = 0; i < 5 && !e.toasts.length; i++) await espera();
+  res('Conciliar «salió» sin marcar el reporte: avisa que queda para REPARAR', /REPARAR/.test(e.toasts[0] || '')); }
+{ const e = entorno([], { master: true, confirmar: [false] }); e.api._rpRepararEnvio(79, 'x'); await espera();
+  res('Reparar: se puede cancelar sin llamar a la base', e.rpcs.length === 0); }
+{ const e = entorno([], { master: true, prompts: ['Revisé el envío: el correo salió; marco el reporte'] }); e.api._rpRepararEnvio(79, 'x'); for (let i = 0; i < 5 && !e.toasts.length; i++) await espera();
+  const c = e.rpcs.find((x) => x.url === 'rpc/reporte_envio_reparar');
+  res('Reparar: llama a reporte_envio_reparar con el intento y la nota (no reenvía, no concilia)', !!c && c.body.p_envio_id === 79 && /salió/.test(c.body.p_nota)
+    && !e.rpcs.some((x) => x.url.includes('conciliar')) && e.llamadas.length === 0 && /Reparado/.test(e.toasts[0] || '')); }
 // La copia versionada del generador en el backend (supabase/functions/_shared/reporte/reporte_email_fuente.ts) se generó desde ESTE archivo.
 // Si cambia reporte-email.js, hay que regenerar esa copia (generar_fuente.ts) y actualizar este md5 en el mismo cambio.
 { const { createHash } = await import('node:crypto');
   const md5 = createHash('md5').update(Deno.readFileSync(new URL('reporte-email.js', RAIZ))).digest('hex');
-  res('reporte-email.js = copia versionada del backend (md5 2ddfb8e5…)', md5 === '2ddfb8e56d3914a750dc9a77f1b0d3eb', md5); }
+  res('reporte-email.js = copia versionada del backend (md5 92383364…)', md5 === '923833642ca8dce470cb05540ff582b1', md5); }
 res('El panel ya no manda HTML a la Edge', !/reporte_id:Number\(reporteId\),tipo:tipo,html:html/.test(panel));
 res('Botones de envío ya no dicen «Se activa con el servicio seguro de correos»', !/Se activa con el servicio seguro de correos/.test(panel));
 
