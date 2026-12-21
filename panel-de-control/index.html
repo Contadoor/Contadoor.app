@@ -614,14 +614,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
       </div>
     </div>
 
-    <!-- ATRASOS -->
-    <div class="sec-atr">
-      <div class="sec-title">⚠️ Pagos períodos anteriores
-        <button class="btn-s btn-sm" onclick="addAtraso()" style="margin-left:auto">+ Agregar</button>
-      </div>
-      <div id="atrasosWrap"></div>
-      <div id="atrasosEmpty" style="font-size:12px;color:var(--tm);padding:4px 0">Sin pagos atrasados para este período</div>
-    </div>
+    <!-- PEND-ANT-1: los pagos de períodos anteriores ya no se escriben a mano (addAtraso no existía). Gestoor los propone en la vista del reporte. -->
 
     <!-- RECOMENDACIONES -->
     <div style="margin-top:12px">
@@ -751,7 +744,8 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
 <script src="../assets/remanente-anterior.js"></script>
 <script src="../supabase.js"></script>
 <script src="../assets/vencimientos.js?v=20261219"></script>   <!-- 19-12: fechas reales (feriados) en el reporte -->
-<script src="../reporte-email.js?v=2026121904"></script>   <!-- 19-12: estado compacto por concepto -->
+<script src="../reporte-email.js?v=2026121905"></script>   <!-- 19-12: estado compacto por concepto · PEND-ANT-1 tarjeta «atrasado» -->
+<script src="pendientes-anteriores.js?v=2026121901"></script>   <!-- PEND-ANT-1: pendientes de meses anteriores (F29 y cotizaciones) -->
 <script src="../assets/reporte-pdf.js?v=2026121901"></script>
 <script src="envio-manual.js"></script>
 <!-- REPORTE-AUTO R3: el cierre se hace en Contable; el Panel solo lee reportes_cierres para mostrar «🔒 Publicado» -->
@@ -1129,7 +1123,7 @@ function descargarArchivoTuu(){
 // Total de un reporte. completo=false si el F29 está pendiente/inconsistente: el monto es PARCIAL y nunca se
 // muestra bajo una etiqueta de total definitivo (se rotula "Pendiente" / "parcial").
 function _totalReporteInfo(r){
-  var atrasos=(r.atrasos||[]).reduce(function(s,a){return s+(a.monto||0);},0);
+  var atrasos=typeof GestoorPendAnt!=='undefined'?GestoorPendAnt.total(r.atrasos):(r.atrasos||[]).reduce(function(s,a){return s+(a.monto||0);},0);
   var f=_rpF29Sync(r), completo=(f.estado==='ok'||f.estado==='no_aplica');
   return {total:(r.totalCot||0)+(f.estado==='ok'?f.aPagarAhora:0)+calcularServicios(r).total+atrasos,completo:completo,motivo:completo?'':f.motivo,f29:f};
 }
@@ -1765,11 +1759,11 @@ function _construirDatosReporte(r,antPer){
     fi.push({c:'Total a pagar en el SII',v:imp,total:true});
     anexo.push({icono:'🧾',titulo:'Impuestos · F29 del SII',color:'#FF9F43',filas:fi});
   }
-  // Obligaciones atrasadas (períodos anteriores)
-  (r.atrasos||[]).forEach(function(a){
-    if(!(a.monto>0))return;
-    items.push({tipo:'deuda',titulo:(a.concepto||'Obligación')+(a.periodo?' '+a.periodo:'')+' (atrasado)',detalle:'Obligación de un período anterior pendiente de pago',monto:a.monto,atrasado:'período anterior',paga:paga,donde:_rpDonde(a.concepto)});
-  });
+  // PEND-ANT-1: pendientes de meses anteriores CONFIRMADOS por la analista (reportes_mensuales.atrasos), una tarjeta por concepto.
+  if((r.atrasos||[]).length){
+    if(typeof GestoorPendAnt==='undefined')throw new Error('No se cargó pendientes-anteriores.js. Recarga la página.');
+    GestoorPendAnt.itemsReporte(r.atrasos,paga).forEach(function(it){items.push(it);});
+  }
   // Nuestros servicios
   var sv=calcularServicios(r);
   if(sv.ok&&sv.total>0){
@@ -1962,14 +1956,16 @@ function verReporte(id){
   cont.innerHTML='<div style="padding:40px;text-align:center;color:var(--tm)">⏳ Armando el reporte…</div>';
   document.getElementById('modalVista').classList.add('on');
   if(typeof GestoorReporte==='undefined'){cont.innerHTML='<div style="padding:24px;color:var(--red)">No se cargó el generador del reporte (reporte-email.js). Recarga la página.</div>';return;}
-  construirDatosReporte(r).then(function(d){
+  Promise.resolve().then(function(){return construirDatosReporte(r);}).then(function(d){
     var per=_rpPerDash(r.periodo);
     cont.innerHTML='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--bdr)">'
       +'<label style="font-size:12px;font-weight:600;color:var(--p)">💡 Tip del mes</label>'
       +'<input id="rp-tip" value="'+hesc(d.tip)+'" placeholder="Opcional: un consejo breve para todos los clientes de '+hesc(d.periodo)+'" style="flex:1;min-width:220px;font-size:12px;padding:8px 10px;border:1px solid var(--bdr);border-radius:7px">'
       +'<button class="btn-s btn-sm" id="rp-tip-ok">Aplicar</button>'
       +'<span style="font-size:11px;color:var(--tm)">Para: '+hesc(d._email||'sin email')+' · '+({cumplimiento:'📋 Correo Cumplimiento (simple)',completa:'📊 Reporte mensual completo'}[GestoorReporte.plantilla(d.plan)]||'⛔ Plan sin plantilla definida')+(d.f29Estado==='pendiente'?' · ⏳ F29 no incluido: '+hesc(d.f29Motivo):d.f29Estado==='inconsistente'?' · ⚠️ el F29 no cuadra, revisar el Reporte Contable: '+hesc(d.f29Motivo):'')+(d.f29Ok?'':' · ⚠️ vencimiento F29 del período no configurado')+(d._avisoSocios?' · ⚠️ '+hesc(d._avisoSocios):'')+(d.remuneraciones?' · 👤 '+d.remuneraciones.socios.length+' socio(s) aparte':'')+(d.analista&&/@/.test(d.analista.email||'')?'':' · ⚠️ asesor sin email: botones de contacto ocultos')+'</span></div>'
+      +'<div id="rp-pend"></div>'
       +'<iframe id="rp-frame" title="Vista previa del reporte" style="width:100%;height:70vh;border:0;background:#0C070E"></iframe>';
+    _rpMontarPendientes(r,id);
     if(!d._completo){document.getElementById('rp-frame').outerHTML='<div style="padding:24px;color:var(--amber)">'+(d.f29Estado==='inconsistente'?'⚠️ El F29 no cuadra':'⏳ El F29 está pendiente')+': '+hesc(d.f29Motivo)+'.<br><br>El reporte no se genera mientras falte el F29, para no mostrar un «Total de tus obligaciones» parcial. Revisa el Reporte Contable.</div>';return;}
     if(!GestoorReporte.plantilla(d.plan)){document.getElementById('rp-frame').outerHTML='<div style="padding:24px;color:var(--red)">⛔ No hay plantilla para el plan «'+hesc(d.plan||'sin plan')+'». Revisa el plan en la ficha del cliente (Cumplimiento, Contadoor PRO o Estratégico).</div>';return;}
     var htmlRep=GestoorReporte.render(d);
@@ -1980,6 +1976,23 @@ function verReporte(id){
       verReporte(id);
     };
   }).catch(function(e){cont.innerHTML='<div style="padding:24px;color:var(--red)">No se pudo armar el reporte: '+hesc(e&&e.message||e)+'</div>';});
+}
+// PEND-ANT-1: Gestoor propone los pendientes de meses anteriores (RPC de solo lectura); la analista confirma antes de cerrar.
+// Lo confirmado se guarda en reportes_mensuales.atrasos (+ total_atrasos). Guardado estricto: debe volver exactamente 1 fila.
+function _rpMontarPendientes(r,id){
+  var el=document.getElementById('rp-pend');if(!el||typeof GestoorPendAnt==='undefined')return;
+  GestoorPendAnt.montar(el,{reporte:r,
+    rpc:function(rid){return sbFetch('rpc/reporte_pendientes_anteriores',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_reporte_id:Number(rid)})})
+      .then(function(x){return x.text().then(function(t){var j=null;try{j=JSON.parse(t);}catch(e){}
+        if(!x.ok)throw new Error((j&&(j.code==='PGRST202'?'PGRST202':j.message))||('HTTP '+x.status));return j;});});},
+    guardar:function(atrasos){
+      return sbPatch('reportes_mensuales?id=eq.'+encodeURIComponent(r.id),{atrasos:atrasos,total_atrasos:GestoorPendAnt.total(atrasos)})
+        .then(function(rows){if(!Array.isArray(rows)||rows.length!==1)throw new Error('la base no confirmó el cambio');});
+    },
+    alGuardar:function(atrasos){
+      var lista=getReportes();lista.forEach(function(x){if(String(x.id)===String(r.id)){x.atrasos=atrasos;x.totalAtrasos=GestoorPendAnt.total(atrasos);}});
+      setReportesCache(lista);verReporte(id);if(typeof renderAll==='function')renderAll();
+    }});
 }
 // Envío: arma el HTML, lo envía y registra el envío en la BD. Devuelve una promesa.
 // PR #10A: el envío real está DESACTIVADO hasta el servicio seguro de correos (CORREO-GESTOOR, PR #10B).

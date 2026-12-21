@@ -59,7 +59,8 @@ var TIPOS={
   cot:{icono:'👥',color:'#FFD24D',nombre:'Cotizaciones',suave:'rgba(255,210,77,.14)',borde:'rgba(255,210,77,.38)'},
   imp:{icono:'🧾',color:'#FF9F43',nombre:'Impuestos',suave:'rgba(255,159,67,.14)',borde:'rgba(255,159,67,.38)'},
   conv:{icono:'🤝',color:C.verde,nombre:'Convenio',suave:'rgba(95,207,156,.14)',borde:'rgba(95,207,156,.38)'},
-  serv:{icono:'💼',color:C.acento,nombre:'Nuestros servicios',suave:'rgba(199,123,201,.16)',borde:'rgba(199,123,201,.42)'}
+  serv:{icono:'💼',color:C.acento,nombre:'Nuestros servicios',suave:'rgba(199,123,201,.16)',borde:'rgba(199,123,201,.42)'},
+  deuda:{icono:'⚠️',color:C.rojo,nombre:'Atrasado',suave:C.rojoSuave,borde:'rgba(224,122,110,.45)'}   // PEND-ANT-1: meses anteriores
 };
 var COLOR_ICONO={'👥':'#FFD24D','🧾':'#FF9F43','🤝':C.verde,'💼':C.acento};
 function $(n){return '$'+Math.round(n).toLocaleString('es-CL');}
@@ -168,7 +169,7 @@ function renderReporteEmail(d){
   h+='<tr><td style="padding:20px 28px 0">'+tituloSec('Cómo *pagar* 💳',8)+'';
   if(directo>0){
     h+='<table role="presentation" width="100%" bgcolor="'+C.panel+'" style="'+CARD+';border-left:4px solid '+C.ambarG+';border-radius:14px;margin-bottom:8px"><tr><td style="padding:14px 16px;font:400 13px/1.7 '+F_B+';color:'+C.tinta+'"><b style="color:'+C.ambarG+'">🏦 Lo pagas tú directamente</b><br>';
-    items.filter(function(i){return i.paga==='cliente';}).forEach(function(i){h+='• '+esc(i.titulo)+' en <b>'+esc(i.donde)+'</b> antes del '+esc(i.vence.replace('Vence ',''))+'<br>';});
+    items.filter(function(i){return i.paga==='cliente';}).forEach(function(i){h+='• '+esc(i.titulo)+' en <b>'+esc(i.donde)+'</b>'+(i.vence?' antes del '+esc(i.vence.replace('Vence ','')):i.atrasado?' lo antes posible':'')+'<br>';});
     h+='<span style="color:'+C.tinta2+';font-size:12px">Envíanos los comprobantes con el botón de abajo o respondiendo este correo.</span></td></tr></table>';
   }
   if(aContadoor>0){
@@ -305,7 +306,7 @@ function renderCumplimiento(d){
   h+='<tr><td style="padding:20px 28px 0">'+tituloSec('Cómo *pagar* 💳',8)+'';
   if(directo>0){
     h+='<table role="presentation" width="100%" bgcolor="'+C.panel+'" style="'+CARD+';border-left:4px solid '+C.ambarG+';border-radius:14px;margin-bottom:8px"><tr><td style="padding:14px 16px;font:400 13px/1.7 '+F_B+';color:'+C.tinta+'"><b style="color:'+C.ambarG+'">🏦 Lo pagas tú directamente</b><br>';
-    items.filter(function(i){return i.paga==='cliente';}).forEach(function(i){h+='• '+esc(i.titulo)+' en <b>'+ent(i.donde||'')+'</b>'+(i.vence?' antes del '+esc(i.vence.replace('Vence ','')):'')+'<br>';});
+    items.filter(function(i){return i.paga==='cliente';}).forEach(function(i){h+='• '+esc(i.titulo)+' en <b>'+ent(i.donde||'')+'</b>'+(i.vence?' antes del '+esc(i.vence.replace('Vence ','')):i.atrasado?' lo antes posible':'')+'<br>';});
     h+='</td></tr></table>';
   }
   if(aContadoor>0){
