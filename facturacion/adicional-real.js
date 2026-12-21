@@ -192,7 +192,7 @@ function cargar(){
   ]).then(function(r){
     CTX.lista=r[0]||[];CTX.prodHabilitada=!!(r[1]&&r[1][0]&&r[1][0].produccion_habilitada);CTX.correoEnvio=!!(r[1]&&r[1][0]&&r[1][0].correo_envio_habilitado===true);
     if(r[2]&&r[2].usuario_id!=null){CTX.yo=+r[2].usuario_id;CTX.yoNombre=r[2].nombre||'';}
-    if(r[3]){CTX.clientesLista=r[3].filter(function(c){return String(c.estado||'').toLowerCase()==='activo';});r[3].forEach(function(c){CTX.clientes[c.id]=c;});}
+    if(r[3]){CTX.clientesLista=r[3].filter(function(c){var e=String(c.estado||'').toLowerCase();return e==='activo'||e==='onboarding';});r[3].forEach(function(c){CTX.clientes[c.id]=c;});}
     CTX.cargado=true;
     cargarUsuarios(CTX.lista.map(function(x){return x.creado_por;}));
   });
@@ -496,8 +496,8 @@ function wizPaso2(w){
    +(CTX.prodHabilitada?'':'<div class="fa-aviso-off">'+I('candado','ic-amb')+'<span><b>La emisión está desactivada.</b> Puedes crear el borrador y enviarlo a aprobación; para emitirlo pide al Master activarla.</span></div>')
    +'<label class="fa-buscar"><span class="sr">Buscar cliente por nombre o RUT</span>'+I('buscar','ic-cel')+'<input type="search" id="faWizQ" placeholder="Buscar cliente por nombre o RUT…" value="'+esc(w.qCli)+'" autocomplete="off"></label>'
    +'<div class="fa-clis" role="radiogroup" aria-label="Cliente" id="faWizClis">'+(lista.map(function(c){var on=w.cliente===c.id;
-      return '<button type="button" role="radio" class="fa-cli'+(on?' on':'')+'" data-fa-cli="'+c.id+'" aria-checked="'+on+'">'+I(on?'aprobar':'edificio',on?'ic-ver':'ic-mor')+'<span><b>'+esc(c.razon_social)+'</b><small class="cifra">'+esc(c.rut)+'</small></span></button>';}).join('')
-     ||'<p class="ninguna">'+(CTX.clientesLista.length?'Ningún cliente activo coincide con la búsqueda.':'No hay clientes activos disponibles.')+'</p>')+'</div>'
+      return '<button type="button" role="radio" class="fa-cli'+(on?' on':'')+'" data-fa-cli="'+c.id+'" aria-checked="'+on+'">'+I(on?'aprobar':'edificio',on?'ic-ver':'ic-mor')+'<span><b>'+esc(c.razon_social)+'</b><small class="cifra">'+esc(c.rut)+(String(c.estado||'').toLowerCase()==='onboarding'?' · en onboarding':'')+'</small></span></button>';}).join('')
+     ||'<p class="ninguna">'+(CTX.clientesLista.length?'Ningún cliente activo o en onboarding coincide con la búsqueda.':'No hay clientes activos ni en onboarding disponibles.')+'</p>')+'</div>'
    +(w.cliente?'<p class="sub">Elegido: <b>'+esc(cli(w.cliente))+'</b> · '+esc(rutCli(w.cliente))+'</p>':'');
 }
 function wizLinea(l,i){
