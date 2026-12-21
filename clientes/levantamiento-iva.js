@@ -85,9 +85,9 @@
     multa_omision_97_1: 'F29 no presentado: multa art. 97 N°1 (de 1 UTM a 1 UTA). Se estima el mínimo, 1 UTM del mes de pago.',
     prescripcion_3_anos_proxima: 'Se cumplen 3 años desde el vencimiento dentro de 60 días (art. 200 CT). Informativo: revisar con el analista.',
     // LIVA-HON-PPM (03-12-2026)
-    retencion_honorarios_no_enterada: 'Las boletas BHE recibidas (SII) tienen más retención que la declarada en el cód. 151: impuesto retenido no enterado, a pagar aparte con recargos (art. 97 N°11).',
-    retencion_honorarios_declarada_de_mas: 'Se declaró en el cód. 151 más retención de boletas BHE que la de las boletas recibidas del SII: revisar.',
-    retencion_honorarios_distinta: 'La retención de boletas BHE del borrador (boletas del SII) no es la declarada en el cód. 151.',
+    retencion_honorarios_no_enterada: 'Las boletas BHE recibidas y las BTE emitidas (SII) tienen más retención que la declarada en el cód. 151: impuesto retenido no enterado, a pagar aparte con recargos (art. 97 N°11).',
+    retencion_honorarios_declarada_de_mas: 'Se declaró en el cód. 151 más retención que la de las boletas BHE recibidas y BTE emitidas del SII: revisar.',
+    retencion_honorarios_distinta: 'La retención de boletas BHE y BTE del borrador (boletas del SII) no es la declarada en el cód. 151.',
     ppm_no_enterado: 'PPM según las ventas del SII mayor que el declarado (cód. 62): diferencia estimada, provisional.',
     ppm_base_distinta_rcv: 'La base del PPM declarada (cód. 563) no coincide con las ventas netas + exentas del SII: revisar.',
     ppm_base_atipica: 'Las ventas del SII son más de 5 veces la base declarada: dato atípico, no se estima (revisar el RCV).',
@@ -452,9 +452,16 @@
   function detalleExtras(m) {
     var out = [], h = m.honorarios, p = m.ppm;
     if (h) {
-      out.push('Boletas BHE: ' + h.boletas + ' boleta(s) recibida(s)' + (h.anuladas ? ' (+' + h.anuladas + ' anulada(s))' : '') + ', bruto ' + pesos(h.bruto) + ', retención según SII ' + pesos(h.retencion_sii) +
+      // LIVA-BTE (21-12-2026): el cód. 151 suma también las BTE (servicios de terceros) que emite la empresa; el servidor manda bte_* aparte
+      var nB = Number(h.bte_boletas) || 0, aB = Number(h.bte_anuladas) || 0, conBte = h.bte_boletas != null;
+      var bol = conBte
+        ? 'Boletas BHE y BTE: ' + ((Number(h.boletas) || 0) - nB) + ' BHE recibida(s)' + ((Number(h.anuladas) || 0) - aB ? ' (+' + ((Number(h.anuladas) || 0) - aB) + ' anulada(s))' : '') +
+          ' + ' + nB + ' BTE emitida(s), servicios de terceros' + (aB ? ' (+' + aB + ' anulada(s))' : '') + (nB ? ' (retención BTE ' + pesos(h.bte_retencion) + ')' : '') +
+          (h.bte_cobertura === 'completa' ? '' : ' · BTE del mes sin leer del SII')
+        : 'Boletas BHE: ' + h.boletas + ' boleta(s) recibida(s)' + (h.anuladas ? ' (+' + h.anuladas + ' anulada(s))' : '');
+      out.push(bol + ', bruto ' + pesos(h.bruto) + ', retención según SII ' + pesos(h.retencion_sii) +
         ' · declarado cód. 151: ' + (h.declarado_151 == null ? '—' : pesos(h.declarado_151)) + ' · ' + (HON_EST[h.estado] || (h.estado === 'declarado_de_mas' ? 'declarado de más' : 'diferencia ' + pesos(h.diferencia))));
-      if (h.estimacion) out.push('Retención de boletas BHE no enterada · ' + detalleEstimacion(h.estimacion));
+      if (h.estimacion) out.push('Retención de boletas ' + (conBte ? 'BHE y BTE' : 'BHE') + ' no enterada · ' + detalleEstimacion(h.estimacion));
     }
     if (p) {
       out.push('PPM: ventas del SII ' + pesos(p.base_sii) + ' (base declarada cód. 563: ' + (p.base_563 == null ? '—' : pesos(p.base_563)) + ') × tasa ' + tasaTxt(p.tasa_usada) +
@@ -787,5 +794,5 @@
     doc.body.appendChild(f);
   }
 
-  raiz.GestoorLevIVA = { montar: montar, abrir: abrir, cerrar: cerrar, puedeVer: puedeVer, rangoPorDefecto: rangoPorDefecto, documentoPdf: documentoPdf, mensajeError: mensajeError, origenTxt: origenTxt, ESTADOS: ESTADOS, estadoDe: estadoDe, totales: totales, estimadoMes: estimadoMes, aRegularizar: aRegularizar, validarOtros: validarOtros, conteoEstados: conteoEstados, desglose: desglose, estilos: estilos };
+  raiz.GestoorLevIVA = { montar: montar, abrir: abrir, cerrar: cerrar, puedeVer: puedeVer, rangoPorDefecto: rangoPorDefecto, documentoPdf: documentoPdf, mensajeError: mensajeError, origenTxt: origenTxt, ESTADOS: ESTADOS, estadoDe: estadoDe, totales: totales, estimadoMes: estimadoMes, aRegularizar: aRegularizar, validarOtros: validarOtros, conteoEstados: conteoEstados, desglose: desglose, detalleExtras: detalleExtras, estilos: estilos };
 })(window);

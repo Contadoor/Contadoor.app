@@ -167,6 +167,13 @@ function pagina(resp: (path: string, body: any) => [number, unknown]) {
     /Retención de boletas BHE no enterada, cód\. 151 \(1 mes\).*\$22\.300/.test(dg4) && /PPM 2026 no enterado, provisional/.test(dg4) && /Remanente que deja el último F29 \(oct 2026\): \$15\.000/.test(dg4) &&
     /Traspaso de remanente.*abr 2026/.test(dg4) && /convenio de pago: jun 2026/.test(dg4) && /Propuesta de rectificación: .*= \$81\.200 \(provisional\)/.test(dg4), dg4);
   const ar4b = L.aRegularizar({ version: 'LIVA_V4', estimacion: { propuesta: { total: null, total_parcial: 30000, calidad: 'no_calculable' } }, meses: [] }, null);
+  // LIVA-BTE (21-12-2026): el detalle del mes separa BHE recibidas y BTE emitidas (servicios de terceros); servidor antiguo = texto de antes
+  const dx = L.detalleExtras({ honorarios: { boletas: 3, anuladas: 1, bruto: 400000, retencion_sii: 24750, declarado_151: 24750, estado: 'calza', bte_boletas: 1, bte_anuladas: 1, bte_retencion: 14500, bte_cobertura: 'completa' } }).join(' | ');
+  const dxSin = L.detalleExtras({ honorarios: { boletas: 1, anuladas: 0, bruto: 50000, retencion_sii: 5000, declarado_151: 0, estado: 'falta_declarar', diferencia: 5000, bte_boletas: 0, bte_anuladas: 0, bte_retencion: 0, bte_cobertura: null } }).join(' | ');
+  const dxV = L.detalleExtras({ honorarios: { boletas: 2, anuladas: 0, bruto: 200000, retencion_sii: 20000, declarado_151: 20000, estado: 'calza' } }).join(' | ');
+  res('5.7 LIVA-BTE: el detalle del mes muestra 2 BHE + 1 BTE (con su retención y anulada aparte) y avisa si la BTE del mes no se leyó',
+    /Boletas BHE y BTE: 2 BHE recibida\(s\) \+ 1 BTE emitida\(s\), servicios de terceros \(\+1 anulada\(s\)\) \(retención BTE \$14\.500\)/.test(dx) && !/sin leer/.test(dx) &&
+    /BTE del mes sin leer del SII/.test(dxSin) && /^Boletas BHE: 2 boleta\(s\) recibida\(s\), bruto/.test(dxV) && !/honorario/i.test(dx + dxSin + dxV), [dx, dxSin, dxV]);
   res('5.6 V4: si falta un componente, «No calculable» con el parcial rotulado (nunca un total fabricado)', /^No calculable \(parcial \$30\.000\)/.test(ar4b.valor), ar4b);
 }
 
