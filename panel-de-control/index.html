@@ -1010,6 +1010,8 @@ function generarNominaDesdeClientes(perKey){
 // ═══════════════════════════════════════════════════════════
 function _ufDelPeriodo(periodo){
   var n=String(periodo||'').replace('-','');
+  // R5: si el armado del reporte leyó la fila de la BD (_rpLeerPeriodosBD), manda esa (no la caché del navegador).
+  if(_rpPeriodoBD.hasOwnProperty(n))return Number(_rpPeriodoBD[n]&&_rpPeriodoBD[n].uf)||0;
   // 1º el período activo (sincronizado desde la BD al cargar); así una copia antigua
   //    en caché (p. ej. '202607' con otra UF) nunca gana a la UF vigente.
   var act=getPeriodoActivo();
@@ -1199,6 +1201,8 @@ function _cachearPeriodoActivo(row){
     rpt=rpt.filter(function(x){return !(x&&String(x.periodo||'').replace('-','')===nRow&&x.periodo!==row.periodo);});
     var i=rpt.findIndex(function(x){return x.periodo===row.periodo;});
     var item={periodo:row.periodo,uf:Number(row.uf),utm:Number(row.utm),ts:Date.now()};
+    // R5: con el calendario (si la fila lo trae), para que la caché nunca quede sin vencimientos.
+    ['venc_previred_gestion','venc_previred_limite','venc_f29_gestion','venc_f29_limite'].forEach(function(k){if(row[k]!==undefined)item[k]=row[k];});
     if(i>=0)rpt[i]=Object.assign(rpt[i],item);else rpt.unshift(item);
     localStorage.setItem('rpt_periodos',JSON.stringify(rpt));
   }
@@ -1207,7 +1211,7 @@ function _cachearPeriodoActivo(row){
 // Lee el período activo desde la BD y actualiza la caché local.
 // Si la BD no tiene período activo, tampoco queda uno activo en local.
 function sincronizarPeriodoActivo(){
-  return sbFetch('periodos?estado=eq.activo&select=periodo,uf,utm,fecha_apertura,fecha_corta,abierto_por&limit=1')
+  return sbFetch('periodos?estado=eq.activo&select=periodo,uf,utm,fecha_apertura,fecha_corta,abierto_por,venc_previred_gestion,venc_previred_limite,venc_f29_gestion,venc_f29_limite&limit=1')
     .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
     .then(function(rows){_cachearPeriodoActivo(rows&&rows[0]||null);})
     .catch(function(e){console.warn('[Panel] No se pudo leer el período activo desde la BD:',e&&e.message||e);});
@@ -1697,9 +1701,23 @@ function _rpF29(r,ant){
 }
 function _rpF29Sync(r){return _rpF29(r,_rpAntDe(r,_rpAnterioresSync[_rpPerDash(r.periodo)]));}
 function _rpF29Etiqueta(f){return f.estado==='pendiente'?'⏳ F29 pendiente':f.estado==='inconsistente'?'⚠️ F29 no cuadra':'';}
+// R5 (21-12): filas de public.periodos leídas de la BD al armar el reporte (mes + 3 anteriores), por período AAAAMM.
+// Una fila ausente queda como null (= sin configuración, igual que el servidor). Si la lectura falla, el armado se detiene.
+var _rpPeriodoBD={};
+function _rpLeerPeriodosBD(pers){
+  var lista=[];pers.forEach(function(p){var d=_rpPerDash(p);lista.push('"'+d+'"','"'+d.replace('-','')+'"');});
+  return sbFetch('periodos?periodo=in.('+encodeURIComponent(lista.join(','))+')&select=id,periodo,uf,venc_previred_gestion,venc_previred_limite,venc_f29_gestion,venc_f29_limite&order=id.desc')
+    .then(function(x){if(!x.ok)throw new Error('HTTP '+x.status);return x.json();})
+    .then(function(rows){
+      if(!Array.isArray(rows))throw new Error('forma');
+      pers.forEach(function(p){var n=_rpPerDash(p).replace('-','');
+        _rpPeriodoBD[n]=rows.find(function(x){return String(x.periodo||'').replace('-','')===n;})||null;});
+    })
+    .catch(function(e){throw new Error('No se pudo leer el calendario y la UF del período desde la base ('+(e&&e.message||e)+'). Recarga e intenta de nuevo.');});
+}
 function _rpPeriodoConfig(per){
   var n=_rpPerDash(per).replace('-','');
-  var p=getPeriodos().find(function(x){return String(x.periodo||'').replace('-','')===n;})||{};
+  var p=_rpPeriodoBD.hasOwnProperty(n)?(_rpPeriodoBD[n]||{}):(getPeriodos().find(function(x){return String(x.periodo||'').replace('-','')===n;})||{});
   // f29Ok: el vencimiento del F29 está definido en el calendario del período (Configuración → Períodos).
   // f29GOk: el día de gestión (transferir a Contadoor antes del F29) también está definido en el período.
   // Sin configuración, los valores por defecto (19/20) NUNCA se muestran ni se usan como fecha real (regla PR #10A).
@@ -1740,7 +1758,8 @@ function construirDatosReporte(r){
   // 19-12: fechas reales (fines de semana y feriados de public.feriados) para «Tus fechas clave».
   var sg=_rpMesSig(_rpPerDash(r.periodo));
   var pFer=window.GestoorVencimientos?GestoorVencimientos.cargarFeriados([sg.y,sg.y+1]):Promise.resolve(false);
-  return Promise.all([_rpCargarAnterior(_rpPerDash(r.periodo)),pFer]).then(function(x){ return _construirDatosReporte(r,x[0]); });
+  var perR=_rpPerDash(r.periodo), pPer=_rpLeerPeriodosBD([perR,_rpPerAnt(perR,1),_rpPerAnt(perR,2),_rpPerAnt(perR,3)]);
+  return Promise.all([_rpCargarAnterior(perR),pFer,pPer]).then(function(x){ return _construirDatosReporte(r,x[0]); });
 }
 // Fecha real: Previred y gestiones → hábil ANTERIOR; F29 → hábil SIGUIENTE (Luciano 19-12: «este mes el IVA vence el lunes»).
 function _rpFechaAnt(y,m,d){var GV=window.GestoorVencimientos;return GV?GV.habilAnterior(y,m,d):new Date(y,m-1,d,12);}

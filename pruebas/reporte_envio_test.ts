@@ -1,4 +1,4 @@
-// REPORTE-ENVIO-1 R3 · prueba LOCAL del front del Panel (no toca Supabase; datos 100 % ficticios).
+// REPORTE-ENVIO-1 R3–R5 · prueba LOCAL del front del Panel (no toca Supabase; datos 100 % ficticios).
 // Extrae del panel el motor de envío y lo corre con dependencias simuladas: JWT del usuario (nunca la clave anon como Bearer),
 // sin cierre no llama a la Edge, se mandan identificadores + datos (sin HTML), éxito completo vs advertencia, ENVIO_INCIERTO = incierto,
 // masivo secuencial que se detiene, «Envíos por resolver» del Master (conciliar ≠ reparar) y md5 de reporte-email.js fijado
@@ -132,6 +132,35 @@ for (const [master, pend, esperado] of [[true, 2, ''], [true, 0, 'none'], [false
   e.g.document.querySelectorAll = () => [];   // SIN clientes seleccionados: no influye
   e.api._rpContarPendientes(); await espera();
   res(`R4: sin selección, Master=${master} y ${pend} pendientes → botón ${esperado === '' ? 'visible' : 'oculto'}`, btn.style.display === esperado && (esperado !== '' || cnt.textContent === '(' + pend + ')'), btn.style.display); }
+// R5 · calendario y UF del período desde la BASE al armar el reporte (caso 409: en un origen nuevo la caché no tenía venc_*).
+{ const fn = (n: string) => { const i = panel.indexOf('function ' + n + '('); let k = panel.indexOf('{', i), d = 0;
+    for (; k < panel.length; k++) { if (panel[k] === '{') d++; else if (panel[k] === '}' && --d === 0) break; } return panel.slice(i, k + 1); };
+  const src = ['var _rpPeriodoBD={};', fn('_rpPerDash'), fn('_rpLeerPeriodosBD'), fn('_rpPeriodoConfig'), fn('_ufDelPeriodo'), fn('_cachearPeriodoActivo'), fn('sincronizarPeriodoActivo')].join('\n');
+  const mk = (cache: any[], resp: any, ls: Record<string, string> = {}) => { const urls: string[] = [];
+    const g: any = { getPeriodos: () => cache, getPeriodoActivo: () => cache[0] || null, localStorage: { getItem: (k: string) => ls[k] ?? null, setItem: (k: string, v: string) => { ls[k] = v; } },
+      console: { warn: () => {} }, sbFetch: (u: string) => { urls.push(decodeURIComponent(u)); return resp === 'red' ? Promise.reject(new Error('fallo de red')) : Promise.resolve(new Response(JSON.stringify(resp), { status: resp && resp.status ? resp.status : 200 })); } };
+    const api = new Function(...Object.keys(g), src + '\nreturn {_rpLeerPeriodosBD,_rpPeriodoConfig,_ufDelPeriodo,sincronizarPeriodoActivo};')(...Object.values(g));
+    return { api, urls, ls }; };
+  const FILA = { id: 8, periodo: '2026-11', uf: 41446.78, venc_previred_gestion: 12, venc_previred_limite: 13, venc_f29_gestion: 19, venc_f29_limite: 20 };
+  // caché VACÍA y caché SIN calendario (lo que dejaba sincronizarPeriodoActivo en un origen nuevo) → igual, la BD manda
+  for (const [nombre, cache] of [['vacía', []], ['sin venc_*', [{ periodo: '2026-11', uf: 1, utm: 1, ts: 1 }]]] as const) {
+    const e = mk(cache as any[], [FILA, { id: 7, periodo: '2026-10', uf: 41000 }]);
+    const sinBD = e.api._rpPeriodoConfig('2026-11');
+    await e.api._rpLeerPeriodosBD(['2026-11', '2026-10', '2026-09', '2026-08']);
+    const cfg = e.api._rpPeriodoConfig('2026-11');
+    res(`R5: caché ${nombre} → antes f29Ok=false; leído de la BD: f29Ok, día 20 y UF de la base`, sinBD.f29Ok === false && cfg.f29Ok === true && cfg.f29L === 20 && cfg.f29G === 19 && cfg.prevL === 13
+      && e.api._ufDelPeriodo('2026-11') === 41446.78 && e.api._ufDelPeriodo('202610') === 41000 && e.api._ufDelPeriodo('2026-09') === 0, JSON.stringify(cfg));
+    res(`R5: caché ${nombre} → una sola lectura de periodos (mes + 3 anteriores, ambos formatos, con venc_*)`, e.urls.length === 1 && /^periodos\?periodo=in\.\("2026-11","202611","2026-10","202610","2026-09","202609","2026-08","202608"\)&select=id,periodo,uf,venc_previred_gestion,venc_previred_limite,venc_f29_gestion,venc_f29_limite&order=id\.desc$/.test(e.urls[0]), e.urls[0]);
+  }
+  { const e = mk([], 'red'); let err = ''; await e.api._rpLeerPeriodosBD(['2026-11']).catch((x: Error) => { err = x.message; });
+    res('R5: si la lectura de periodos falla, el armado se DETIENE (no usa la caché ni valores por defecto)', /No se pudo leer el calendario/.test(err)); }
+  { const e = mk([], { status: 401, message: 'x' }); let err = ''; await e.api._rpLeerPeriodosBD(['2026-11']).catch((x: Error) => { err = x.message; });
+    res('R5: HTTP de error en periodos → también se detiene', /HTTP 401/.test(err)); }
+  { const g2 = mk([], [FILA], {}); await g2.api.sincronizarPeriodoActivo();
+    const rpt = JSON.parse(g2.ls.rpt_periodos || '[]');
+    res('R5: sincronizarPeriodoActivo pide y guarda en caché los venc_* del período activo', /venc_f29_limite/.test(g2.urls[0]) && rpt[0]?.venc_f29_limite === 20 && rpt[0]?.venc_previred_limite === 13, JSON.stringify(rpt)); }
+  res('R5: construirDatosReporte lee periodos de la BD antes de armar', /_rpLeerPeriodosBD\(\[perR,_rpPerAnt\(perR,1\),_rpPerAnt\(perR,2\),_rpPerAnt\(perR,3\)\]\)/.test(fn('construirDatosReporte')));
+}
 // La copia versionada del generador en el backend (supabase/functions/_shared/reporte/reporte_email_fuente.ts) se generó desde ESTE archivo.
 // Si cambia reporte-email.js, hay que regenerar esa copia (generar_fuente.ts) y actualizar este md5 en el mismo cambio.
 { const { createHash } = await import('node:crypto');
