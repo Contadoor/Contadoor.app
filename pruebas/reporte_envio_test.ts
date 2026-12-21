@@ -207,6 +207,16 @@ for (const [master, pend, esperado] of [[true, 2, ''], [true, 0, 'none'], [false
 res('R5 convenios: el armado y la nómina leen convenios con order=id.asc',
   /convenios\?cliente_rut=eq\.'\+rut\+'&estado=eq\.activo&select=\*&order=id\.asc'/.test(panel)
   && panel.includes("convenios?estado=eq.activo&select=cliente_rut,tipo,cuotas_detalle&order=id.asc"));
+// R6: cuotas anteriores sin pago registrado (texto idéntico al del Edge; la paridad del backend cubre el armado completo, caso «vencido»).
+{ const src = corte('// R6: cuotas de meses ANTERIORES', 'var _rpConvNomina=');
+  const g: any = { _rpMesSig: (p: string) => { const [y, m] = p.split('-').map(Number); return m === 12 ? { y: y + 1, m: 1 } : { y, m: m + 1 }; }, _rpPerDash: (p: string) => p };
+  const api = new Function(...Object.keys(g), src + '\nreturn {_rpCuotasSinPago,_rpTextoSinPago};')(...Object.values(g));
+  const cv = { cuotas_detalle: [{ numero: 8, estado: 'pagada', vencimiento: '2026-08-31' }, { numero: 9, estado: 'pendiente', vencimiento: '2026-10-01' },
+    { numero: 10, estado: 'pendiente', vencimiento: '2026-10-31' }, { numero: 11, estado: 'pendiente', vencimiento: '2026-12-01' }] };
+  res('R6 convenios: cuotas anteriores sin pago registrado → «⚠️ 2 cuotas anteriores sin pago registrado (9 y 10)»',
+    api._rpTextoSinPago(api._rpCuotasSinPago(cv, '2026-11')) === ' · ⚠️ 2 cuotas anteriores sin pago registrado (9 y 10)' && api._rpTextoSinPago([]) === '');
+  res('R6 vencimiento: el principal solo toma plazos ≥ hoy y los vencidos se avisan aparte',
+    /if\(lim&&_k\(lim\)<hoyK\)return;/.test(panel) && panel.includes("i.vencida=true;i.vence='Venció '") && panel.includes("'Cuota vencida: confirma si se pagó'")); }
 // La copia versionada del generador en el backend (supabase/functions/_shared/reporte/reporte_email_fuente.ts) se generó desde ESTE archivo.
 // Si cambia reporte-email.js, hay que regenerar esa copia (generar_fuente.ts) y actualizar este md5 en el mismo cambio.
 { const { createHash } = await import('node:crypto');

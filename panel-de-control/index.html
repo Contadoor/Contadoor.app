@@ -1151,6 +1151,16 @@ function _rpCuotaDelMes(cv,per){
   return cs.filter(function(x){return x.estado!=='pagada'&&/^\d{4}-\d{2}-\d{2}/.test(String(x.vencimiento||''))&&String(x.vencimiento).slice(0,10)>=desde;})
     .sort(function(a,b){return String(a.vencimiento).localeCompare(String(b.vencimiento));})[0]||null;
 }
+// R6: cuotas de meses ANTERIORES al mes de pago sin pago registrado (no se suman al total: se avisan en el ítem).
+function _rpCuotasSinPago(cv,per){
+  var sg=_rpMesSig(_rpPerDash(per)), desde=sg.y+'-'+(sg.m<10?'0':'')+sg.m+'-01';
+  var cs=Array.isArray(cv&&cv.cuotas_detalle)?cv.cuotas_detalle:[];
+  return cs.filter(function(x){return x.estado!=='pagada'&&/^\d{4}-\d{2}-\d{2}/.test(String(x.vencimiento||''))&&String(x.vencimiento).slice(0,10)<desde;})
+    .sort(function(a,b){return String(a.vencimiento).localeCompare(String(b.vencimiento));}).map(function(x){return x.numero;});
+}
+// R6: texto del aviso (mismo en el Edge): «⚠️ 2 cuotas anteriores sin pago registrado (9 y 10)».
+function _rpTextoSinPago(ns){if(!ns.length)return '';var l=ns.length===1?String(ns[0]):ns.slice(0,-1).join(', ')+' y '+ns[ns.length-1];
+  return ' · ⚠️ '+ns.length+(ns.length===1?' cuota anterior':' cuotas anteriores')+' sin pago registrado ('+l+')';}
 var _rpConvNomina={per:'',estado:'',mapa:{}};
 function _rpCargarConveniosNomina(per,alTerminar){
   per=_rpPerDash(per);if(!per||_rpConvNomina.per===per)return;
@@ -1902,7 +1912,7 @@ function _construirDatosReporte(r,antPer){
       var q=_rpCuotaDelMes(cv,per);if(!q)return;
       var pag=cs.filter(function(x){return x.estado==='pagada';}).length;
       var fv=String(q.vencimiento).slice(0,10).split('-'), fq=new Date(+fv[0],+fv[1]-1,+fv[2],12), dia=fq.getDate(), mes=MESES_CORTOS_R[fq.getMonth()];
-      items.push({tipo:'conv',titulo:'Convenio '+(cv.tipo||'')+' · cuota '+q.numero+' de '+cs.length,detalle:'Deuda de origen: '+(cv.concepto||'')+(cv.periodo_deuda?' · '+cv.periodo_deuda:''),monto:_rpNum(q.monto),vence:'Vence '+dia+' '+mes,paga:paga,donde:_rpDonde(cv.tipo),progreso:{pagadas:pag,total:cs.length},_dia:dia,_fecha:fq});
+      items.push({tipo:'conv',titulo:'Convenio '+(cv.tipo||'')+' · cuota '+q.numero+' de '+cs.length,detalle:'Deuda de origen: '+(cv.concepto||'')+(cv.periodo_deuda?' · '+cv.periodo_deuda:'')+_rpTextoSinPago(_rpCuotasSinPago(cv,per)),monto:_rpNum(q.monto),vence:'Vence '+dia+' '+mes,paga:paga,donde:_rpDonde(cv.tipo),progreso:{pagadas:pag,total:cs.length},_dia:dia,_fecha:fq});
       fechas.push(_rpF(fq,'Cuota convenio '+(cv.tipo||'')));
     });
     // Historial y comparación con el mes anterior
@@ -1934,13 +1944,22 @@ function _construirDatosReporte(r,antPer){
     var diaVence, fVence=null;
     // 19-12: fechas reales (Date). Transferir a Contadoor = el primer plazo de gestión del mes; para Previred y convenios,
     // el día hábil anterior a su vencimiento. El F29 entra SOLO con su día de gestión configurado (f29GOk).
+    // R6 (21-12): el vencimiento principal es el próximo plazo FUTURO (≥ hoy). Por ítem: su día de gestión si aún no pasa; si pasó la
+    // gestión pero no el plazo legal → hoy; si pasó el plazo legal → el ítem queda VENCIDO (no tiñe el total; se avisa aparte).
+    var hoyD=new Date();hoyD.setHours(12,0,0,0);
+    var _k=function(d){return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();}, hoyK=_k(hoyD);
+    aPagar.forEach(function(i){if(i._fecha&&!isNaN(i._fecha.getTime())&&_k(i._fecha)<hoyK){i.vencida=true;i.vence='Venció '+i._fecha.getDate()+' '+MESES_CORTOS_R[i._fecha.getMonth()];}});
     var candidatos=[];
+    var _cand=function(g,lim){if(lim&&_k(lim)<hoyK)return;if(g&&_k(g)>=hoyK)candidatos.push(g);else if(lim)candidatos.push(new Date(hoyD.getTime()));};
+    var _itm=function(t){return aPagar.find(function(i){return i.tipo===t;})||{};};
     if(modalidad==='contadoor'){
-      if(cot>0)candidatos.push(_rpFechaAnt(sig.y,sig.m,cfg.prevG));
-      if(imp>0&&cfg.f29GOk)candidatos.push(_rpFechaAnt(sig.y,sig.m,cfg.f29G));
-      aPagar.forEach(function(i){if(i.tipo!=='imp'&&i.tipo!=='cot'&&i._fecha)candidatos.push(_rpAntesDe(i._fecha));});
-    }else aPagar.forEach(function(i){if(i._fecha)candidatos.push(i._fecha);});
+      if(cot>0)_cand(_rpFechaAnt(sig.y,sig.m,cfg.prevG),_itm('cot')._fecha);
+      if(imp>0&&cfg.f29GOk)_cand(_rpFechaAnt(sig.y,sig.m,cfg.f29G),_itm('imp')._fecha);
+      aPagar.forEach(function(i){if(i.tipo!=='imp'&&i.tipo!=='cot'&&i._fecha)_cand(_rpAntesDe(i._fecha),i._fecha);});
+    }else aPagar.forEach(function(i){if(i._fecha)_cand(i._fecha,i._fecha);});
     candidatos=candidatos.filter(function(d){return d&&!isNaN(d.getTime());}).sort(function(a,b){return a-b;});
+    // Fechas ya pasadas no se listan como «fechas clave»: los ítems vencidos se avisan con una sola alerta.
+    fechas=fechas.filter(function(f){return !(f._t&&_k(new Date(f._t))<hoyK);});
     if(candidatos.length){fVence=candidatos[0];diaVence=fVence.getDate();}else diaVence=99;
     if(modalidad==='contadoor'&&fVence)fechas.unshift(_rpF(fVence,'Transfiere a Contadoor'));
     // Sin ninguna fecha conocida (p. ej. solo F29 sin calendario del período) no se inventa un vencimiento principal.
@@ -1948,6 +1967,8 @@ function _construirDatosReporte(r,antPer){
     // Fechas clave en orden de calendario (la de transferir va primero).
     if(fechas.length>1){var f0=modalidad==='contadoor'&&fVence?fechas.shift():null;fechas.sort(function(a,b){return (a._t||0)-(b._t||0);});if(f0)fechas.unshift(f0);}
     if(items.some(function(i){return i.atrasado;}))fechas.unshift({dia:'Hoy',mes:'urgente',que:'Obligación atrasada'});
+    var venc=items.filter(function(i){return i.vencida;});
+    if(venc.length)fechas.unshift({dia:'Hoy',mes:'urgente',que:venc.every(function(i){return i.tipo==='conv';})?'Cuota vencida: confirma si se pagó':'Pago vencido: confirma si se pagó'});
     var vistos={};fechas=fechas.filter(function(f){var k=f.dia+f.que;if(vistos[k])return false;vistos[k]=1;return true;}).slice(0,4);
     var hoy0=new Date();hoy0.setHours(12,0,0,0);
     var dias=sinFecha?null:Math.round((new Date(fVence.getFullYear(),fVence.getMonth(),fVence.getDate(),12)-hoy0)/864e5);
