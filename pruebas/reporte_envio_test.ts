@@ -42,7 +42,7 @@ function entorno(respuestas: Array<{ status: number; body: any } | 'red'>, opc: 
       if (x === 'red') return Promise.reject(new Error('fallo de red')); return Promise.resolve(new Response(JSON.stringify(x.body), { status: x.status })); },
   };
   g.window._gestoorAccessToken = opc.token === undefined ? 'jwt-ficticio' : opc.token;
-  const fn = new Function(...Object.keys(g), motor + '\nreturn {enviarReporteCore, enviarEmail, enviarSeleccionados, _rpEnvioEstados, abrirEnviosPorResolver, _rpConciliarEnvio, _rpRepararEnvio, _rpLeerPendientes};');
+  const fn = new Function(...Object.keys(g), motor + '\nreturn {enviarReporteCore, enviarEmail, enviarSeleccionados, _rpEnvioEstados, abrirEnviosPorResolver, _rpConciliarEnvio, _rpRepararEnvio, _rpLeerPendientes, _rpContarPendientes};');
   return { api: fn(...Object.values(g)), llamadas, alertas, toasts, confirms, reportes, rpcs, g };
 }
 const OKP = OKC('PRUEBA');
@@ -120,6 +120,18 @@ const OKP = OKC('PRUEBA');
   const c = e.rpcs.find((x) => x.url === 'rpc/reporte_envio_reparar');
   res('Reparar: llama a reporte_envio_reparar con el intento y la nota (no reenvía, no concilia)', !!c && c.body.p_envio_id === 79 && /salió/.test(c.body.p_nota)
     && !e.rpcs.some((x) => x.url.includes('conciliar')) && e.llamadas.length === 0 && /Reparado/.test(e.toasts[0] || '')); }
+// STOP R3 · punto 1: «Envíos por resolver» fuera de #barraEnvio (que se oculta sin selección); visible por Master + pendientes.
+{ const ini = panel.indexOf('<span id="barraEnvio"'), fin = panel.indexOf('</span>\n', panel.indexOf('enviarSeleccionados()', ini));
+  const barra = panel.slice(ini, fin), filtros = panel.slice(panel.indexOf('<div class="g-filtros">'), panel.indexOf('<div id="stats-bar"'));
+  res('R4: botón «Envíos por resolver» FUERA de #barraEnvio y dentro de la barra de filtros (siempre visible)',
+    ini > 0 && fin > ini && !barra.includes('btnEnviosPorResolver') && filtros.includes('id="btnEnviosPorResolver"') && (panel.match(/id="btnEnviosPorResolver"/g) || []).length === 1); }
+for (const [master, pend, esperado] of [[true, 2, ''], [true, 0, 'none'], [false, 2, 'none']] as const) {
+  const e = entorno([], { master, rpc: Array.from({ length: pend }, (_, k) => ({ envio_id: k + 1, accion: 'conciliar' })) });
+  const btn = { style: { display: 'none' } }, cnt = { textContent: '' };
+  e.g.document.getElementById = (id: string) => (id === 'btnEnviosPorResolver' ? btn : id === 'nEnviosPorResolver' ? cnt : null);
+  e.g.document.querySelectorAll = () => [];   // SIN clientes seleccionados: no influye
+  e.api._rpContarPendientes(); await espera();
+  res(`R4: sin selección, Master=${master} y ${pend} pendientes → botón ${esperado === '' ? 'visible' : 'oculto'}`, btn.style.display === esperado && (esperado !== '' || cnt.textContent === '(' + pend + ')'), btn.style.display); }
 // La copia versionada del generador en el backend (supabase/functions/_shared/reporte/reporte_email_fuente.ts) se generó desde ESTE archivo.
 // Si cambia reporte-email.js, hay que regenerar esa copia (generar_fuente.ts) y actualizar este md5 en el mismo cambio.
 { const { createHash } = await import('node:crypto');

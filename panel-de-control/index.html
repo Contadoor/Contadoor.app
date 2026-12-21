@@ -289,8 +289,9 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
           <span id="barraEnvioCount" style="font-size:12px;color:var(--g-tinta-2)"></span>
           <button class="g-btn sm" onclick="deseleccionarTodos()">Quitar selección</button>
           <button class="g-btn pri sm" onclick="enviarSeleccionados()" title="Envía por correo, uno por uno, los reportes publicados que aún no se han enviado"><span data-g-ic="enviar"></span> Enviar seleccionados</button>
-          <button class="g-btn sm" id="btnEnviosPorResolver" onclick="abrirEnviosPorResolver()" style="display:none" title="Solo Master: envíos por correo que quedaron sin confirmar o sin marcar el reporte (cualquier mes, versión o modo)">⚠️ Envíos por resolver <span id="nEnviosPorResolver"></span></button>
         </span>
+        <!-- R4: fuera de #barraEnvio (que se oculta sin selección): visible para el Master cuando hay pendientes -->
+        <button class="g-btn sm" id="btnEnviosPorResolver" onclick="abrirEnviosPorResolver()" style="display:none" title="Solo Master (fuera de la barra de selección: se ve aunque no haya clientes seleccionados ni nómina): envíos por correo que quedaron sin confirmar o sin marcar el reporte (cualquier mes, versión o modo)">⚠️ Envíos por resolver <span id="nEnviosPorResolver"></span></button>
       </div>
       <div id="stats-bar" style="display:none"></div>
       <div id="nominaContainer"></div>
