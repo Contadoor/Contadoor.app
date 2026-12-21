@@ -77,6 +77,10 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);display:flex;m
 .banner-transferidos{background:linear-gradient(135deg,#fef9c3,#fef3c7);border:1px solid #fde68a;border-radius:12px;padding:14px 18px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
 .btn-conciliar{background:var(--pagos);color:#fff;border:none;border-radius:8px;padding:8px 18px;font-size:12px;font-weight:700;cursor:pointer;}
 
+/* CONC-VER-1: filas de Conciliados que se despliegan */
+tr.cd-click{cursor:pointer}tr.cd-click:hover td{background:rgba(92,200,255,.05)}tr.cd-click.on td{background:rgba(92,200,255,.08)}
+.cd-flecha{display:inline-block;width:12px;color:#5CC8FF;font-weight:700}tr.cd-det>td{padding:2px 10px 10px!important;border-top:0!important}
+
 /* TABLA */
 .tabla-wrap{background:var(--sur);border:1px solid var(--bdr);border-radius:12px;overflow:hidden;}
 .tabla-hdr{background:linear-gradient(135deg,#164e63,var(--pagos));padding:12px 18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;}
@@ -255,6 +259,7 @@ tr:hover td{background:#f0fdff;}
     <div class="tabla-wrap">
       <div class="tabla-hdr">
         <div><div class="tabla-titulo" id="titulo">Ingresos por conciliar</div><div class="tabla-meta" id="meta">Cargando…</div></div>
+        <select id="fCli" onchange="render()" title="Ver solo los ingresos conciliados de un cliente" style="display:none;background:rgba(255,255,255,.08);color:#F3E9F4;border:1px solid rgba(255,255,255,.2);border-radius:7px;padding:5px 8px;font-size:11px;max-width:240px"><option value="">Todos los clientes</option></select>
         <input type="text" id="searchQ" placeholder="Buscar RUT, nombre o cliente..." oninput="render()" style="background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:7px;padding:5px 10px;font-size:11px;width:220px;"/>
       </div>
       <div id="tablaBody"></div>
@@ -346,6 +351,7 @@ tr:hover td{background:#f0fdff;}
 </div></div>
 
 <script src="../supabase.js"></script>
+<script src="../assets/concil-detalle.js?v=20261221"></script><!-- CONC-VER-1 (21-12): detalle de cada ingreso conciliado (solo lectura) -->
 <script>
 // ═══ PAG-3a · Conciliación de Tesorería ═════════════════════════════════════
 // Lee concil_movimientos / concil_operaciones / obligaciones_pago (RLS) y escribe SOLO por RPC:
@@ -404,7 +410,7 @@ function cargar(listo){
     if(seq!==_seq||r.indexOf(null)>=0){if(typeof listo==='function')listo(false);return;}
     if(r[7]===false){_extOk=false;_ext=[];}else{_extOk=true;_ext=r[7];}
     _movs=r[0];_ops=r[1];_cargas=r[2];_obs=r[3];_mem=r[4];_docs=r[5];_cobPagos=r[6];_cacheSug={};
-    _obs.forEach(function(o){_obsTipo[o.id]=o.tipo_obligacion;});stats();render();
+    _obs.forEach(function(o){_obsTipo[o.id]=o.tipo_obligacion;});_detCache={};stats();render();refrescarDet();
     if(typeof listo==='function')listo(true);
     // R2 (UX-03/04): el detalle de cada ingreso (Cobranza + obligaciones + manuales) se carga FRESCO al abrirlo.
     if(_reabrir){var x=_reabrir;_reabrir=null;if(_movs.some(function(m){return m.id===x&&m.cliente_rut;}))abrirConciliar(x);}
@@ -414,7 +420,7 @@ function cargar(listo){
       // MARCHA-BLANCA 24-11: los avisos de la campana (pago recibido / diferencia) abren ingresos ya conciliados o descartados:
       // se muestra ESE ingreso en su pestaña (búsqueda por su código); nada se aplica solo.
       else if(mu){var mc=_movs.find(function(m){return m.id===mu;});
-        if(mc){var iq=document.getElementById('searchQ');if(iq)iq.value=mc.codigo;setVista(mc.estado==='descartado'?'desc':'conc');}}}
+        if(mc){var iq=document.getElementById('searchQ');if(iq)iq.value=mc.codigo;if(mc.estado!=='descartado'&&!_detAbiertos[mc.id])toggleDet(mc.id);setVista(mc.estado==='descartado'?'desc':'conc');}}}
   }).catch(function(){
     if(typeof listo==='function')listo(false);
     if(seq!==_seq)return;
@@ -473,7 +479,9 @@ function render(){
   var est=_vista==='pend'?['por_conciliar','parcial']:_vista==='conc'?['conciliado','parcial']:['descartado'];
   var arr=_movs.filter(function(m){return est.indexOf(m.estado)>=0&&coincide(m,q);});
   if(_vista==='conc') arr=arr.filter(function(m){return Number(m.monto_aplicado)>0;});
-  document.getElementById('meta').textContent=arr.length+' ingreso(s)';
+  var fc=document.getElementById('fCli');if(fc)fc.style.display=_vista==='conc'?'':'none';
+  if(_vista==='conc'){opcionesCliente(arr);var cf=fc?fc.value:'';if(cf)arr=arr.filter(function(m){return cf==='__ext'?!m.cliente_rut:m.cliente_rut===cf;});}
+  document.getElementById('meta').textContent=arr.length+' ingreso(s)'+(_vista==='conc'?' · '+ff(arr.reduce(function(s,m){return s+Number(m.monto_aplicado||0);},0))+' aplicado · pincha un ingreso para ver en qué se usó':'');
   if(!arr.length){cont.innerHTML='<div style="padding:30px;text-align:center;color:var(--tm)">'+(_vista==='pend'?'No hay ingresos por conciliar 👍':'Sin registros.')+'</div>';return;}
   h='<table><thead><tr><th>Fecha</th><th>Transfiere</th><th>Cliente</th><th style="text-align:right">Monto</th><th style="text-align:right">'+(_vista==='desc'?'Categoría':'Saldo')+'</th><th>Estado</th>'+(_vista==='pend'?'<th>💡 Sugerencia</th>':'')+'<th></th></tr></thead><tbody>';
   arr.forEach(function(m){
@@ -493,7 +501,8 @@ function render(){
         acc+='<div style="font-size:10.5px;color:var(--tm)">'+empDePago(p,m)+(p.aplicaciones_norm||[]).map(function(a){var d=_docsTodos[a.documento_id];return hesc(d?d:'Factura #'+a.documento_id)+' '+ff(a.monto);}).join(' · ')+(esTesoreria()?' <a href="#" onclick="_mov=_movs.find(function(x){return x.id==='+m.id+'});desconciliar(\'cob\','+p.id+','+(p.aplicaciones_norm||[]).length+');return false" style="color:var(--red)">desconciliar</a>':'')+'</div>';
       });
     } else acc='<button class="btn-s" onclick="revertir('+m.id+')">Revertir</button>';
-    h+='<tr><td style="white-space:nowrap">'+hesc(fecha(m.fecha_hora))+'</td>'
+    var ab=_vista==='conc'&&!!_detAbiertos[m.id];
+    h+='<tr'+(_vista==='conc'?' class="cd-click'+(ab?' on':'')+'" onclick="toggleDet('+m.id+')" title="Ver en qué se usó este ingreso"':'')+'><td style="white-space:nowrap">'+(_vista==='conc'?'<span class="cd-flecha">'+(ab?'▾':'▸')+'</span> ':'')+hesc(fecha(m.fecha_hora))+'</td>'
       +'<td><div class="cli-nombre" style="font-size:12px">'+hesc(m.nombre_origen||'—')+'</div><div class="cli-rut">'+hesc(m.rut_origen)+' · '+hesc(m.banco_origen||'')+'</div></td>'
       +'<td>'+(!m.cliente_rut&&extDe(m.id).length?'<span style="color:#0e7490;font-weight:700">🌐 Cliente externo</span><div style="font-size:10px;color:var(--tm)">'+hesc(extDe(m.id)[0].concepto)+'</div>':m.cliente_rut?hesc(cliNombre(m.cliente_rut))+(m.cliente_por_memoria?' <span title="Asignado por RUT recordado">🧠</span>':m.cliente_asignado_manual?' <span title="'+hesc(m.motivo_asignacion)+'">✋</span>':'')
         :'<span style="color:var(--red);font-weight:700">⚠️ sin cliente</span>'+(_mem.some(function(x){return x.rut_origen===m.rut_origen;})?'<div style="font-size:10px;color:var(--amber)">🧠 hay sugerencias</div>':''))+(_vista==='pend'?marcaExtra(m.cliente_rut):'')+'</td>'
@@ -501,10 +510,35 @@ function render(){
       +'<td style="text-align:right;font-family:monospace">'+(_vista==='desc'?hesc(CAT[m.categoria_descarte]||'')+'<div style="font-size:10px;color:var(--tm)">'+hesc(m.motivo_descarte||'')+'</div>':ff(m.saldo)+(m.estado==='parcial'?'<span class="conc-mini" title="'+Math.round(Number(m.monto_aplicado)*100/Math.max(1,Number(m.monto)))+'% conciliado"><span style="width:'+Math.round(Number(m.monto_aplicado)*100/Math.max(1,Number(m.monto)))+'%"></span></span>':''))+'</td>'
       +'<td><span class="eb '+hesc(e[1])+'">'+hesc(e[0])+'</span></td>'
       +(_vista==='pend'?(function(){var sg=sugerencia(m);return '<td style="font-size:11px;max-width:260px;color:'+(sg.tipo==='exacto'?'var(--green)':sg.tipo==='cliente'?'var(--amber)':'var(--tm)')+'">'+hesc(sg.txt)+'</td>';})():'')
-      +'<td>'+acc+'</td></tr>';
+      +'<td'+(_vista==='conc'?' onclick="event.stopPropagation()"':'')+'>'+acc+'</td></tr>';
+    if(ab)h+='<tr class="cd-det"><td colspan="7">'+ConcilDetalle.html(m,_detCache[m.id],{cliente:m.cliente_rut?cliNombre(m.cliente_rut):(extDe(m.id).length?'Cliente externo':'Sin cliente')})+'</td></tr>';
   });
   cont.innerHTML=h+'</tbody></table>';
 }
+// ── CONC-VER-1 (21-12, solo lectura): detalle de cada ingreso conciliado + filtro por cliente ──
+// Al pinchar un ingreso se lee FRESCO lo aplicado (operaciones, facturas de Cobranza e imputaciones manuales) con
+// quién y cuándo se concilió (assets/concil-detalle.js). No escribe nada.
+var _detAbiertos={}, _detCache={};
+function opcionesCliente(arr){
+  var fc=document.getElementById('fCli');if(!fc)return;var actual=fc.value,vistos={},ext=false,L=[];
+  arr.forEach(function(m){if(!m.cliente_rut){ext=true;return;}if(!vistos[m.cliente_rut]){vistos[m.cliente_rut]=1;L.push({v:m.cliente_rut,t:cliNombre(m.cliente_rut)});}});
+  if(actual&&actual!=='__ext'&&!vistos[actual])L.push({v:actual,t:cliNombre(actual)});
+  L.sort(function(a,b){return a.t.localeCompare(b.t,'es');});
+  var h='<option value="">Todos los clientes ('+L.length+')</option>'+L.map(function(o){return '<option value="'+hesc(o.v)+'">'+hesc(o.t)+'</option>';}).join('')+(ext||actual==='__ext'?'<option value="__ext">🌐 Clientes externos / sin cliente</option>':'');
+  if(fc.getAttribute('data-h')!==h){fc.innerHTML=h;fc.setAttribute('data-h',h);fc.value=actual;}
+}
+function nombreOtra(cid,mid){var c=cliPorId(cid),m=_movs.find(function(x){return x.id===mid;});return c&&m&&c.rut!==m.cliente_rut?c.razon:'';}
+function leerDet(ids){
+  var movs=_movs.filter(function(m){return ids.indexOf(m.id)>=0;});if(!movs.length)return;
+  ConcilDetalle.cargar(movs,{nombreClientePorId:nombreOtra}).then(function(r){movs.forEach(function(m){_detCache[m.id]=r[m.id]||{partes:[],total:0};});if(_vista==='conc')render();})
+    .catch(function(){movs.forEach(function(m){_detCache[m.id]={error:true};});if(_vista==='conc')render();});
+}
+function toggleDet(mid){
+  if(_detAbiertos[mid]){delete _detAbiertos[mid];render();return;}
+  _detAbiertos[mid]=1;var nuevo=!_detCache[mid]||_detCache[mid].error;if(nuevo)delete _detCache[mid];render();if(nuevo)leerDet([mid]);
+}
+function refrescarDet(){_detCache={};var ids=Object.keys(_detAbiertos).map(Number);if(ids.length)leerDet(ids);} // tras recargar (p. ej. desconciliar) el detalle se vuelve a leer
+
 // ── Obligaciones abiertas (solo lectura, 17-11): ver lo que cada cliente debe transferir sin abrir cada ingreso ──
 // Incluye los pagos extraordinarios del módulo Pagos (finiquitos, convenios, devoluciones…; tipo 'otro'), IVA/F29,
 // cotizaciones y facturas de nuestros servicios. Nada se aplica desde aquí: se concilia desde el ingreso.
