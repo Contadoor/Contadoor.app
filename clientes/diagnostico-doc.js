@@ -376,11 +376,11 @@
     var x = L.extras, h = '', P = x.propuesta;
     if (x.bhe.meses || x.ppm.meses || x.retencion_iva.meses) {
       h += '<h3>Retenciones y PPM del año</h3><table><thead><tr><th>Concepto</th><th class="num">Meses</th><th class="num">Monto con recargos</th></tr></thead><tbody>';
-      if (x.bhe.meses) h += '<tr><td>Retención de boletas BHE recibidas, no enterada</td><td class="num">' + x.bhe.meses + '</td><td class="num">' + pesos(x.propuesta.bhe) + ac(true) + '</td></tr>';
+      if (x.bhe.meses) h += '<tr><td>Retención de boletas BHE recibidas y BTE emitidas, no enterada</td><td class="num">' + x.bhe.meses + '</td><td class="num">' + pesos(x.propuesta.bhe) + ac(true) + '</td></tr>';
       if (x.retencion_iva.meses) h += '<tr><td>Retención de IVA de facturas de compra, no enterada</td><td class="num">' + x.retencion_iva.meses + '</td><td class="num">' + pesos(x.propuesta.retencion_iva) + ac(true) + '</td></tr>';
       if (x.ppm.meses) h += '<tr><td>PPM ' + esc(x.ppm.anio || '') + ' (pago provisional mensual) por regularizar</td><td class="num">' + x.ppm.meses + '</td><td class="num">' + pesos(x.propuesta.ppm) + ac(true) + '</td></tr>';
       h += '</tbody></table>';
-      h += '<p class="nota">Las retenciones salen de las boletas BHE recibidas que informa el SII; el PPM se estima con las ventas del SII y la tasa usada en el año (solo el año en curso).</p>';
+      h += '<p class="nota">Las retenciones salen de las boletas BHE recibidas y de las BTE emitidas (servicios de terceros) que informa el SII; el PPM se estima con las ventas del SII y la tasa usada en el año (solo el año en curso).</p>';
     } else if (x.bhe.con_boletas || x.ppm.revisados) {
       if (L.sin_datos > 0) h += '<p>Las retenciones de boletas BHE y el PPM ' + esc(x.ppm.anio || '') + ' se confirman cuando el SII entregue las compras y ventas de ' + plural(L.sin_datos, 'mes', 'meses') + '. ' + ac(true) + '</p>';
       else h += '<p>Revisamos también las retenciones de boletas BHE' + (x.ppm.revisados ? ' y el PPM ' + esc(x.ppm.anio || '') : '') + ': calzan con lo declarado' + (x.ppm.alertas ? ', salvo ' + plural(x.ppm.alertas, 'mes de PPM por revisar', 'meses de PPM por revisar') + ' (base o tasa)' : '') + '.</p>';
