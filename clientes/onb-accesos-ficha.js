@@ -123,15 +123,30 @@
     accs.appendChild(bEnv);
     if (vig) {
       var bAn = el('button', 'oac-btn', 'Anular enlace'); bAn.type = 'button';
-      bAn.onclick = function () {
-        var m = window.prompt('¿Por qué anulas el enlace? (5 a 200 caracteres)');
-        if (m == null) return;
-        bAn.disabled = true;
+      // 21-12 (Luciano): motivo obligatorio pero de un clic; «Otro» permite escribirlo.
+      var MOTIVOS = [['📨 Envió los accesos de otra forma', 'El cliente envió los accesos por otra vía (correo o WhatsApp)'],
+                     ['🔕 No respondió', 'Sin respuesta del cliente tras los recordatorios'],
+                     ['❌ Ya no será cliente', 'El cliente no continuará con Contadoor'],
+                     ['✏️ Otro…', null]];
+      var anular = function (m) {
+        bAn.disabled = true; caja.hidden = true; out.className = 'oac-msg'; out.textContent = 'Anulando…';
         (caso ? rpc('onb_accesos_anular_caso', { p_caso_id: Number(clienteId), p_motivo: String(m) }) : rpc('onb_accesos_anular', { p_cliente_id: Number(clienteId), p_motivo: String(m) }))
           .then(function () { montar(cont, clienteId, o); })
           .catch(function (e) { bAn.disabled = false; out.className = 'oac-msg err'; out.textContent = msg({ codigo: /RP_MOTIVO/.test(e && e.codigo) ? 'RP_MOTIVO_REQUERIDO' : e && e.codigo }); });
       };
-      accs.appendChild(bAn);
+      var caja = el('div', 'oac-motivos'); caja.hidden = true;
+      caja.appendChild(el('div', 'oac-motivos-t', '¿Por qué anulas el enlace?'));
+      MOTIVOS.forEach(function (x) {
+        var b = el('button', 'oac-btn', x[0]); b.type = 'button';
+        b.onclick = function () {
+          if (x[1]) return anular(x[1]);
+          var m = window.prompt('Escribe el motivo (5 a 200 caracteres)');
+          if (m != null) anular(m);
+        };
+        caja.appendChild(b);
+      });
+      bAn.onclick = function () { caja.hidden = !caja.hidden; };
+      accs.appendChild(bAn); accs.appendChild(caja);
     }
     card.appendChild(accs); card.appendChild(out);
     cont.appendChild(card);
