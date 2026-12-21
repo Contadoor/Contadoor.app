@@ -161,6 +161,36 @@ for (const [master, pend, esperado] of [[true, 2, ''], [true, 0, 'none'], [false
     res('R5: sincronizarPeriodoActivo pide y guarda en caché los venc_* del período activo', /venc_f29_limite/.test(g2.urls[0]) && rpt[0]?.venc_f29_limite === 20 && rpt[0]?.venc_previred_limite === 13, JSON.stringify(rpt)); }
   res('R5: construirDatosReporte lee periodos de la BD antes de armar', /_rpLeerPeriodosBD\(\[perR,_rpPerAnt\(perR,1\),_rpPerAnt\(perR,2\),_rpPerAnt\(perR,3\)\]\)/.test(fn('construirDatosReporte')));
 }
+// R5 · nómina: columna CONVENIOS y TOTAL de la fila = total del correo (F29 + cotizaciones + servicios + convenios [+ atrasados]).
+{ const fn = (n: string) => { const i = panel.indexOf('function ' + n + '('); if (i < 0) throw new Error('no está ' + n); let k = panel.indexOf('{', i), d = 0;
+    for (; k < panel.length; k++) { if (panel[k] === '{') d++; else if (panel[k] === '}' && --d === 0) break; } return panel.slice(i, k + 1); };
+  const src = ['var _rpConvNomina={per:\'\',estado:\'\',mapa:{}};', ...['_rpPerDash', '_rpMesSig', '_rpNum', '_rpCuotaDelMes', '_rpCargarConveniosNomina', '_rpConvDe', '_totalReporteInfo'].map(fn)].join('\n');
+  const CONV = [ // ficticios: cliente A con 2 convenios; cliente B con cuotas pasadas/pagadas y la siguiente en enero
+    { cliente_rut: '11.111.111-1', tipo: 'TGR', cuotas_detalle: [{ numero: 10, monto: 9013, estado: 'pagada', vencimiento: '2026-11-02' }, { numero: 11, monto: 9013, estado: 'pendiente', vencimiento: '2026-12-01' }, { numero: 12, monto: 9013, estado: 'pendiente', vencimiento: '2027-01-04' }] },
+    { cliente_rut: '11.111.111-1', tipo: 'TGR', cuotas_detalle: [{ numero: 4, monto: 6986, estado: 'pendiente', vencimiento: '2026-12-30' }] },
+    { cliente_rut: '22.222.222-2', tipo: 'SII', cuotas_detalle: [{ numero: 1, monto: 5000, estado: 'pendiente', vencimiento: '2026-11-25' }, { numero: 2, monto: 5000, estado: 'pagada', vencimiento: '2026-12-20' }, { numero: 3, monto: 7000, estado: 'pendiente', vencimiento: '2027-01-20' }] }];
+  const mk = (resp: any) => { const urls: string[] = [];
+    const g: any = { _rpF29Sync: () => ({ estado: 'ok', aPagarAhora: 60799 }), calcularServicios: () => ({ ok: false, total: 0 }),
+      sbFetch: (u: string) => { urls.push(u); return resp === 'red' ? Promise.reject(new Error('red')) : Promise.resolve(new Response(JSON.stringify(resp))); } };
+    return { api: new Function(...Object.keys(g), src + '\nreturn {_rpCargarConveniosNomina,_rpConvDe,_totalReporteInfo,_rpCuotaDelMes};')(...Object.values(g)), urls }; };
+  const rA = { rut: '11.111.111-1', periodo: '2026-11', totalCot: 0, atrasos: [] }, rB = { rut: '22.222.222-2', periodo: '2026-11', totalCot: 120000, atrasos: [] }, rC = { rut: '33.333.333-3', periodo: '2026-11', totalCot: 0, atrasos: [] };
+  { const e = mk(CONV); let n = 0; e.api._rpCargarConveniosNomina('2026-11', () => n++);
+    res('R5 nómina: mientras se leen los convenios, la fila no los da por cero (estado «cargando»)', e.api._rpConvDe(rA).estado === 'cargando');
+    await espera();
+    const a = e.api._totalReporteInfo(rA), b = e.api._totalReporteInfo(rB), c = e.api._totalReporteInfo(rC);
+    res('R5 nómina: cliente con 2 convenios TGR → $15.999 (cuota de dic de cada uno) y TOTAL = F29 + convenios = $76.798', a.conv.monto === 15999 && a.conv.n === 2 && a.total === 76798, JSON.stringify(a.conv));
+    res('R5 nómina: cuota vencida o pagada no cuenta; si no hay cuota en el mes de pago, la siguiente pendiente (misma regla del correo)', b.conv.monto === 7000 && b.total === 120000 + 60799 + 7000);
+    res('R5 nómina: sin convenios → monto 0 y n 0 (chip «—»)', c.conv.estado === 'ok' && c.conv.n === 0 && c.total === 60799);
+    res('R5 nómina: una sola lectura de convenios por período y repinta al terminar', e.urls.length === 1 && /^convenios\?estado=eq\.activo&select=cliente_rut,tipo,cuotas_detalle$/.test(e.urls[0]) && n === 1);
+    e.api._rpCargarConveniosNomina('2026-11', () => n++); res('R5 nómina: no relee el mismo período', e.urls.length === 1);
+    res('R5 nómina: un reporte de otro período no usa estos convenios', e.api._rpConvDe({ rut: rA.rut, periodo: '2026-10' }).estado === 'cargando'); }
+  { const e = mk('red'); e.api._rpCargarConveniosNomina('2026-11'); await espera(); const a = e.api._totalReporteInfo(rA);
+    res('R5 nómina: si la lectura falla → «Sin leer» y el total NO incluye convenios (se muestra parcial)', a.conv.estado === 'error' && a.total === 60799); }
+  res('R5 nómina: el armado del reporte usa la MISMA función de cuota', /var q=_rpCuotaDelMes\(cv,per\);if\(!q\)return;/.test(fn('_construirDatosReporte')));
+  res('R5 nómina: encabezado y fila con «Convenios» entre Contable y Servicios; grilla de 4 procesos',
+    panel.includes('<span>RRHH</span><span>Contable</span><span>Convenios</span><span>Servicios</span>') && panel.includes("<small>Convenios</small>") && (panel.match(/repeat\(4,minmax\(0,1fr\)\)/g) || []).length === 2
+    && panel.indexOf('<small>Contable</small>') < panel.indexOf('<small>Convenios</small>') && panel.indexOf('<small>Convenios</small>') < panel.indexOf('<small>Servicios</small>'));
+}
 // La copia versionada del generador en el backend (supabase/functions/_shared/reporte/reporte_email_fuente.ts) se generó desde ESTE archivo.
 // Si cambia reporte-email.js, hay que regenerar esa copia (generar_fuente.ts) y actualizar este md5 en el mismo cambio.
 { const { createHash } = await import('node:crypto');
