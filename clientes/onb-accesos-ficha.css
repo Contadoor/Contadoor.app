@@ -19,3 +19,6 @@
 .oac-btn.ok{border-color:transparent;background:linear-gradient(135deg,#A4599C,#924893 55%,#803889);color:#fff}
 .oac-btn[disabled]{opacity:.55;cursor:wait}
 .oac-msg{margin-top:6px;font-size:12px;color:#C9A8CC}.oac-msg.ok{color:#46D69A}.oac-msg.err{color:#FF8A7A}
+.oac-motivos{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px;padding:10px;border:1px solid #4A2B50;border-radius:12px;background:rgba(255,255,255,.03)}
+.oac-motivos[hidden]{display:none}
+.oac-motivos-t{flex-basis:100%;font-size:12px;font-weight:700;color:#C9A8CC}
