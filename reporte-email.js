@@ -486,6 +486,8 @@ var EQUIPO={
   'catalina armingol':{slug:'catalina-armingol',cargo:'Asesora Contable'},
   'mauro pizarro':    {slug:'mauro-pizarro',    cargo:'Asesor Contable'},
   'leticia romero':   {slug:'leticia-romero',   cargo:'Asesora Contable'},
+  'priscila vargas':  {slug:'priscila-vargas',  cargo:'Asesora Contable'},
+  'gabriel chacana':  {slug:'gabriel-chacana',  cargo:'Asesor Contable'},
   'leandro sanchez':  {slug:'leandro-sanchez',  cargo:'Asesor Contable'},
   'diego moya':       {slug:'diego-moya',       cargo:'Asesor Contable'},
   'gabriela moreno':  {slug:'gabriela-moreno',  cargo:'Asesora de Remuneraciones'},
