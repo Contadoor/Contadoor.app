@@ -136,7 +136,7 @@ for (const [master, pend, esperado] of [[true, 2, ''], [true, 0, 'none'], [false
 // Si cambia reporte-email.js, hay que regenerar esa copia (generar_fuente.ts) y actualizar este md5 en el mismo cambio.
 { const { createHash } = await import('node:crypto');
   const md5 = createHash('md5').update(Deno.readFileSync(new URL('reporte-email.js', RAIZ))).digest('hex');
-  res('reporte-email.js = copia versionada del backend (md5 92383364…)', md5 === '923833642ca8dce470cb05540ff582b1', md5); }
+  res('reporte-email.js = copia versionada del backend (md5 ff11f915…)', md5 === 'ff11f91511b2260a6d61cc620d4be3f1', md5); }
 res('El panel ya no manda HTML a la Edge', !/reporte_id:Number\(reporteId\),tipo:tipo,html:html/.test(panel));
 res('Botones de envío ya no dicen «Se activa con el servicio seguro de correos»', !/Se activa con el servicio seguro de correos/.test(panel));
 
