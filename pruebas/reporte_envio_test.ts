@@ -191,6 +191,17 @@ for (const [master, pend, esperado] of [[true, 2, ''], [true, 0, 'none'], [false
     panel.includes('<span>RRHH</span><span>Contable</span><span>Convenios</span><span>Servicios</span>') && panel.includes("<small>Convenios</small>") && (panel.match(/repeat\(4,minmax\(0,1fr\)\)/g) || []).length === 2
     && panel.indexOf('<small>Contable</small>') < panel.indexOf('<small>Convenios</small>') && panel.indexOf('<small>Convenios</small>') < panel.indexOf('<small>Servicios</small>'));
 }
+// R5: fotos del equipo con base pública aunque la vista previa se arme en localhost (si no, la Edge responde VISTA_NO_COINCIDE).
+{ const src = corte('var RP_BASE_FOTOS=', '// Llama a la Edge.');
+  const f = new Function(src + '; return _rpDatosParaEnvio;')();
+  const P = (b: string) => ({ nombre: 'Persona Ficticia', foto: b + 'assets/equipo/persona-ficticia.jpg' });
+  const o = f({ analista: P('http://localhost:8765/'), revisor: P('http://127.0.0.1:8765/'), asesores: [P('http://localhost:8765/'), { nombre: 'Sin foto', foto: '' }],
+    items: [{ monto: 1, _fecha: new Date('2026-12-21T12:00:00Z') }] });
+  const pub = 'https://gestoor.contadoor.cl/assets/equipo/persona-ficticia.jpg';
+  res('R5 fotos: analista/revisor/asesores van con https://gestoor.contadoor.cl/ desde localhost',
+    o.analista.foto === pub && o.revisor.foto === pub && o.asesores[0].foto === pub && o.asesores[1].foto === '' && o.items[0]._fecha === '2026-12-21T12:00:00.000Z', JSON.stringify(o));
+  const q = f({ analista: P('https://gestoor.contadoor.cl/'), asesores: null, revisor: null });
+  res('R5 fotos: en producción no cambia nada', q.analista.foto === pub && q.asesores === null && q.revisor === null); }
 // La copia versionada del generador en el backend (supabase/functions/_shared/reporte/reporte_email_fuente.ts) se generó desde ESTE archivo.
 // Si cambia reporte-email.js, hay que regenerar esa copia (generar_fuente.ts) y actualizar este md5 en el mismo cambio.
 { const { createHash } = await import('node:crypto');

@@ -2069,7 +2069,15 @@ function _rpEnvioEstados(per){
     .catch(function(){return {};});
 }
 // Datos → JSON simple (fechas a texto, sin funciones): el servidor los revisa y renderiza.
-function _rpDatosParaEnvio(d){return JSON.parse(JSON.stringify(d,function(k,v){return v instanceof Date?v.toISOString():v;}));}
+// R5 (21-12): reporte-email.js arma las fotos del equipo con la base del sitio (en localhost = http://localhost:8765/); la Edge no
+// tiene «location» y usa https://gestoor.contadoor.cl/. Se envía SIEMPRE la base pública para que analista/asesores/revisor cuadren.
+var RP_BASE_FOTOS='https://gestoor.contadoor.cl/';
+function _rpFotoPublica(p){if(p&&typeof p.foto==='string'&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(p.foto))p.foto=RP_BASE_FOTOS+p.foto.replace(/^https?:\/\/[^\/]+\//,'');return p;}
+function _rpDatosParaEnvio(d){
+  var o=JSON.parse(JSON.stringify(d,function(k,v){return v instanceof Date?v.toISOString():v;}));
+  if(o&&typeof o==='object'){_rpFotoPublica(o.analista);_rpFotoPublica(o.revisor);if(Array.isArray(o.asesores))o.asesores.forEach(_rpFotoPublica);}
+  return o;
+}
 // Llama a la Edge. Devuelve SIEMPRE {ok, aviso, prueba, incierto, codigo, mensaje}. Nunca usa la clave anon como Bearer.
 //   ok      = Microsoft aceptó + Gestoor lo registró + (REAL) el reporte quedó marcado → éxito completo (verde).
 //   aviso   = Microsoft aceptó pero algo no quedó registrado/marcado → advertencia (ámbar), NO reenviar, avisar al Master.
