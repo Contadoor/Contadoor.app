@@ -19,8 +19,8 @@
    ============================================================ */
 (function(){
 'use strict';
-var FOTOS=['benedicta-navarrete','catalina-armingol','daniela-caceres','diego-moya','fernanda-montero','gabriela-moreno','leandro-sanchez',
-  'leticia-romero','luciano-duarte','mauro-pizarro','viviana-garcia'];
+var FOTOS=['benedicta-navarrete','catalina-armingol','daniela-caceres','diego-moya','fernanda-montero','gabriel-chacana','gabriela-moreno','leandro-sanchez',
+  'leticia-romero','luciano-duarte','mauro-pizarro','priscila-vargas','viviana-garcia'];
 // Carpeta de fotos resuelta desde la ubicación de este archivo (sirve igual en /pir/, /pre-iva/ o la raíz)
 var BASE=(function(){try{var s=document.currentScript&&document.currentScript.src;return s?new URL('equipo/',s).href:'assets/equipo/';}catch(e){return 'assets/equipo/';}})();
 var EXTRA={};   // slug → URL (solo lo usa el modo demo local para una foto genérica; nunca fotos reales)
