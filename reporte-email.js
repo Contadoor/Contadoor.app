@@ -86,6 +86,36 @@ function mailAnalista(d,asunto,cuerpo){
 }
 function sinContacto(d){return emailAsesorValido(d)?'':'<p style="margin:6px 0 0;font:400 13px/1.5 '+F_B+';color:'+C.tinta2+'">Para consultas o comprobantes, contacta a tu asesor(a) de Contadoor.</p>';}
 function linkPostergar(d,que){return mailAnalista(d,'Solicitud de postergación','Quiero postergar '+que+' de '+d.periodo+'. ¿Me confirmas cómo seguimos?');}
+// «Tus últimos meses» (19-12; 21-12: la usan los DOS correos, completo y simple): tabla por concepto + Estado.
+function tablaHistorial(d,pad){
+  if(!(d.historial&&d.historial.length))return '';
+  var h='';
+  // 19-12 (Luciano): tabla por concepto en vez de franjas (más útil para comparar mes a mes).
+  var conConv=d.historial.some(function(m){return (m.otros||0)>0;});
+  var colsH=[['cot','Cotizaciones'],['imp','Impuestos'],['serv','Servicios']].concat(conConv?[['otros','Convenios']]:[]);
+  var conEst=d.historial.some(function(m){return m.estado&&m.estado.t;});
+  var nH=colsH.length+2+(conEst?1:0);
+  var EST={ver:[C.verde,'rgba(95,207,156,.14)','✓ '],roj:[C.rojo,C.rojoSuave,'! '],amb:[C.ambar,C.ambarSuave,''],gris:[C.tinta2,'rgba(255,255,255,.06)',''],mor:[C.cifra,'rgba(227,155,229,.14)','']};
+  function chipEst(e){if(!e||!e.t)return '<span style="color:'+C.tinta2+'">—</span>';var k=EST[e.c]||EST.gris;return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:'+k[1]+';color:'+k[0]+';font:700 10.5px '+F_B+';white-space:nowrap">'+k[2]+esc(e.t)+'</span>'+(e.d?'<div style="font:600 10px '+F_B+';color:'+k[0]+';margin-top:3px;white-space:nowrap">'+esc(e.d)+'</div>':'');}
+  h+='<tr><td style="padding:'+pad+'"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.panel+'" style="'+CARD+';border-radius:14px">';
+  h+='<tr><td colspan="'+nH+'" style="padding:12px 16px 8px;font:700 13px '+F_B+';color:'+C.cifra+'">📈 Tus últimos meses</td></tr>';
+  h+='<tr><td style="padding:4px 0 4px 16px;font:600 11px '+F_B+';color:'+C.tinta2+'">Mes</td>';
+  colsH.forEach(function(c){var col=c[0]==='otros'?TIPOS.conv.color:TIPOS[c[0]].color;h+='<td align="right" style="padding:4px 6px;font:600 11px '+F_B+';color:'+col+';white-space:nowrap">'+c[1]+'</td>';});
+  h+='<td align="right" style="padding:4px '+(conEst?'6':'16')+'px 4px 6px;font:600 11px '+F_B+';color:'+C.tinta2+'">Total</td>'+(conEst?'<td align="right" style="padding:4px 16px 4px 6px;font:600 11px '+F_B+';color:'+C.tinta2+'">Estado</td>':'')+'</tr>';
+  d.historial.forEach(function(m){
+    var f=m.actual?'800':'600', col=m.actual?'#fff':C.tinta, bt='border-top:1px solid '+C.borde, fondo=m.actual?' style="background:rgba(255,255,255,.05)"':'';
+    h+='<tr'+fondo+'><td style="padding:7px 0 7px 16px;font:'+(m.actual?'700':'600')+' 12px '+F_B+';color:'+(m.actual?'#fff':C.tinta2)+';white-space:nowrap;'+bt+'">'+esc(m.mes)+'</td>';
+    if(!(m.total>0)&&!m.conDatos){h+='<td colspan="'+(colsH.length)+'" align="right" style="padding:7px 6px;font:400 11px '+F_B+';color:'+C.tinta2+';'+bt+'">Sin datos</td>';}
+    else colsH.forEach(function(c){var v=m[c[0]]||0, cero=m.conDatos&&c[0]==='imp';h+='<td align="right" style="padding:7px 6px;font:'+f+' 12px '+F_B+';color:'+(v>0?col:C.tinta2)+';white-space:nowrap;font-variant-numeric:tabular-nums;'+bt+'">'+(v>0?$(v):(cero?$(0):'—'))+'</td>';});
+    h+='<td align="right" style="padding:7px '+(conEst?'6':'16')+'px 7px 6px;font:'+(m.actual?'800':'700')+' 12px '+F_B+';color:'+(m.actual?C.cifra:C.tinta)+';white-space:nowrap;font-variant-numeric:tabular-nums;'+bt+'">'+(m.total>0?$(m.total):(m.conDatos?$(0):'—'))+'</td>';
+    if(conEst)h+='<td align="right" style="padding:7px 16px 7px 6px;'+bt+'">'+chipEst(m.estado)+'</td>';
+    h+='</tr>';
+  });
+  if(conEst)h+='<tr><td colspan="'+nH+'" style="padding:8px 16px 0;font:400 10.5px/1.5 '+F_B+';color:'+C.tinta2+'">«Declarado»: el formulario está presentado en el SII; el pago se confirma cuando queda registrado.</td></tr>';
+  h+='<tr><td colspan="'+nH+'" style="height:8px;font-size:0;line-height:0">&nbsp;</td></tr></table></td></tr>';
+  return h;
+}
+
 function renderReporteEmail(d){
   var items=d.items.filter(function(i){return i.monto>0;});
   var total=items.reduce(function(s,i){return s+i.monto;},0);
@@ -213,29 +243,7 @@ function renderReporteEmail(d){
     h+='<div style="font:400 12px '+F_B+';color:'+C.tinta2+';margin-top:4px">Para quien quiera revisar cada cifra.</div></td></tr>';
     // Historial: últimos meses (el actual destacado)
     if(d.historial&&d.historial.length){
-      // 19-12 (Luciano): tabla por concepto en vez de franjas (más útil para comparar mes a mes).
-      var conConv=d.historial.some(function(m){return (m.otros||0)>0;});
-      var colsH=[['cot','Cotizaciones'],['imp','Impuestos'],['serv','Servicios']].concat(conConv?[['otros','Convenios']]:[]);
-      var conEst=d.historial.some(function(m){return m.estado&&m.estado.t;});
-      var nH=colsH.length+2+(conEst?1:0);
-      var EST={ver:[C.verde,'rgba(95,207,156,.14)','✓ '],roj:[C.rojo,C.rojoSuave,'! '],amb:[C.ambar,C.ambarSuave,''],gris:[C.tinta2,'rgba(255,255,255,.06)',''],mor:[C.cifra,'rgba(227,155,229,.14)','']};
-      function chipEst(e){if(!e||!e.t)return '<span style="color:'+C.tinta2+'">—</span>';var k=EST[e.c]||EST.gris;return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:'+k[1]+';color:'+k[0]+';font:700 10.5px '+F_B+';white-space:nowrap">'+k[2]+esc(e.t)+'</span>'+(e.d?'<div style="font:600 10px '+F_B+';color:'+k[0]+';margin-top:3px;white-space:nowrap">'+esc(e.d)+'</div>':'');}
-      h+='<tr><td style="padding:12px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.panel+'" style="'+CARD+';border-radius:14px">';
-      h+='<tr><td colspan="'+nH+'" style="padding:12px 16px 8px;font:700 13px '+F_B+';color:'+C.cifra+'">📈 Tus últimos meses</td></tr>';
-      h+='<tr><td style="padding:4px 0 4px 16px;font:600 11px '+F_B+';color:'+C.tinta2+'">Mes</td>';
-      colsH.forEach(function(c){var col=c[0]==='otros'?TIPOS.conv.color:TIPOS[c[0]].color;h+='<td align="right" style="padding:4px 6px;font:600 11px '+F_B+';color:'+col+';white-space:nowrap">'+c[1]+'</td>';});
-      h+='<td align="right" style="padding:4px '+(conEst?'6':'16')+'px 4px 6px;font:600 11px '+F_B+';color:'+C.tinta2+'">Total</td>'+(conEst?'<td align="right" style="padding:4px 16px 4px 6px;font:600 11px '+F_B+';color:'+C.tinta2+'">Estado</td>':'')+'</tr>';
-      d.historial.forEach(function(m){
-        var f=m.actual?'800':'600', col=m.actual?'#fff':C.tinta, bt='border-top:1px solid '+C.borde, fondo=m.actual?' style="background:rgba(255,255,255,.05)"':'';
-        h+='<tr'+fondo+'><td style="padding:7px 0 7px 16px;font:'+(m.actual?'700':'600')+' 12px '+F_B+';color:'+(m.actual?'#fff':C.tinta2)+';white-space:nowrap;'+bt+'">'+esc(m.mes)+'</td>';
-        if(!(m.total>0)&&!m.conDatos){h+='<td colspan="'+(colsH.length)+'" align="right" style="padding:7px 6px;font:400 11px '+F_B+';color:'+C.tinta2+';'+bt+'">Sin datos</td>';}
-        else colsH.forEach(function(c){var v=m[c[0]]||0, cero=m.conDatos&&c[0]==='imp';h+='<td align="right" style="padding:7px 6px;font:'+f+' 12px '+F_B+';color:'+(v>0?col:C.tinta2)+';white-space:nowrap;font-variant-numeric:tabular-nums;'+bt+'">'+(v>0?$(v):(cero?$(0):'—'))+'</td>';});
-        h+='<td align="right" style="padding:7px '+(conEst?'6':'16')+'px 7px 6px;font:'+(m.actual?'800':'700')+' 12px '+F_B+';color:'+(m.actual?C.cifra:C.tinta)+';white-space:nowrap;font-variant-numeric:tabular-nums;'+bt+'">'+(m.total>0?$(m.total):(m.conDatos?$(0):'—'))+'</td>';
-        if(conEst)h+='<td align="right" style="padding:7px 16px 7px 6px;'+bt+'">'+chipEst(m.estado)+'</td>';
-        h+='</tr>';
-      });
-      if(conEst)h+='<tr><td colspan="'+nH+'" style="padding:8px 16px 0;font:400 10.5px/1.5 '+F_B+';color:'+C.tinta2+'">«Declarado»: el formulario está presentado en el SII; el pago se confirma cuando queda registrado.</td></tr>';
-      h+='<tr><td colspan="'+nH+'" style="height:8px;font-size:0;line-height:0">&nbsp;</td></tr></table></td></tr>';
+      h+=tablaHistorial(d,'12px 28px 0');
     }
     (d.anexo||[]).forEach(function(sec){
       h+='<tr><td style="padding:12px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.panel+'" style="'+CARD+';border-radius:14px">';
@@ -313,19 +321,8 @@ function renderCumplimiento(d){
   }
   h+='</td></tr>';
 
-  // ── HISTORIAL DE PAGOS (siempre, aunque sea un plan básico) ──
-  if(d.historial&&d.historial.length){
-    h+='<tr><td style="padding:20px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.panel+'" style="'+CARD+';border-radius:14px">';
-    h+='<tr><td colspan="4" style="padding:12px 16px 8px;font:700 13px '+F_B+';color:'+C.cifra+'">📈 Tu historial de pagos</td></tr>';
-    h+='<tr><td style="padding:4px 0 4px 16px;font:600 11px '+F_B+';color:'+C.tinta2+'">Mes</td><td align="right" style="padding:4px 8px;font:600 11px '+F_B+';color:'+C.sii+'">Impuestos</td><td align="right" style="padding:4px 8px;font:600 11px '+F_B+';color:'+C.cifra+'">Nuestros servicios</td><td align="right" style="padding:4px 16px 4px 8px;font:600 11px '+F_B+';color:'+C.tinta2+'">Total</td></tr>';
-    d.historial.forEach(function(m){
-      var imp=m.imp||0, serv=m.serv||0, tot=imp+serv, f=m.actual?'800':'600', col=m.actual?'#fff':C.tinta;
-      h+='<tr><td style="padding:6px 0 6px 16px;font:'+(m.actual?'700':'600')+' 12px '+F_B+';color:'+(m.actual?'#fff':C.tinta2)+';white-space:nowrap;border-top:1px solid '+C.borde+'">'+esc(m.mes)+(m.actual?' · este mes':'')+'</td>';
-      [imp,serv].forEach(function(v){h+='<td align="right" style="padding:6px 8px;font:'+f+' 12px '+F_B+';color:'+col+';white-space:nowrap;font-variant-numeric:tabular-nums;border-top:1px solid '+C.borde+'">'+(v>0?$(v):'—')+'</td>';});
-      h+='<td align="right" style="padding:6px 16px 6px 8px;font:'+f+' 12px '+F_B+';color:'+(m.actual?C.cifra:C.tinta)+';white-space:nowrap;font-variant-numeric:tabular-nums;border-top:1px solid '+C.borde+'">'+(tot>0?$(tot):'—')+'</td></tr>';
-    });
-    h+='<tr><td colspan="4" style="height:8px;font-size:0;line-height:0">&nbsp;</td></tr></table></td></tr>';
-  }
+  // ── HISTORIAL DE PAGOS (siempre, aunque sea un plan básico) · 21-12: misma tabla que el completo (Cotizaciones + Estado) ──
+  h+=tablaHistorial(d,'20px 28px 0');
 
   // ── BOTONES ──
   h+='<tr><td align="center" style="padding:20px 28px 4px">'
