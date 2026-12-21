@@ -35,26 +35,17 @@ function ent(t){
                .replace(/\b(sii\.cl|SII)\b/gi,function(m){return '<b style="color:'+C.sii+'">'+m+'</b>';});
 }
 var FONDO_REELS='radial-gradient(120% 70% at 24% 6%, #241030 0%, #17091A 55%, #0C070E 100%)';
-// Barritas diagonales de los reels (DiagonalBars) escaladas a 600 px. Clientes que no soportan
-// position/transform (Gmail, Outlook) las omiten y muestran el fondo oscuro de marca.
+// 21-12 (R5 · envío real): las franjas diagonales decorativas (position:absolute + transform + flex) se QUITARON: Outlook web y
+// escritorio ignoran position/transform/flex y las pintaban en el flujo (hueco de ~350 px arriba del logo). El fondo de marca queda igual.
 var GRADB='linear-gradient(160deg,#A4599C 0%,#803889 100%)';
-function barritas(){
-  function grupo(pos,alturas,ancho,gap,op){
-    var b='<div style="position:absolute;'+pos+';transform:rotate(20deg);display:flex;gap:'+gap+'px;z-index:-1">';
-    alturas.forEach(function(h){b+='<div style="width:'+ancho+'px;height:'+h+'px;border-radius:'+(ancho/2)+'px;background:'+GRADB+';opacity:'+op+'"></div>';});
-    return b+'</div>';
-  }
-  return grupo('top:-66px;right:-38px',[132,198,258,176],22,12,0.18)
-       + grupo('bottom:-94px;left:-60px',[110,182,143],19,11,0.13)
-       + '<div style="position:absolute;right:-120px;bottom:-120px;width:360px;height:360px;border-radius:50%;background:radial-gradient(circle,rgba(146,72,147,.35),transparent 62%);z-index:-1"></div>';
-}
 var LOGO_BLANCO=BASE+'assets/logo-blanco.png';
 function kw(t){return String(t).replace(/\*([^*]+)\*/g,'<span style="color:'+C.cifra+'">$1</span>');}
 // Título de sección: barrita con el degradado de marca + texto (la barrita cae a morado plano si no hay degradado).
 function tituloSec(t,mb){return '<div style="font:900 18px/1.3 '+F_T+';color:#fff;margin-bottom:'+(mb||10)+'px"><span style="display:inline-block;width:4px;height:16px;border-radius:2px;background:'+C.morado+';background-image:'+GRADB+';vertical-align:-1px;margin-right:9px"></span>'+kw(t)+'</div>';}
 // Ícono con matiz: emoji sobre un cuadrito del mismo tono que su concepto.
 function icono(t,tam){tam=tam||40;return '<div style="width:'+tam+'px;height:'+tam+'px;border-radius:12px;background:'+t.suave+';background-image:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,0) 70%);border:1px solid '+t.borde+';text-align:center;font-size:'+Math.round(tam/2)+'px;line-height:'+(tam-2)+'px">'+t.icono+'</div>';}
-var F_T="Montserrat,Arial,Helvetica,sans-serif", F_B="Inter,Arial,Helvetica,sans-serif";
+// Titulares: si el cliente de correo no carga Montserrat (Outlook web/escritorio, Gmail), cae a Arial Black (peso parecido), no a una sans delgada.
+var F_T="Montserrat,'Arial Black',Arial,Helvetica,sans-serif", F_B="Inter,Arial,Helvetica,sans-serif";
 var TIPOS={
   cot:{icono:'👥',color:'#FFD24D',nombre:'Cotizaciones',suave:'rgba(255,210,77,.14)',borde:'rgba(255,210,77,.38)'},
   imp:{icono:'🧾',color:'#FF9F43',nombre:'Impuestos',suave:'rgba(255,159,67,.14)',borde:'rgba(255,159,67,.38)'},
@@ -123,8 +114,7 @@ function renderReporteEmail(d){
   var directo=total-aContadoor;
   var h='';
   h+='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.carbon+'" style="background:'+C.carbon+'"><tr><td align="center" style="padding:8px 0 24px">';
-  h+='<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="'+C.fondo+'" style="width:100%;max-width:600px;background-color:'+C.fondo+';background-image:'+FONDO_REELS+';border-radius:18px;overflow:hidden;overflow:clip;border:1px solid '+C.borde+';color:'+C.tinta+';position:relative;z-index:0">';
-  h+='<tr><td style="padding:0;height:0;line-height:0;font-size:0">'+barritas()+'</td></tr>';
+  h+='<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="'+C.fondo+'" style="width:100%;max-width:600px;background-color:'+C.fondo+';background-image:'+FONDO_REELS+';border-radius:18px;overflow:hidden;overflow:clip;border:1px solid '+C.borde+';color:'+C.tinta+'">';
 
   // ── HERO (bloque de énfasis con degradado de marca) ──
   h+='<tr><td style="padding:26px 28px 26px">';
@@ -276,8 +266,7 @@ function renderCumplimiento(d){
   var directo=total-aContadoor;
   var h='';
   h+='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.carbon+'" style="background:'+C.carbon+'"><tr><td align="center" style="padding:8px 0 24px">';
-  h+='<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="'+C.fondo+'" style="width:100%;max-width:600px;background-color:'+C.fondo+';background-image:'+FONDO_REELS+';border-radius:18px;overflow:hidden;overflow:clip;border:1px solid '+C.borde+';color:'+C.tinta+';position:relative;z-index:0">';
-  h+='<tr><td style="padding:0;height:0;line-height:0;font-size:0">'+barritas()+'</td></tr>';
+  h+='<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="'+C.fondo+'" style="width:100%;max-width:600px;background-color:'+C.fondo+';background-image:'+FONDO_REELS+';border-radius:18px;overflow:hidden;overflow:clip;border:1px solid '+C.borde+';color:'+C.tinta+'">';
 
   // ── HERO ──
   h+='<tr><td style="padding:26px 28px 26px">';
