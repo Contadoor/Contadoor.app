@@ -1155,7 +1155,7 @@ var _rpConvNomina={per:'',estado:'',mapa:{}};
 function _rpCargarConveniosNomina(per,alTerminar){
   per=_rpPerDash(per);if(!per||_rpConvNomina.per===per)return;
   _rpConvNomina={per:per,estado:'cargando',mapa:{}};
-  sbFetch('convenios?estado=eq.activo&select=cliente_rut,tipo,cuotas_detalle')
+  sbFetch('convenios?estado=eq.activo&select=cliente_rut,tipo,cuotas_detalle&order=id.asc')
     .then(function(x){if(!x.ok)throw new Error('HTTP '+x.status);return x.json();})
     .then(function(rows){if(_rpConvNomina.per!==per)return;if(!Array.isArray(rows))throw new Error('forma');var m={};
       rows.forEach(function(cv){var q=_rpCuotaDelMes(cv,per);if(!q)return;var k=String(cv.cliente_rut||'');m[k]=m[k]||{monto:0,n:0,tipos:[]};
@@ -1857,7 +1857,7 @@ function _construirDatosReporte(r,antPer){
   }
   var rut=encodeURIComponent(r.rut);
   var pAnt=[1,2,3].map(function(k){return _rpPerAnt(per,k);});
-  var pConv=sbFetch('convenios?cliente_rut=eq.'+rut+'&estado=eq.activo&select=*').then(function(x){return x.ok?x.json():[];}).catch(function(){return[];});
+  var pConv=sbFetch('convenios?cliente_rut=eq.'+rut+'&estado=eq.activo&select=*&order=id.asc')   /* R5: mismo orden que la Edge (ORDER BY cv.id) */.then(function(x){return x.ok?x.json():[];}).catch(function(){return[];});
   var pHist=_rpGetReportesClienteEstricto(r.rut,pAnt.concat([_rpPerAnt(per,4)]));
   // REM-ANT-2: remanente anterior de cada mes del historial, desde la base (mismo cálculo que el mes actual).
   var pHistRem=Promise.all(pAnt.map(function(hp){

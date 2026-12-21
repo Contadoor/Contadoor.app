@@ -181,7 +181,7 @@ for (const [master, pend, esperado] of [[true, 2, ''], [true, 0, 'none'], [false
     res('R5 nómina: cliente con 2 convenios TGR → $15.999 (cuota de dic de cada uno) y TOTAL = F29 + convenios = $76.798', a.conv.monto === 15999 && a.conv.n === 2 && a.total === 76798, JSON.stringify(a.conv));
     res('R5 nómina: cuota vencida o pagada no cuenta; si no hay cuota en el mes de pago, la siguiente pendiente (misma regla del correo)', b.conv.monto === 7000 && b.total === 120000 + 60799 + 7000);
     res('R5 nómina: sin convenios → monto 0 y n 0 (chip «—»)', c.conv.estado === 'ok' && c.conv.n === 0 && c.total === 60799);
-    res('R5 nómina: una sola lectura de convenios por período y repinta al terminar', e.urls.length === 1 && /^convenios\?estado=eq\.activo&select=cliente_rut,tipo,cuotas_detalle$/.test(e.urls[0]) && n === 1);
+    res('R5 nómina: una sola lectura de convenios por período y repinta al terminar', e.urls.length === 1 && /^convenios\?estado=eq\.activo&select=cliente_rut,tipo,cuotas_detalle&order=id\.asc$/.test(e.urls[0]) && n === 1);
     e.api._rpCargarConveniosNomina('2026-11', () => n++); res('R5 nómina: no relee el mismo período', e.urls.length === 1);
     res('R5 nómina: un reporte de otro período no usa estos convenios', e.api._rpConvDe({ rut: rA.rut, periodo: '2026-10' }).estado === 'cargando'); }
   { const e = mk('red'); e.api._rpCargarConveniosNomina('2026-11'); await espera(); const a = e.api._totalReporteInfo(rA);
@@ -202,6 +202,11 @@ for (const [master, pend, esperado] of [[true, 2, ''], [true, 0, 'none'], [false
     o.analista.foto === pub && o.revisor.foto === pub && o.asesores[0].foto === pub && o.asesores[1].foto === '' && o.items[0]._fecha === '2026-12-21T12:00:00.000Z', JSON.stringify(o));
   const q = f({ analista: P('https://gestoor.contadoor.cl/'), asesores: null, revisor: null });
   res('R5 fotos: en producción no cambia nada', q.analista.foto === pub && q.asesores === null && q.revisor === null); }
+// R5: los convenios se leen en el MISMO orden que la Edge (reclamar: ORDER BY cv.id); sin orden, PostgREST puede devolverlos
+// en otro orden y los ítems del correo no cuadran (VISTA_NO_COINCIDE del 409, envíos 8 y 9).
+res('R5 convenios: el armado y la nómina leen convenios con order=id.asc',
+  /convenios\?cliente_rut=eq\.'\+rut\+'&estado=eq\.activo&select=\*&order=id\.asc'/.test(panel)
+  && panel.includes("convenios?estado=eq.activo&select=cliente_rut,tipo,cuotas_detalle&order=id.asc"));
 // La copia versionada del generador en el backend (supabase/functions/_shared/reporte/reporte_email_fuente.ts) se generó desde ESTE archivo.
 // Si cambia reporte-email.js, hay que regenerar esa copia (generar_fuente.ts) y actualizar este md5 en el mismo cambio.
 { const { createHash } = await import('node:crypto');
