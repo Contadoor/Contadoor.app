@@ -107,6 +107,35 @@ function tablaHistorial(d,pad){
   return h;
 }
 
+// R6 (REPORTE-ENVIO-1): «Pendiente de meses anteriores», CONGELADO en el cierre (reportes_cierres.datos.pendientes): obligaciones
+// atrasadas CONFIRMADAS por la analista (IVA con reajuste e intereses; «girado» si el SII emitió el giro) y facturas de Nuestros
+// servicios impagas según Cobranza (conteo + monto; el detalle está en Mi cuenta). Compacto: máx. 3 líneas + «y N más · ver Mi cuenta».
+// Nunca tiñe el total: el total solo avisa «incluye $X atrasados». Misma función en el Panel y en la Edge (copia versionada).
+var MC_P=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+function _vencioP(iso){var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso||''));return m?'Venció '+(+m[3])+' '+MC_P[+m[2]-1]+' '+m[1]:'';}
+function lineasPendientes(p){
+  var L=[];if(!p||typeof p!=='object')return L;
+  (Array.isArray(p.atrasos)?p.atrasos:[]).forEach(function(a){if(!a||typeof a!=='object')return;var t=Number(a.total)||0;if(!(t>0))return;
+    var rj=(Number(a.reajuste)||0)+(Number(a.intereses)||0);
+    L.push({t:String(a.concepto||'Obligación')+(a.periodo?' '+a.periodo:'')+(a.girado===true?' · girado por el SII':''),v:_vencioP(a.vence),m:t,x:rj>0?'incluye reajuste e intereses':''});});
+  var s=p.servicios;if(s&&typeof s==='object'&&(Number(s.monto)||0)>0){var n=Number(s.n)||0;
+    L.push({t:'Nuestros servicios · '+n+(n===1?' factura impaga':' facturas impagas'),v:_vencioP(s.vence_desde),m:Number(s.monto)||0,x:''});}
+  return L;
+}
+function totalPendientes(p){return lineasPendientes(p).reduce(function(s,l){return s+l.m;},0);}
+function notaAtrasados(d){var a=totalPendientes(d.pendientes);return a>0?'<div style="font:600 12px '+F_B+';color:'+C.tinta2+';margin:-4px 0 10px">incluye '+$(a)+' atrasados</div>':'';}
+function bloquePendientes(d){
+  var L=lineasPendientes(d.pendientes);if(!L.length)return '';
+  var h='<tr><td style="padding:16px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#2A1216" style="background-color:#2A1216;border:1px solid rgba(224,122,110,.45);border-left:4px solid '+C.rojo+';border-radius:14px"><tr><td style="padding:12px 14px">';
+  h+='<div style="font:800 13px '+F_T+';color:'+C.rojo+';margin-bottom:6px">⚠️ Pendiente de meses anteriores</div>';
+  h+='<table role="presentation" width="100%" cellpadding="0" cellspacing="0">';
+  L.slice(0,3).forEach(function(l){h+='<tr><td style="padding:3px 0;font:600 12px/1.4 '+F_B+';color:'+C.tinta+'">'+esc(l.t)+(l.v?' <span style="color:'+C.tinta2+';font-weight:400">· '+esc(l.v)+'</span>':'')+(l.x?' <span style="color:'+C.tinta2+';font-weight:400">· '+esc(l.x)+'</span>':'')+'</td><td align="right" style="padding:3px 0 3px 8px;font:700 12px '+F_B+';color:#fff;white-space:nowrap;font-variant-numeric:tabular-nums">'+$(l.m)+'</td></tr>';});
+  h+='</table>';
+  if(L.length>3)h+='<div style="font:600 12px '+F_B+';color:'+C.tinta2+';margin-top:4px">y '+(L.length-3)+' más · ver Mi cuenta</div>';
+  h+='<div style="font:400 12px/1.5 '+F_B+';color:'+C.tinta2+';margin-top:6px">Si ya pagaste algo, respóndenos este correo y lo actualizamos.</div>';
+  h+='</td></tr></table></td></tr>';
+  return h;
+}
 function renderReporteEmail(d){
   var items=d.items.filter(function(i){return i.monto>0;});
   var total=items.reduce(function(s,i){return s+i.monto;},0);
@@ -125,7 +154,7 @@ function renderReporteEmail(d){
   var etiqueta=d.modalidad==='contadoor'?'Total a transferir a Contadoor':'Total de tus obligaciones del mes';
   h+='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.panel+'" style="background-color:'+C.panel+';background-image:'+VIDRIO_BRILLO+',linear-gradient(135deg,rgba(164,89,156,.42) 0%,rgba(128,56,137,.18) 45%,'+C.panel2+' 100%);border:1px solid rgba(255,255,255,.16);border-radius:16px;overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.14)"><tr><td height="4" bgcolor="'+C.morado+'" style="height:4px;font-size:0;line-height:0;background:'+C.morado+';background-image:'+GRAD_BTN+'">&nbsp;</td></tr><tr><td style="padding:16px 20px 18px">';
   h+='<div style="font:700 11px '+F_B+';color:'+C.cifra+';text-transform:uppercase;letter-spacing:1.4px">'+etiqueta+'</div>';
-  h+='<div style="font:900 42px '+F_T+';color:'+C.cifra+';margin:2px 0 10px;font-variant-numeric:tabular-nums">'+$(total)+'</div>';
+  h+='<div style="font:900 42px '+F_T+';color:'+C.cifra+';margin:2px 0 10px;font-variant-numeric:tabular-nums">'+$(total+totalPendientes(d.pendientes))+'</div>'+notaAtrasados(d);
   h+=pillVencimiento(d);
   h+='</td></tr></table>';
   if(d.modalidad!=='contadoor'){
@@ -135,6 +164,7 @@ function renderReporteEmail(d){
     h+='</tr></table>';
   }
   h+='</td></tr>';
+  h+=bloquePendientes(d);
 
   // ── TU MES EN UN VISTAZO: barra de composición ──
   h+='<tr><td style="padding:24px 28px 6px">'+tituloSec('¿En qué se va tu *mes*? 💸',10)+'';
@@ -276,10 +306,11 @@ function renderCumplimiento(d){
   h+='<p style="margin:0 0 20px;font:900 26px/1.2 '+F_T+';color:#fff">'+kw('Tus *pagos* del mes 🧾')+'<br><span style="font:700 14px '+F_B+';color:'+C.tinta2+'">'+esc(d.empresa)+'</span></p>';
   h+='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.panel+'" style="background-color:'+C.panel+';background-image:'+VIDRIO_BRILLO+',linear-gradient(135deg,rgba(164,89,156,.42) 0%,rgba(128,56,137,.18) 45%,'+C.panel2+' 100%);border:1px solid rgba(255,255,255,.16);border-radius:16px;overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.14)"><tr><td height="4" bgcolor="'+C.morado+'" style="height:4px;font-size:0;line-height:0;background:'+C.morado+';background-image:'+GRAD_BTN+'">&nbsp;</td></tr><tr><td style="padding:16px 20px 18px">';
   h+='<div style="font:700 11px '+F_B+';color:'+C.cifra+';text-transform:uppercase;letter-spacing:1.4px">Total a pagar este mes</div>';
-  h+='<div style="font:900 42px '+F_T+';color:'+C.cifra+';margin:2px 0 10px;font-variant-numeric:tabular-nums">'+$(total)+'</div>';
+  h+='<div style="font:900 42px '+F_T+';color:'+C.cifra+';margin:2px 0 10px;font-variant-numeric:tabular-nums">'+$(total+totalPendientes(d.pendientes))+'</div>'+notaAtrasados(d);
   h+=pillVencimiento(d);
   if(d.f29Presentado)h+=' '+pill('✔ F29 presentado',C.verde,C.verdeG);
   h+='</td></tr></table></td></tr>';
+  h+=bloquePendientes(d);
 
   // ── VALORES A PAGAR ──
   h+='<tr><td style="padding:18px 28px 0">'+tituloSec('Lo que *pagas* este mes 🔍',4)+'</td></tr>';
@@ -492,5 +523,5 @@ function persona(nombre,cargoRespaldo,email){
   return {nombre:nombre,cargo:e.cargo||cargoRespaldo||'Asesor(a) Contadoor',iniciales:ini,email:email||'',foto:e.slug?BASE+'assets/equipo/'+e.slug+'.jpg':''};
 }
 
-window.GestoorReporte={separarSocios:separarSocios,render:render,renderCompleto:renderReporteEmail,renderCumplimiento:renderCumplimiento,esCumplimiento:esCumplimiento,plantilla:plantilla,persona:persona};
+window.GestoorReporte={separarSocios:separarSocios,render:render,renderCompleto:renderReporteEmail,renderCumplimiento:renderCumplimiento,esCumplimiento:esCumplimiento,plantilla:plantilla,persona:persona,lineasPendientes:lineasPendientes,totalPendientes:totalPendientes};
 })();

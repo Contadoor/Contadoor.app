@@ -753,7 +753,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
 <script src="../assets/remanente-anterior.js"></script>
 <script src="../supabase.js"></script>
 <script src="../assets/vencimientos.js?v=20261219"></script>   <!-- 19-12: fechas reales (feriados) en el reporte -->
-<script src="../reporte-email.js?v=2026122103"></script>   <!-- 21-12: correo seguro para Outlook (sin franjas absolutas; titulares con respaldo Arial Black) -->
+<script src="../reporte-email.js?v=2026122104"></script>   <!-- 21-12: correo seguro para Outlook (sin franjas absolutas; titulares con respaldo Arial Black) -->
 <script src="../assets/reporte-pdf.js?v=2026121901"></script>
 <script src="envio-manual.js"></script>
 <!-- REPORTE-AUTO R3: el cierre se hace en Contable; el Panel solo lee reportes_cierres para mostrar «🔒 Publicado» -->
@@ -1151,16 +1151,6 @@ function _rpCuotaDelMes(cv,per){
   return cs.filter(function(x){return x.estado!=='pagada'&&/^\d{4}-\d{2}-\d{2}/.test(String(x.vencimiento||''))&&String(x.vencimiento).slice(0,10)>=desde;})
     .sort(function(a,b){return String(a.vencimiento).localeCompare(String(b.vencimiento));})[0]||null;
 }
-// R6: cuotas de meses ANTERIORES al mes de pago sin pago registrado (no se suman al total: se avisan en el ítem).
-function _rpCuotasSinPago(cv,per){
-  var sg=_rpMesSig(_rpPerDash(per)), desde=sg.y+'-'+(sg.m<10?'0':'')+sg.m+'-01';
-  var cs=Array.isArray(cv&&cv.cuotas_detalle)?cv.cuotas_detalle:[];
-  return cs.filter(function(x){return x.estado!=='pagada'&&/^\d{4}-\d{2}-\d{2}/.test(String(x.vencimiento||''))&&String(x.vencimiento).slice(0,10)<desde;})
-    .sort(function(a,b){return String(a.vencimiento).localeCompare(String(b.vencimiento));}).map(function(x){return x.numero;});
-}
-// R6: texto del aviso (mismo en el Edge): «⚠️ 2 cuotas anteriores sin pago registrado (9 y 10)».
-function _rpTextoSinPago(ns){if(!ns.length)return '';var l=ns.length===1?String(ns[0]):ns.slice(0,-1).join(', ')+' y '+ns[ns.length-1];
-  return ' · ⚠️ '+ns.length+(ns.length===1?' cuota anterior':' cuotas anteriores')+' sin pago registrado ('+l+')';}
 var _rpConvNomina={per:'',estado:'',mapa:{}};
 function _rpCargarConveniosNomina(per,alTerminar){
   per=_rpPerDash(per);if(!per||_rpConvNomina.per===per)return;
@@ -1897,7 +1887,17 @@ function _construirDatosReporte(r,antPer){
   // Forma esperada: {'AAAA-MM': 'pagado'|'pendiente'|'sin_monto'}. Hoy Previred no queda guardado en la base → {} (no se inventa nada).
   var pCotEst=_rpPreviredPagos(c,pAnt);
   var pServEst=_rpServiciosEstado(c,pAnt);
-  return Promise.all([pConv,pHist,pLib,pYear,pHistRem,pSocios,pSii,pCotEst,pServEst]).then(function(res){
+  // R6: «Pendiente de meses anteriores» CONGELADO en el cierre (o el que quedaría al cerrar, si aún está abierto): mismo bloque que usa la
+  // Edge (foto.pendientes). Si no se puede leer → null (sin bloque); la Edge detecta la diferencia y no envía (fail-closed).
+  var pPend=r.id?sbFetch('rpc/reporte_cierre_vista',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_reporte_id:Number(r.id)})})
+    .then(function(x){return x.ok?x.json():null;})
+    .then(function(v){if(!v||v.ok!==true)return null;var dd=v.estado==='cerrado'?(v.cierre&&v.cierre.datos):(v.evaluacion&&v.evaluacion.datos);
+      return dd&&typeof dd==='object'&&dd.pendientes&&typeof dd.pendientes==='object'?dd.pendientes:null;})
+    .catch(function(){return null;}):Promise.resolve(null);
+  return Promise.all([pConv,pHist,pLib,pYear,pHistRem,pSocios,pSii,pCotEst,pServEst,pPend]).then(function(res){
+    var pend=res[9]||null;
+    // Con el bloque congelado, los atrasos van en «Pendiente de meses anteriores» (no como tarjeta del mes ni en la barra).
+    if(pend)items=items.filter(function(i){return i.tipo!=='deuda';});
     var siiInfo=res[6]||{}, cotEst=res[7]||{}, servEst=res[8]||{}, siiF29={};
     Object.keys(siiInfo).forEach(function(k){if(siiInfo[k].total!=null)siiF29[k]=siiInfo[k].total;});
     // 17-12 · Socios (sueldo empresarial) aparte en el reporte al cliente. null → el reporte queda igual que antes.
@@ -1912,7 +1912,7 @@ function _construirDatosReporte(r,antPer){
       var q=_rpCuotaDelMes(cv,per);if(!q)return;
       var pag=cs.filter(function(x){return x.estado==='pagada';}).length;
       var fv=String(q.vencimiento).slice(0,10).split('-'), fq=new Date(+fv[0],+fv[1]-1,+fv[2],12), dia=fq.getDate(), mes=MESES_CORTOS_R[fq.getMonth()];
-      items.push({tipo:'conv',titulo:'Convenio '+(cv.tipo||'')+' · cuota '+q.numero+' de '+cs.length,detalle:'Deuda de origen: '+(cv.concepto||'')+(cv.periodo_deuda?' · '+cv.periodo_deuda:'')+_rpTextoSinPago(_rpCuotasSinPago(cv,per)),monto:_rpNum(q.monto),vence:'Vence '+dia+' '+mes,paga:paga,donde:_rpDonde(cv.tipo),progreso:{pagadas:pag,total:cs.length},_dia:dia,_fecha:fq});
+      items.push({tipo:'conv',titulo:'Convenio '+(cv.tipo||'')+' · cuota '+q.numero+' de '+cs.length,detalle:'Deuda de origen: '+(cv.concepto||'')+(cv.periodo_deuda?' · '+cv.periodo_deuda:''),monto:_rpNum(q.monto),vence:'Vence '+dia+' '+mes,paga:paga,donde:_rpDonde(cv.tipo),progreso:{pagadas:pag,total:cs.length},_dia:dia,_fecha:fq});
       fechas.push(_rpF(fq,'Cuota convenio '+(cv.tipo||'')));
     });
     // Historial y comparación con el mes anterior
@@ -2010,7 +2010,7 @@ function _construirDatosReporte(r,antPer){
         var txt=function(d){return d.getDate()+' de '+MESES[d.getMonth()].toLowerCase();};
         return {diaPostergar:fPost.getDate(),diaCot:fCot.getDate(),horaCot:'13:40',fechaIva:cfg.f29Ok?txt(fI):'',fechaPostergar:txt(fPost),fechaCot:txt(fCot)};
       })(),f29Ok:cfg.f29Ok,f29Estado:f29.estado,f29Motivo:f29.motivo,_completo:(f29.estado==='ok'||f29.estado==='no_aplica'),
-      items:items.filter(function(i){return i.monto>0;}),deuda:null,tip:tip,anexo:anexo,historial:historial,remuneraciones:remu,_avisoSocios:avisoSocios,
+      items:items.filter(function(i){return i.monto>0;}),deuda:null,pendientes:pend,tip:tip,anexo:anexo,historial:historial,remuneraciones:remu,_avisoSocios:avisoSocios,
       analista:analista,asesores:asesores,revisor:revisor,
       _email:c.email||r.clienteEmail||'',_emailAsesor:emailAsesor,_total:totalAct};
   });

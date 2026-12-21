@@ -207,21 +207,36 @@ for (const [master, pend, esperado] of [[true, 2, ''], [true, 0, 'none'], [false
 res('R5 convenios: el armado y la nómina leen convenios con order=id.asc',
   /convenios\?cliente_rut=eq\.'\+rut\+'&estado=eq\.activo&select=\*&order=id\.asc'/.test(panel)
   && panel.includes("convenios?estado=eq.activo&select=cliente_rut,tipo,cuotas_detalle&order=id.asc"));
-// R6: cuotas anteriores sin pago registrado (texto idéntico al del Edge; la paridad del backend cubre el armado completo, caso «vencido»).
-{ const src = corte('// R6: cuotas de meses ANTERIORES', 'var _rpConvNomina=');
-  const g: any = { _rpMesSig: (p: string) => { const [y, m] = p.split('-').map(Number); return m === 12 ? { y: y + 1, m: 1 } : { y, m: m + 1 }; }, _rpPerDash: (p: string) => p };
-  const api = new Function(...Object.keys(g), src + '\nreturn {_rpCuotasSinPago,_rpTextoSinPago};')(...Object.values(g));
-  const cv = { cuotas_detalle: [{ numero: 8, estado: 'pagada', vencimiento: '2026-08-31' }, { numero: 9, estado: 'pendiente', vencimiento: '2026-10-01' },
-    { numero: 10, estado: 'pendiente', vencimiento: '2026-10-31' }, { numero: 11, estado: 'pendiente', vencimiento: '2026-12-01' }] };
-  res('R6 convenios: cuotas anteriores sin pago registrado → «⚠️ 2 cuotas anteriores sin pago registrado (9 y 10)»',
-    api._rpTextoSinPago(api._rpCuotasSinPago(cv, '2026-11')) === ' · ⚠️ 2 cuotas anteriores sin pago registrado (9 y 10)' && api._rpTextoSinPago([]) === '');
-  res('R6 vencimiento: el principal solo toma plazos ≥ hoy y los vencidos se avisan aparte',
-    /if\(lim&&_k\(lim\)<hoyK\)return;/.test(panel) && panel.includes("i.vencida=true;i.vence='Venció '") && panel.includes("'Cuota vencida: confirma si se pagó'")); }
+// R6 (decisión 21-12): las cuotas antiguas sin pago registrado NO se informan al cliente (solo alerta interna a la analista).
+res('R6 convenios: el correo ya no trae «cuotas anteriores sin pago registrado»',
+  !panel.includes('_rpTextoSinPago') && !panel.includes('_rpCuotasSinPago') && !panel.includes('sin pago registrado ('));
+// R6: «Pendiente de meses anteriores» congelado en el cierre (mismo bloque que la Edge) y generador compacto.
+{ const w: any = {}; new Function('window', 'location', new TextDecoder().decode(Deno.readFileSync(new URL('reporte-email.js', RAIZ))))(w, { hostname: 'gestoor.contadoor.cl', origin: 'https://gestoor.contadoor.cl' });
+  const G = w.GestoorReporte;
+  const p = { atrasos: [{ concepto: 'IVA', periodo: 'sep 2026', vence: '2026-10-20', monto: 100000, reajuste: 2000, intereses: 3000, total: 105000, girado: true }],
+    servicios: { n: 2, monto: 79980, vence_desde: '2026-10-05' }, total: 184980 };
+  const L = G.lineasPendientes(p);
+  res('R6 pendientes: líneas compactas (IVA girado con reajuste e intereses + facturas impagas)',
+    L.length === 2 && L[0].t === 'IVA sep 2026 · girado por el SII' && L[0].v === 'Venció 20 oct 2026' && L[0].x === 'incluye reajuste e intereses'
+    && L[1].t === 'Nuestros servicios · 2 facturas impagas' && G.totalPendientes(p) === 184980 && G.totalPendientes(null) === 0, JSON.stringify(L));
+  const d = { periodo: 'Noviembre 2026', contacto: 'Ana', empresa: 'Empresa Ficticia', modalidad: 'contadoor', plan: 'pro', items: [{ tipo: 'imp', titulo: 'F29', detalle: 'x', monto: 50000, paga: 'contadoor' }],
+    fechas: [], anexo: [], historial: [], aviso: {}, fechaVence: '20 de diciembre', diasVence: 3, iva: null, remuneraciones: null, analista: G.persona('Persona Ficticia'), asesores: [G.persona('Persona Ficticia')], revisor: G.persona('Persona Ficticia'),
+    pendientes: { atrasos: [1, 2, 3, 4].map((k) => ({ concepto: 'IVA', periodo: 'm' + k, vence: '2026-0' + k + '-20', monto: 1000, total: 1000 })), servicios: null, total: 4000 } };
+  const h = G.renderCompleto(d);
+  res('R6 pendientes: total = mes + atrasados con «incluye $X atrasados»; máx. 3 líneas + «y 1 más · ver Mi cuenta»; «si ya pagaste algo, respóndenos»',
+    h.includes('$54.000') && h.includes('incluye $4.000 atrasados') && h.includes('y 1 más · ver Mi cuenta') && h.includes('Si ya pagaste algo, respóndenos')
+    && (h.match(/IVA m\d/g) || []).length === 3);
+  const h0 = G.renderCompleto({ ...d, pendientes: null });
+  res('R6 pendientes: sin bloque → sin aviso ni cambio del total', !h0.includes('Pendiente de meses anteriores') && !h0.includes('atrasados') && h0.includes('$50.000')); }
+res('R6 Panel: pendientes desde reporte_cierre_vista (congelado o el que quedaría al cerrar) y sin tarjetas «deuda» con el bloque',
+  panel.includes("sbFetch('rpc/reporte_cierre_vista'") && panel.includes("if(pend)items=items.filter(function(i){return i.tipo!=='deuda';});") && panel.includes(',pendientes:pend,'));
+res('R6 vencimiento: el principal solo toma plazos ≥ hoy y los vencidos se avisan aparte',
+  /if\(lim&&_k\(lim\)<hoyK\)return;/.test(panel) && panel.includes("i.vencida=true;i.vence='Venció '") && panel.includes("'Cuota vencida: confirma si se pagó'"));
 // La copia versionada del generador en el backend (supabase/functions/_shared/reporte/reporte_email_fuente.ts) se generó desde ESTE archivo.
 // Si cambia reporte-email.js, hay que regenerar esa copia (generar_fuente.ts) y actualizar este md5 en el mismo cambio.
 { const { createHash } = await import('node:crypto');
   const md5 = createHash('md5').update(Deno.readFileSync(new URL('reporte-email.js', RAIZ))).digest('hex');
-  res('reporte-email.js = copia versionada del backend (md5 cb018757…)', md5 === 'cb018757d1971bf9b1a0f565655a28f9', md5); }
+  res('reporte-email.js = copia versionada del backend (md5 3a5724b5…)', md5 === '3a5724b52ab6bfe19bb8708db346f1a5', md5); }
 res('El panel ya no manda HTML a la Edge', !/reporte_id:Number\(reporteId\),tipo:tipo,html:html/.test(panel));
 res('Botones de envío ya no dicen «Se activa con el servicio seguro de correos»', !/Se activa con el servicio seguro de correos/.test(panel));
 
