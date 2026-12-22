@@ -753,7 +753,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
 <script src="../assets/remanente-anterior.js"></script>
 <script src="../supabase.js"></script>
 <script src="../assets/vencimientos.js?v=20261219"></script>   <!-- 19-12: fechas reales (feriados) en el reporte -->
-<script src="../reporte-email.js?v=2026122201"></script>   <!-- 22-12 R6.1: pendientes y convenios congelados validados estricto -->
+<script src="../reporte-email.js?v=2026122202"></script>   <!-- 22-12 R6.1: pendientes y convenios congelados validados estricto · tarjeta «atrasado» sin vencimiento -->
 <script src="../assets/reporte-pdf.js?v=2026121901"></script>
 <script src="envio-manual.js"></script>
 <!-- REPORTE-AUTO R3: el cierre se hace en Contable; el Panel solo lee reportes_cierres para mostrar «🔒 Publicado» -->
@@ -1141,10 +1141,12 @@ function _totalReporteInfo(r){
   // de la foto + «Pendiente de meses anteriores» completo (atrasos con reajuste e intereses + facturas impagas de Cobranza).
   // Sin cierre (reporte abierto) o cierre anterior a R6: atrasos guardados con su reajuste e intereses (lo de Cobranza se fija al cerrar).
   var cv=_rpConvDe(r), pe=_rpPendDe(r);
-  var atrasos=pe.estado==='ok'?pe.total:(r.atrasos||[]).reduce(function(s,a){return s+(_rpNum(a&&a.monto)+_rpNum(a&&a.reajuste)+_rpNum(a&&a.intereses));},0);
+  // R6.1: reporte abierto → los atrasos guardados se suman ESTRICTO (enteros seguros ≥ 0; un valor inválido no se convierte en cero).
+  if(pe.estado!=='ok'&&pe.estado!=='invalido'&&_rpAtrasosTotal(r.atrasos)===null)pe={estado:'invalido'};
+  var atrasos=pe.estado==='ok'?pe.total:pe.estado==='invalido'?0:_rpAtrasosTotal(r.atrasos);
   if(pe.estado==='invalido')cv={estado:'invalido',monto:0,n:0,tipos:[]};
   return {total:(r.totalCot||0)+(f.estado==='ok'?f.aPagarAhora:0)+calcularServicios(r).total+(pe.estado==='invalido'?0:atrasos)+(cv.estado==='ok'?cv.monto:0),completo:completo,
-    motivo:completo?'':f.motivo,f29:f,conv:cv,atrasos:pe.estado==='invalido'?0:atrasos,pendCongelado:pe.estado==='ok'};
+    motivo:completo?'':f.motivo,f29:f,conv:cv,atrasos:pe.estado==='invalido'?0:atrasos,pendCongelado:pe.estado==='ok',atrasosInvalidos:pe.estado==='invalido'};
 }
 // ── Convenios del mes en la nómina (R5) ──────────────────────────────────────────────────────────────────────
 // La cuota de un convenio que entra en el reporte del período: la que vence en el mes de pago (mes siguiente al período) o la
@@ -1178,6 +1180,16 @@ function _rpCargarConveniosNomina(per,alTerminar){
 function _rpBloquesDe(r){
   var k=r&&r.cierreVigente&&_rpConvNomina.bloques&&_rpConvNomina.bloques[String(r.id)];
   return k&&Number(k.version)===Number(r.cierreVigente.version)?k:null;
+}
+// Suma estricta de los atrasos guardados (reporte abierto): monto > 0 y reajuste/intereses ≥ 0 (ausentes = 0), enteros seguros.
+// Cualquier valor inválido → null (la fila queda «Atrasos inválidos» y el total no los incluye). Es la misma regla del cierre.
+function _rpAtrasosTotal(at){
+  if(at==null)return 0;if(!Array.isArray(at))return null;
+  var ent=function(v){return typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;}, s=0;
+  for(var i=0;i<at.length;i++){var a=at[i];
+    if(!a||typeof a!=='object'||!ent(a.monto)||!(a.monto>0)||!(a.reajuste==null||ent(a.reajuste))||!(a.intereses==null||ent(a.intereses)))return null;
+    s+=a.monto+(a.reajuste||0)+(a.intereses||0);}
+  return Number.isSafeInteger(s)?s:null;
 }
 function _rpPendDe(r){
   if(_rpConvNomina.per!==_rpPerDash(r&&r.periodo)||_rpConvNomina.estado!=='ok')return {estado:'sin_bloque'};
@@ -1592,7 +1604,7 @@ function renderNomina(){
       return'<span class="g-est ok" title="'+cv.n+(cv.n===1?' cuota':' cuotas')+' del mes ('+hesc(cv.tipos.join(', '))+')">'+gIcon('check')+' '+ff(cv.monto)+'</span>';
     })(_ti.conv)+'</div>';
     html+='<div class="g-col"><small>Servicios</small>'+chip('hon')+'</div>';
-    html+='<div class="g-total cifra">'+(_ti.completo&&_ti.conv.estado!=='ok'?'<span class="g-parcial">'+(_ti.conv.estado==='error'?'⚠️ Sin convenios':_ti.conv.estado==='invalido'?'⚠️ Cierre inválido':'⏳')+'</span><small>parcial '+ff(_tot)+'</small>':_ti.completo?(_tot?ff(_tot):'—')+(_ti.atrasos?'<small>incluye atrasados '+ff(_ti.atrasos)+'</small>':'')
+    html+='<div class="g-total cifra">'+(_ti.completo&&_ti.conv.estado!=='ok'?'<span class="g-parcial">'+(_ti.conv.estado==='error'?'⚠️ Sin convenios':_ti.conv.estado==='invalido'?(_ti.pendCongelado||!_ti.atrasosInvalidos?'⚠️ Cierre inválido':'⚠️ Atrasos inválidos'):'⏳')+'</span><small>parcial '+ff(_tot)+'</small>':_ti.completo?(_tot?ff(_tot):'—')+(_ti.atrasos?'<small>incluye atrasados '+ff(_ti.atrasos)+'</small>':'')
       :'<span class="g-parcial">'+(_ti.f29.estado==='inconsistente'?'⚠️ Por revisar':'⏳ Pendiente')+'</span><small>parcial '+ff(_tot)+' · '+_rpF29Etiqueta(_ti.f29)+'</small>')+'</div>';
     if(verSii){
       html+='<div class="g-sii">'+(c.id?'<div id="_mon-ind-'+c.id+'" title="">···</div>':'')+'</div>';

@@ -164,7 +164,7 @@ for (const [master, pend, esperado] of [[true, 2, ''], [true, 0, 'none'], [false
 // R5 · nómina: columna CONVENIOS y TOTAL de la fila = total del correo (F29 + cotizaciones + servicios + convenios [+ atrasados]).
 { const fn = (n: string) => { const i = panel.indexOf('function ' + n + '('); if (i < 0) throw new Error('no está ' + n); let k = panel.indexOf('{', i), d = 0;
     for (; k < panel.length; k++) { if (panel[k] === '{') d++; else if (panel[k] === '}' && --d === 0) break; } return panel.slice(i, k + 1); };
-  const src = ['var _rpConvNomina={per:\'\',estado:\'\',mapa:{},bloques:{}};', ...['_rpPerDash', '_rpMesSig', '_rpNum', '_rpCuotaDelMes', '_rpCargarConveniosNomina', '_rpBloquesDe', '_rpPendDe', '_rpConvDe', '_totalReporteInfo'].map(fn)].join('\n');
+  const src = ['var _rpConvNomina={per:\'\',estado:\'\',mapa:{},bloques:{}};', ...['_rpPerDash', '_rpMesSig', '_rpNum', '_rpCuotaDelMes', '_rpCargarConveniosNomina', '_rpBloquesDe', '_rpAtrasosTotal', '_rpPendDe', '_rpConvDe', '_totalReporteInfo'].map(fn)].join('\n');
   const wG: any = {}; new Function('window', 'location', new TextDecoder().decode(Deno.readFileSync(new URL('reporte-email.js', RAIZ))))(wG, { hostname: 'gestoor.contadoor.cl', origin: 'https://gestoor.contadoor.cl' });
   const CONV = [ // ficticios: cliente A con 2 convenios; cliente B con cuotas pasadas/pagadas y la siguiente en enero
     { cliente_rut: '11.111.111-1', tipo: 'TGR', cuotas_detalle: [{ numero: 10, monto: 9013, estado: 'pagada', vencimiento: '2026-11-02' }, { numero: 11, monto: 9013, estado: 'pendiente', vencimiento: '2026-12-01' }, { numero: 12, monto: 9013, estado: 'pendiente', vencimiento: '2027-01-04' }] },
@@ -202,7 +202,12 @@ for (const [master, pend, esperado] of [[true, 2, ''], [true, 0, 'none'], [false
     const i = e.api._totalReporteInfo({ ...rA, id: 8, cierreVigente: { version: 1 }, atrasos: [] });
     res('R6.1 nómina: bloque inválido (total negativo) → «Cierre inválido», sin sumar nada de los bloques', i.conv.estado === 'invalido' && i.atrasos === 0 && i.total === 60799, JSON.stringify(i));
     const o = e.api._totalReporteInfo({ ...rA, id: 9, cierreVigente: null, atrasos: [{ monto: 1000, reajuste: 20, intereses: 30 }] });
-    res('R6.1 nómina: reporte abierto → atrasos guardados con reajuste e intereses', o.atrasos === 1050 && o.total === 60799 + 15999 + 1050); }
+    res('R6.1 nómina: reporte abierto → atrasos guardados con reajuste e intereses', o.atrasos === 1050 && o.total === 60799 + 15999 + 1050);
+    // R6.1-b: reporte abierto con atrasos INVÁLIDOS → nunca se convierten en cero ni restan: «Atrasos inválidos» y total parcial.
+    for (const [m, at] of [['reajuste negativo', [{ monto: 100000, reajuste: -120000, intereses: 0 }]], ['intereses en texto', [{ monto: 1000, intereses: '30' }]],
+                           ['monto decimal', [{ monto: 10.5 }]], ['monto 0', [{ monto: 0 }]], ['no es lista', { monto: 1 }]] as [string, any][]) {
+      const x = e.api._totalReporteInfo({ ...rA, id: 9, cierreVigente: null, atrasos: at });
+      res('R6.1 nómina: reporte abierto con ' + m + ' → inválido, sin sumar', x.atrasosInvalidos === true && x.atrasos === 0 && x.conv.estado === 'invalido' && x.total === 60799, JSON.stringify(x)); } }
   res('R5 nómina: el armado del reporte usa la MISMA función de cuota', /var q=_rpCuotaDelMes\(cv,per\);if\(!q\)return;/.test(fn('_construirDatosReporte')));
   res('R5 nómina: encabezado y fila con «Convenios» entre Contable y Servicios; grilla de 4 procesos',
     panel.includes('<span>RRHH</span><span>Contable</span><span>Convenios</span><span>Servicios</span>') && panel.includes("<small>Convenios</small>") && (panel.match(/repeat\(4,minmax\(0,1fr\)\)/g) || []).length === 2
@@ -257,6 +262,11 @@ res('R6 convenios: el correo ya no trae «cuotas anteriores sin pago registrado�
   res('R6.1 pendientes: validación estricta rechaza 13 formas inválidas (tipos, enteros seguros, no negativos, totales, fechas, obligatorios)', fallos.length === 0 && G.validarPendientes(p) === '', fallos.join(', '));
   let lanzo = ''; try { G.renderCompleto({ ...d, pendientes: casos[0][1] }); } catch (e) { lanzo = String((e as Error).message); }
   res('R6.1 pendientes: un bloque inválido NO se dibuja ni se suma: el generador lanza PENDIENTES_INVALIDOS', lanzo.startsWith('PENDIENTES_INVALIDOS'), lanzo);
+  // R6.1-b: un atraso sin bloque congelado (vista previa de un reporte abierto) llega como tarjeta 'deuda' SIN vencimiento: no rompe
+  // ninguna plantilla («lo antes posible») — mismo arreglo que trae PEND-ANT-1 (#292), así el merge no cambia el generador.
+  const dd = { ...d, modalidad: 'cliente', pendientes: null, items: [{ tipo: 'deuda', titulo: 'F29 atrasado · sep 2026', detalle: 'x', monto: 1000, atrasado: true, paga: 'cliente', donde: 'sii.cl' }] };
+  let hd = '', hc = '', ed = ''; try { hd = G.renderCompleto(dd); hc = G.render({ ...dd, plan: 'cumplimiento' }); } catch (e) { ed = String((e as Error).message); }
+  res('R6.1-b generador: tarjeta «atrasado» sin vencimiento → «lo antes posible» en ambas plantillas (sin error)', !ed && hd.includes('lo antes posible') && hc.includes('lo antes posible'), ed);
   // R6.1 · convenios desde la FOTO: vencimiento, concepto e importe salen de lo congelado.
   const CF = { estado: 'ok', total: 9013, items: [{ id: 3, tipo: 'TGR', concepto: 'IVA', periodo_deuda: '2025-05', numero: 11, total_cuotas: 12, pagadas: 10, monto: 9013, vencimiento: '2026-11-25' }] };
   const it = G.conveniosFoto(CF)[0];
@@ -280,7 +290,7 @@ res('R6 vencimiento: el principal solo toma plazos ≥ hoy y los vencidos se avi
 // Si cambia reporte-email.js, hay que regenerar esa copia (generar_fuente.ts) y actualizar este md5 en el mismo cambio.
 { const { createHash } = await import('node:crypto');
   const md5 = createHash('md5').update(Deno.readFileSync(new URL('reporte-email.js', RAIZ))).digest('hex');
-  res('reporte-email.js = copia versionada del backend (md5 60ba3036…)', md5 === '60ba3036021aebc058876c380d04bd6e', md5); }
+  res('reporte-email.js = copia versionada del backend (md5 791a2648…)', md5 === '791a26481eaf10a8bb1a9e5a94b60ead', md5); }
 res('El panel ya no manda HTML a la Edge', !/reporte_id:Number\(reporteId\),tipo:tipo,html:html/.test(panel));
 res('Botones de envío ya no dicen «Se activa con el servicio seguro de correos»', !/Se activa con el servicio seguro de correos/.test(panel));
 
