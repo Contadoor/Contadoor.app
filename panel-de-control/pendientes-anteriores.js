@@ -21,6 +21,13 @@
   function perTxt(p) { return MES[Number(p.slice(5, 7)) - 1] + ' ' + p.slice(0, 4); }
   function fechaTxt(f) { return Number(f.slice(8, 10)) + ' ' + MES[Number(f.slice(5, 7)) - 1]; }
   function montoOk(m) { return typeof m === 'number' && Number.isSafeInteger(m) && m > 0; }
+  // R6.1 (REPORTE-ENVIO-1): mismo contrato que el bloque «Pendiente de meses anteriores» del cierre: total = monto + reajuste + intereses,
+  // enteros seguros ≥ 0 (ausentes = 0). Un componente inválido deja el atraso FUERA de la suma (y el cierre lo bloquea: PENDIENTES_INVALIDOS).
+  function compOk(v) { return v === undefined || v === null || (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0); }
+  function totalDe(a) {
+    if (!a || !montoOk(a.monto) || !compOk(a.reajuste) || !compOk(a.intereses)) return null;
+    var t = a.monto + (a.reajuste || 0) + (a.intereses || 0); return Number.isSafeInteger(t) ? t : null;
+  }
 
   // Respuesta de la RPC → propuesta validada. Cualquier cosa inesperada lanza (no se propone nada).
   function normalizar(json) {
@@ -51,10 +58,13 @@
   function aAtrasos(filas) {
     return filas.filter(function (f) { return f.marcado; }).map(function (f) {
       var a = f.atraso; if (f.manual) return a;
-      return { obligacion_id: a.obligacion_id, tipo: a.tipo, concepto: a.concepto, periodo: a.periodo, monto: a.monto, vence: a.vence, fuente: 'PEND-ANT-1' };
+      // R6.1: forma completa del bloque del cierre. Reajuste e intereses en 0 hasta que se confirmen (la notificación de giro del SII
+      // NO acredita deuda ni importe: girado=false; el conector TGR es otra fase).
+      return { obligacion_id: a.obligacion_id, tipo: a.tipo, concepto: a.concepto, periodo: a.periodo, monto: a.monto, reajuste: 0, intereses: 0,
+               girado: false, folio_giro: null, vence: a.vence, fuente: 'PEND-ANT-1' };
     });
   }
-  function total(atrasos) { return (atrasos || []).reduce(function (s, a) { return s + (montoOk(a && a.monto) ? a.monto : 0); }, 0); }
+  function total(atrasos) { return (atrasos || []).reduce(function (s, a) { var t = totalDe(a); return s + (t === null ? 0 : t); }, 0); }
   function clave(atrasos) { return (atrasos || []).map(function (a) { return a.obligacion_id != null ? 'o' + a.obligacion_id + ':' + a.monto : 'm' + JSON.stringify(a); }).sort().join('|'); }
 
   function listaMeses(ps) {
@@ -68,9 +78,9 @@
   function itemsReporte(atrasos, paga) {
     var grupos = {}, out = [];
     (atrasos || []).forEach(function (a) {
-      if (!a || !montoOk(a.monto)) return;
+      if (totalDe(a) === null) return;
       if (!TIPO[a.tipo] || !RE_PER.test(a.periodo || '')) {
-        out.push({ tipo: 'deuda', titulo: (a.concepto || 'Obligación') + (a.periodo ? ' ' + a.periodo : '') + ' (atrasado)', detalle: 'Obligación de un período anterior pendiente de pago', monto: a.monto, atrasado: true, paga: paga, donde: /previred|cotiz/i.test(a.concepto || '') ? 'Previred' : 'sii.cl' });
+        out.push({ tipo: 'deuda', titulo: (a.concepto || 'Obligación') + (a.periodo ? ' ' + a.periodo : '') + ' (atrasado)', detalle: 'Obligación de un período anterior pendiente de pago', monto: totalDe(a), atrasado: true, paga: paga, donde: /previred|cotiz/i.test(a.concepto || '') ? 'Previred' : 'sii.cl' });
         return;
       }
       (grupos[a.tipo] = grupos[a.tipo] || []).push(a);
@@ -78,10 +88,10 @@
     ['f29', 'cotizaciones'].forEach(function (t) {
       var g = grupos[t]; if (!g) return;
       g.sort(function (x, y) { return x.periodo < y.periodo ? -1 : x.periodo > y.periodo ? 1 : 0; });
-      var monto = g.reduce(function (s, a) { return s + a.monto; }, 0);
+      var monto = g.reduce(function (s, a) { return s + totalDe(a); }, 0);
       var detalle = g.length === 1
         ? (RE_FECHA.test(g[0].vence || '') ? 'Venció el ' + fechaTxt(g[0].vence) + ' · ' : '') + 'aún sin pago registrado'
-        : g.map(function (a) { return MES[Number(a.periodo.slice(5, 7)) - 1] + ' ' + pesos(a.monto); }).join(' · ') + ' · aún sin pago registrado';
+        : g.map(function (a) { return MES[Number(a.periodo.slice(5, 7)) - 1] + ' ' + pesos(totalDe(a)); }).join(' · ') + ' · aún sin pago registrado';
       out.unshift({ tipo: 'deuda', titulo: (g.length === 1 ? TIPO[t].singular : TIPO[t].plural) + ' · ' + listaMeses(g.map(function (a) { return a.periodo; })),
         detalle: detalle, monto: monto, atrasado: true, paga: paga, donde: TIPO[t].donde });
     });
@@ -134,7 +144,7 @@
     });
   }
 
-  var api = { normalizar: normalizar, conciliar: conciliar, aAtrasos: aAtrasos, total: total, clave: clave, itemsReporte: itemsReporte, montar: montar };
+  var api = { totalDe: totalDe, normalizar: normalizar, conciliar: conciliar, aAtrasos: aAtrasos, total: total, clave: clave, itemsReporte: itemsReporte, montar: montar };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.GestoorPendAnt = api;
 })(typeof window !== 'undefined' ? window : globalThis);

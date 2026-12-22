@@ -56,3 +56,15 @@ test('itemsReporte: atraso antiguo sin tipo se mantiene como antes', () => {
 test('nunca nuestros servicios: un tipo no reconocido no entra agrupado', () => {
   assert.throws(() => PA.normalizar(RESP([{ obligacion_id: 5, tipo: 'servicio_contadoor', periodo: '2026-10', monto: 1, vencimiento: '2026-11-01' }])));
 });
+
+test('R6.1: forma completa del bloque del cierre (reajuste/intereses 0, girado false, folio null) y total = monto + reajuste + intereses', () => {
+  const a = PA.aAtrasos(PA.conciliar([], PA.normalizar(RESP([F29_SEP])).items))[0];
+  assert.deepEqual([a.reajuste, a.intereses, a.girado, a.folio_giro, a.fuente], [0, 0, false, null, 'PEND-ANT-1']);
+  const conRI = [{ obligacion_id: 1, tipo: 'f29', concepto: 'F29', periodo: '2026-09', monto: 100000, reajuste: 2100, intereses: 4500, vence: '2026-10-20' }];
+  assert.equal(PA.total(conRI), 106600); assert.equal(PA.itemsReporte(conRI, 'cliente')[0].monto, 106600);
+  // inválido NUNCA se convierte en cero ni se resta: queda fuera (y el cierre lo bloquea con PENDIENTES_INVALIDOS)
+  for (const m of [{ reajuste: -120000 }, { intereses: '4500' }, { reajuste: 1.5 }]) {
+    const x = [Object.assign({}, conRI[0], m)];
+    assert.equal(PA.totalDe(x[0]), null); assert.equal(PA.total(x), 0); assert.equal(PA.itemsReporte(x, 'cliente').length, 0);
+  }
+});
