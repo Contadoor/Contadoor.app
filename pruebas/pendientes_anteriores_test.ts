@@ -56,8 +56,10 @@ async function montar(rpc: () => Promise<any>, reporte: any, guardar?: (a: any[]
 
 // ── 3) Panel: integración estática ──
 res('Panel: ya no existe el botón muerto addAtraso()', !/addAtraso\(/.test(panel));
-res('Panel: carga pendientes-anteriores.js y sube versión de reporte-email.js', /pendientes-anteriores\.js\?v=2026121901/.test(panel) && /reporte-email\.js\?v=2026121905/.test(panel));
+// R6.1: tras el merge con REPORTE-ENVIO-1 (#287) la versión de reporte-email.js es la de #287 (≥ 2026121905).
+res('Panel: carga pendientes-anteriores.js y sube versión de reporte-email.js', /pendientes-anteriores\.js\?v=2026121901/.test(panel) && Number((/reporte-email\.js\?v=(\d{10})/.exec(panel) || [])[1]) >= 2026121905);
 res('Panel: guardado estricto (exactamente 1 fila) en atrasos + total_atrasos', /rows\.length!==1/.test(panel) && /atrasos:atrasos,total_atrasos:GestoorPendAnt\.total\(atrasos\)/.test(panel));
 res('Panel: no toca n_con_atrasos (asistencia de trabajadores)', !/nConAtrasos[^\n]*GestoorPendAnt/.test(panel));
-res('Panel: el total usa la misma suma validada', /GestoorPendAnt\.total\(r\.atrasos\)/.test(panel));
+// R6.1: misma regla estricta (monto + reajuste + intereses, enteros ≥ 0): aquí GestoorPendAnt.total; con #287, _rpAtrasosTotal / bloque congelado.
+res('Panel: el total usa la misma suma validada', /GestoorPendAnt\.total\(r\.atrasos\)/.test(panel) || /_rpAtrasosTotal\(r\.atrasos\)/.test(panel));
 console.log(`\nRESULTADO: ${total - fallas} OK · ${fallas} MAL · total ${total}`); if (fallas) Deno.exit(1);
