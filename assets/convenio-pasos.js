@@ -39,14 +39,24 @@
   var ABIERTOS = ['pendiente_fondos', 'parcialmente_conciliada', 'requiere_revision', 'conciliada', 'en_ejecucion', 'pendiente_aprobacion', 'aprobada', 'rechazada'];
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
+  // R1: misma validación que la base (_conv_cuota_fecha): '2026-02-30' cumple el formato pero no existe.
+  function fechaValida(s) {
+    var m = /^(\d{4})-(0[1-9]|1[0-2])-(\d{2})$/.exec(String(s || ''));
+    if (!m) return false;
+    var y = +m[1], mm = +m[2], d = +m[3];
+    if (y < 2000 || y > 2100 || d < 1) return false;
+    return d <= new Date(Date.UTC(y, mm, 0)).getUTCDate();
+  }
   function pesos(n) { return '$' + Math.round(Number(n) || 0).toLocaleString('es-CL'); }
   function esAbierta(ob) { return !!ob && ABIERTOS.indexOf(ob.estado) >= 0; }
   function pagadaPorPagos(cuota) { return !!(cuota && cuota.estado === 'pagada' && cuota.pago && cuota.pago.origen === 'pagos'); }
 
   // cuota: elemento de convenios.cuotas_detalle · ob: obligación vinculada NO anulada (o null) · hoy: 'AAAA-MM-DD'.
+  // opts.duplicada: true si otra cuota del convenio tiene el mismo número (la base no la crea en Pagos).
   // Devuelve { pasos:[{k,l,q,ic,c,est:'ok'|'actual'|'pend'}], actual: índice o -1, nota, chip, abierta, modo }.
   // modo: 'pagos' (con obligación) · 'manual' (pagada fuera de Pagos) · 'espera' (aún sin obligación).
-  function calcular(cuota, ob, hoy) {
+  function calcular(cuota, ob, hoy, opts) {
+    opts = opts || {};
     cuota = cuota || {}; hoy = String(hoy || '').slice(0, 10);
     var est = ob ? ob.estado : null, hechos = [];
     if (ob) {
@@ -64,10 +74,12 @@
     if (modo === 'manual') nota = 'Pagada fuera de Pagos (registro manual)';
     else if (modo === 'espera') {
       var v = String(cuota.vencimiento || ''), mesV = v.slice(0, 7), mesHoy = hoy.slice(0, 7);
-      if (mesV && mesHoy && mesV > mesHoy) nota = 'Se crea sola el 1 de ' + (MESES[+mesV.slice(5, 7) - 1] || '') + ' ' + mesV.slice(0, 4);
+      if (!fechaValida(v)) { nota = 'Revisar: la fecha de vencimiento «' + v + '» no existe. Corrígela y la cuota entra sola a Pagos.'; actual = -1; }
+      else if (opts.duplicada) { nota = 'Revisar: otra cuota del convenio tiene el mismo número. Corrige la numeración y entra sola a Pagos.'; actual = -1; }
+      else if (mesV && mesHoy && mesV > mesHoy) nota = 'Se crea sola el 1 de ' + (MESES[+mesV.slice(5, 7) - 1] || '') + ' ' + mesV.slice(0, 4);
       else if (mesV && mesHoy && mesV < mesHoy) nota = 'Atrasada: no se creó sola en Pagos (el Master puede crearla tras revisarla)';
       else nota = 'Se crea sola en Pagos al inicio del mes (todavía no aparece)';
-      if (mesV && mesHoy && mesV > mesHoy) actual = -1;
+      if (fechaValida(v) && mesV && mesHoy && mesV > mesHoy) actual = -1;
     } else if (est === 'parcialmente_conciliada') nota = 'Transferencia parcial: faltan ' + pesos((Number(ob.monto_exigible) || 0) - (Number(ob.monto_conciliado) || 0));
     else if (est === 'requiere_revision') nota = 'Requiere revisión antes de seguir';
     else if (est === 'rechazada') nota = 'Rechazado por Luciano: corregir y reenviar';
@@ -116,6 +128,6 @@
       + (r.chip ? '<span class="cvp-chip ' + r.chip.c + '">' + esc(r.chip.t) + '</span>' : '');
   }
 
-  raiz.ConvPasos = { calcular: calcular, html: html, mini: mini, esAbierta: esAbierta, pagadaPorPagos: pagadaPorPagos, PASOS: PASOS };
+  raiz.ConvPasos = { calcular: calcular, html: html, mini: mini, esAbierta: esAbierta, pagadaPorPagos: pagadaPorPagos, fechaValida: fechaValida, PASOS: PASOS };
   if (typeof module !== 'undefined' && module.exports) module.exports = raiz.ConvPasos;   // pruebas con node
 })(typeof window !== 'undefined' ? window : globalThis);

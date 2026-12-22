@@ -79,3 +79,15 @@ test('el HTML escapa y marca cada paso', () => {
   assert.match(m, /Cuota convenio/);
   assert.match(m, /Transferido · falta gestionar/);
 });
+
+test('R1: fecha que no existe o número repetido → «Revisar» (no se crea sola en Pagos)', () => {
+  assert.equal(CP.fechaValida('2026-02-30'), false);
+  assert.equal(CP.fechaValida('2028-02-29'), true);
+  assert.equal(CP.fechaValida('2027-02-29'), false);
+  assert.equal(CP.fechaValida('2026-13-01'), false);
+  const r = CP.calcular(cuota({ vencimiento: '2026-02-30' }), null, HOY);
+  assert.match(r.nota, /no existe/);
+  assert.equal(r.actual, -1);
+  const d = CP.calcular(cuota(), null, HOY, { duplicada: true });
+  assert.match(d.nota, /mismo número/);
+});
