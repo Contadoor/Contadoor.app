@@ -113,14 +113,71 @@ function tablaHistorial(d,pad){
 // Nunca tiñe el total: el total solo avisa «incluye $X atrasados». Misma función en el Panel y en la Edge (copia versionada).
 var MC_P=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 function _vencioP(iso){var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso||''));return m?'Venció '+(+m[3])+' '+MC_P[+m[2]-1]+' '+m[1]:'';}
+// R6.1 · validación ESTRICTA del bloque (misma regla en la base al cerrar y en la Edge al enviar). Devuelve '' si es válido o el motivo.
+// Nunca convierte lo inválido en cero: importes enteros seguros ≥ 0 (atraso: monto > 0), total = suma de componentes, fechas reales.
+function _entP(v){return typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;}
+function _fechaP(v){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof v==='string'?v:'');if(!m)return false;var y=+m[1],mo=+m[2],d=+m[3];   // sin Date: fecha de calendario real
+  var dm=[31,(y%4===0&&y%100!==0)||y%400===0?29:28,31,30,31,30,31,31,30,31,30,31];return mo>=1&&mo<=12&&d>=1&&d<=dm[mo-1];}
+function _txtP(v){return typeof v==='string'&&v.trim()!=='';}
+function validarPendientes(p){
+  if(!p||typeof p!=='object'||Array.isArray(p))return 'bloque';
+  if(p.estado!=='ok')return 'estado';
+  if(!Array.isArray(p.atrasos))return 'atrasos';
+  if(!_fechaP(p.corte))return 'corte';
+  var suma=0,i,a,s=p.servicios;
+  for(i=0;i<p.atrasos.length;i++){a=p.atrasos[i];
+    if(!a||typeof a!=='object'||Array.isArray(a))return 'atraso '+(i+1);
+    if(!_txtP(a.concepto))return 'atraso '+(i+1)+' concepto';
+    if(typeof a.periodo!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(a.periodo))return 'atraso '+(i+1)+' periodo';
+    if(!_fechaP(a.vence))return 'atraso '+(i+1)+' vence';
+    if(!_entP(a.monto)||a.monto===0)return 'atraso '+(i+1)+' monto';
+    if(!_entP(a.reajuste))return 'atraso '+(i+1)+' reajuste';
+    if(!_entP(a.intereses))return 'atraso '+(i+1)+' intereses';
+    if(!_entP(a.total)||a.total!==a.monto+a.reajuste+a.intereses)return 'atraso '+(i+1)+' total';
+    if(typeof a.girado!=='boolean')return 'atraso '+(i+1)+' girado';
+    if(!(a.folio_giro===null||_txtP(a.folio_giro)))return 'atraso '+(i+1)+' folio_giro';
+    suma+=a.total;}
+  if(s!==null){
+    if(!s||typeof s!=='object'||Array.isArray(s))return 'servicios';
+    if(!_entP(s.n)||s.n<1||!_entP(s.monto)||s.monto<1||!_fechaP(s.vence_desde))return 'servicios';
+    suma+=s.monto;}
+  if(!_entP(p.total)||p.total!==suma||!Number.isSafeInteger(suma))return 'total';
+  return '';
+}
+function _perP(per){var m=/^(\d{4})-(\d{2})$/.exec(per);return m?MC_P[+m[2]-1]+' '+m[1]:per;}
 function lineasPendientes(p){
-  var L=[];if(!p||typeof p!=='object')return L;
-  (Array.isArray(p.atrasos)?p.atrasos:[]).forEach(function(a){if(!a||typeof a!=='object')return;var t=Number(a.total)||0;if(!(t>0))return;
-    var rj=(Number(a.reajuste)||0)+(Number(a.intereses)||0);
-    L.push({t:String(a.concepto||'Obligación')+(a.periodo?' '+a.periodo:'')+(a.girado===true?' · girado por el SII':''),v:_vencioP(a.vence),m:t,x:rj>0?'incluye reajuste e intereses':''});});
-  var s=p.servicios;if(s&&typeof s==='object'&&(Number(s.monto)||0)>0){var n=Number(s.n)||0;
-    L.push({t:'Nuestros servicios · '+n+(n===1?' factura impaga':' facturas impagas'),v:_vencioP(s.vence_desde),m:Number(s.monto)||0,x:''});}
+  // null/undefined = sin bloque (cierres anteriores a R6). Un bloque presente e inválido NUNCA se dibuja ni suma: lanza.
+  if(p==null)return [];
+  var e=validarPendientes(p);if(e)throw new Error('PENDIENTES_INVALIDOS: '+e);
+  var L=[];
+  p.atrasos.forEach(function(a){var rj=a.reajuste+a.intereses;
+    L.push({t:a.concepto+' '+_perP(a.periodo)+(a.girado?' · girado por el SII':''),v:_vencioP(a.vence),m:a.total,x:rj>0?'incluye reajuste e intereses':''});});
+  var s=p.servicios;if(s)L.push({t:'Nuestros servicios · '+s.n+(s.n===1?' factura impaga':' facturas impagas'),v:_vencioP(s.vence_desde),m:s.monto,x:''});
   return L;
+}
+// R6.1 · cuota de convenio desde la FOTO del cierre (no desde la tabla viva): misma tarjeta en el Panel y en la Edge.
+// Valida cada ítem; si algo no cuadra lanza (fail-closed). Devuelve [{titulo, detalle, monto, vencimiento, tipo, pagadas, total_cuotas}].
+function validarConvenios(c){
+  if(!c||typeof c!=='object'||Array.isArray(c)||c.estado!=='ok'||!Array.isArray(c.items))return 'bloque';
+  var suma=0,i,x;
+  for(i=0;i<c.items.length;i++){x=c.items[i];
+    if(!x||typeof x!=='object'||Array.isArray(x))return 'convenio '+(i+1);
+    if(!_txtP(x.tipo))return 'convenio '+(i+1)+' tipo';
+    if(typeof x.concepto!=='string')return 'convenio '+(i+1)+' concepto';
+    if(!(x.periodo_deuda===null||typeof x.periodo_deuda==='string'))return 'convenio '+(i+1)+' periodo_deuda';
+    if(!_entP(x.total_cuotas)||x.total_cuotas<1||!_entP(x.numero)||x.numero<1||x.numero>x.total_cuotas)return 'convenio '+(i+1)+' cuota';
+    if(!_entP(x.pagadas)||x.pagadas>=x.total_cuotas)return 'convenio '+(i+1)+' pagadas';
+    if(!_entP(x.monto))return 'convenio '+(i+1)+' monto';
+    if(!_fechaP(x.vencimiento))return 'convenio '+(i+1)+' vencimiento';
+    suma+=x.monto;}
+  if(!_entP(c.total)||c.total!==suma)return 'total';
+  return '';
+}
+function conveniosFoto(c){
+  var e=validarConvenios(c);if(e)throw new Error('FOTO_CONVENIOS: '+e);
+  return c.items.map(function(x){return {tipo:x.tipo,titulo:'Convenio '+x.tipo+' · cuota '+x.numero+' de '+x.total_cuotas,
+    detalle:'Deuda de origen: '+x.concepto+(x.periodo_deuda?' · '+x.periodo_deuda:''),monto:x.monto,vencimiento:x.vencimiento,
+    progreso:{pagadas:x.pagadas,total:x.total_cuotas}};});
 }
 function totalPendientes(p){return lineasPendientes(p).reduce(function(s,l){return s+l.m;},0);}
 function notaAtrasados(d){var a=totalPendientes(d.pendientes);return a>0?'<div style="font:600 12px '+F_B+';color:'+C.tinta2+';margin:-4px 0 10px">incluye '+$(a)+' atrasados</div>':'';}
@@ -523,5 +580,5 @@ function persona(nombre,cargoRespaldo,email){
   return {nombre:nombre,cargo:e.cargo||cargoRespaldo||'Asesor(a) Contadoor',iniciales:ini,email:email||'',foto:e.slug?BASE+'assets/equipo/'+e.slug+'.jpg':''};
 }
 
-window.GestoorReporte={separarSocios:separarSocios,render:render,renderCompleto:renderReporteEmail,renderCumplimiento:renderCumplimiento,esCumplimiento:esCumplimiento,plantilla:plantilla,persona:persona,lineasPendientes:lineasPendientes,totalPendientes:totalPendientes};
+window.GestoorReporte={separarSocios:separarSocios,validarPendientes:validarPendientes,validarConvenios:validarConvenios,conveniosFoto:conveniosFoto,render:render,renderCompleto:renderReporteEmail,renderCumplimiento:renderCumplimiento,esCumplimiento:esCumplimiento,plantilla:plantilla,persona:persona,lineasPendientes:lineasPendientes,totalPendientes:totalPendientes};
 })();

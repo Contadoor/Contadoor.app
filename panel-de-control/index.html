@@ -753,7 +753,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
 <script src="../assets/remanente-anterior.js"></script>
 <script src="../supabase.js"></script>
 <script src="../assets/vencimientos.js?v=20261219"></script>   <!-- 19-12: fechas reales (feriados) en el reporte -->
-<script src="../reporte-email.js?v=2026122104"></script>   <!-- 21-12: correo seguro para Outlook (sin franjas absolutas; titulares con respaldo Arial Black) -->
+<script src="../reporte-email.js?v=2026122201"></script>   <!-- 22-12 R6.1: pendientes y convenios congelados validados estricto -->
 <script src="../assets/reporte-pdf.js?v=2026121901"></script>
 <script src="envio-manual.js"></script>
 <!-- REPORTE-AUTO R3: el cierre se hace en Contable; el Panel solo lee reportes_cierres para mostrar «🔒 Publicado» -->
@@ -1135,12 +1135,16 @@ function descargarArchivoTuu(){
 // Total de un reporte. completo=false si el F29 está pendiente/inconsistente: el monto es PARCIAL y nunca se
 // muestra bajo una etiqueta de total definitivo (se rotula "Pendiente" / "parcial").
 function _totalReporteInfo(r){
-  var atrasos=(r.atrasos||[]).reduce(function(s,a){return s+(a.monto||0);},0);
   var f=_rpF29Sync(r), completo=(f.estado==='ok'||f.estado==='no_aplica');
   // R5 (21-12, Luciano): el total de la fila = el total del correo → también las cuotas de convenios del mes (misma regla).
-  var cv=_rpConvDe(r);
-  return {total:(r.totalCot||0)+(f.estado==='ok'?f.aPagarAhora:0)+calcularServicios(r).total+atrasos+(cv.estado==='ok'?cv.monto:0),completo:completo,
-    motivo:completo?'':f.motivo,f29:f,conv:cv,atrasos:atrasos};
+  // R6.1: con un cierre vigente que trae los bloques congelados, la fila usa EXACTAMENTE la composición del correo: cuotas de convenio
+  // de la foto + «Pendiente de meses anteriores» completo (atrasos con reajuste e intereses + facturas impagas de Cobranza).
+  // Sin cierre (reporte abierto) o cierre anterior a R6: atrasos guardados con su reajuste e intereses (lo de Cobranza se fija al cerrar).
+  var cv=_rpConvDe(r), pe=_rpPendDe(r);
+  var atrasos=pe.estado==='ok'?pe.total:(r.atrasos||[]).reduce(function(s,a){return s+(_rpNum(a&&a.monto)+_rpNum(a&&a.reajuste)+_rpNum(a&&a.intereses));},0);
+  if(pe.estado==='invalido')cv={estado:'invalido',monto:0,n:0,tipos:[]};
+  return {total:(r.totalCot||0)+(f.estado==='ok'?f.aPagarAhora:0)+calcularServicios(r).total+(pe.estado==='invalido'?0:atrasos)+(cv.estado==='ok'?cv.monto:0),completo:completo,
+    motivo:completo?'':f.motivo,f29:f,conv:cv,atrasos:pe.estado==='invalido'?0:atrasos,pendCongelado:pe.estado==='ok'};
 }
 // ── Convenios del mes en la nómina (R5) ──────────────────────────────────────────────────────────────────────
 // La cuota de un convenio que entra en el reporte del período: la que vence en el mes de pago (mes siguiente al período) o la
@@ -1151,12 +1155,18 @@ function _rpCuotaDelMes(cv,per){
   return cs.filter(function(x){return x.estado!=='pagada'&&/^\d{4}-\d{2}-\d{2}/.test(String(x.vencimiento||''))&&String(x.vencimiento).slice(0,10)>=desde;})
     .sort(function(a,b){return String(a.vencimiento).localeCompare(String(b.vencimiento));})[0]||null;
 }
-var _rpConvNomina={per:'',estado:'',mapa:{}};
+var _rpConvNomina={per:'',estado:'',mapa:{},bloques:{}};
 function _rpCargarConveniosNomina(per,alTerminar){
   per=_rpPerDash(per);if(!per||_rpConvNomina.per===per)return;
-  _rpConvNomina={per:per,estado:'cargando',mapa:{}};
+  _rpConvNomina={per:per,estado:'cargando',mapa:{},bloques:{}};
+  // R6.1: además, los bloques CONGELADOS (convenios y pendientes) de los cierres vigentes del período: la fila usa lo mismo que el correo.
+  var pBlo=sbFetch('reportes_cierres?select=reporte_id,version,convenios:datos->convenios,pendientes:datos->pendientes&estado=eq.VIGENTE&periodo=eq.'+encodeURIComponent(per))
+    .then(function(x){if(!x.ok)throw new Error('HTTP '+x.status);return x.json();})
+    .then(function(rows){if(!Array.isArray(rows))throw new Error('forma');var b={};rows.forEach(function(k){b[String(k.reporte_id)]={version:k.version,convenios:k.convenios!=null?k.convenios:null,pendientes:k.pendientes!=null?k.pendientes:null};});return b;})
+    .catch(function(){return null;});   // null = no se pudo leer → la nómina queda «Sin leer» (no se asume que no hay bloques)
   sbFetch('convenios?estado=eq.activo&select=cliente_rut,tipo,cuotas_detalle&order=id.asc')
     .then(function(x){if(!x.ok)throw new Error('HTTP '+x.status);return x.json();})
+    .then(function(rows){return pBlo.then(function(b){if(!b)throw new Error('bloques');_rpConvNomina.bloques=b;return rows;});})
     .then(function(rows){if(_rpConvNomina.per!==per)return;if(!Array.isArray(rows))throw new Error('forma');var m={};
       rows.forEach(function(cv){var q=_rpCuotaDelMes(cv,per);if(!q)return;var k=String(cv.cliente_rut||'');m[k]=m[k]||{monto:0,n:0,tipos:[]};
         m[k].monto+=_rpNum(q.monto);m[k].n++;if(m[k].tipos.indexOf(cv.tipo||'')<0)m[k].tipos.push(cv.tipo||'');});
@@ -1164,9 +1174,23 @@ function _rpCargarConveniosNomina(per,alTerminar){
     .catch(function(){if(_rpConvNomina.per===per)_rpConvNomina.estado='error';})
     .then(function(){if(_rpConvNomina.per===per&&typeof alTerminar==='function')alTerminar();});
 }
+// R6.1: bloque congelado del cierre VIGENTE de la fila (misma versión que r.cierreVigente) o null (abierto / cierre anterior a R6).
+function _rpBloquesDe(r){
+  var k=r&&r.cierreVigente&&_rpConvNomina.bloques&&_rpConvNomina.bloques[String(r.id)];
+  return k&&Number(k.version)===Number(r.cierreVigente.version)?k:null;
+}
+function _rpPendDe(r){
+  if(_rpConvNomina.per!==_rpPerDash(r&&r.periodo)||_rpConvNomina.estado!=='ok')return {estado:'sin_bloque'};
+  var k=_rpBloquesDe(r);if(!k||k.pendientes==null)return {estado:'sin_bloque'};
+  return GestoorReporte.validarPendientes(k.pendientes)?{estado:'invalido'}:{estado:'ok',total:k.pendientes.total};
+}
 function _rpConvDe(r){
   if(_rpConvNomina.per!==_rpPerDash(r&&r.periodo))return {estado:'cargando',monto:0,n:0};
   if(_rpConvNomina.estado!=='ok')return {estado:_rpConvNomina.estado||'cargando',monto:0,n:0};
+  var k=_rpBloquesDe(r);
+  if(k&&k.convenios!=null){if(GestoorReporte.validarConvenios(k.convenios))return {estado:'invalido',monto:0,n:0,tipos:[]};
+    var t=[];k.convenios.items.forEach(function(x){if(t.indexOf(x.tipo)<0)t.push(x.tipo);});
+    return {estado:'ok',monto:k.convenios.total,n:k.convenios.items.length,tipos:t,congelado:true};}
   var x=_rpConvNomina.mapa[String(r.rut||'')];return {estado:'ok',monto:x?x.monto:0,n:x?x.n:0,tipos:x?x.tipos:[]};
 }
 function _totalReporte(r){return _totalReporteInfo(r).total;}
@@ -1562,12 +1586,13 @@ function renderNomina(){
     html+='<div class="g-col"><small>Contable</small>'+chip('imp')+'</div>';
     html+='<div class="g-col"><small>Convenios</small>'+(function(cv){
       if(cv.estado==='error')return'<span class="g-est pend" title="No se pudieron leer los convenios: el total no los incluye">'+gIcon('alerta')+' Sin leer</span>';
+      if(cv.estado==='invalido')return'<span class="g-est pend" title="El cierre trae convenios o pendientes con datos inválidos: no se puede enviar. Reabrir y volver a cerrar.">'+gIcon('alerta')+' Cierre inválido</span>';
       if(cv.estado!=='ok')return'<span class="g-est pend">'+gIcon('reloj')+' …</span>';
       if(!cv.n)return'<span class="g-est na">—</span>';
       return'<span class="g-est ok" title="'+cv.n+(cv.n===1?' cuota':' cuotas')+' del mes ('+hesc(cv.tipos.join(', '))+')">'+gIcon('check')+' '+ff(cv.monto)+'</span>';
     })(_ti.conv)+'</div>';
     html+='<div class="g-col"><small>Servicios</small>'+chip('hon')+'</div>';
-    html+='<div class="g-total cifra">'+(_ti.completo&&_ti.conv.estado!=='ok'?'<span class="g-parcial">'+(_ti.conv.estado==='error'?'⚠️ Sin convenios':'⏳')+'</span><small>parcial '+ff(_tot)+'</small>':_ti.completo?(_tot?ff(_tot):'—')+(_ti.atrasos?'<small>incluye atrasados '+ff(_ti.atrasos)+'</small>':'')
+    html+='<div class="g-total cifra">'+(_ti.completo&&_ti.conv.estado!=='ok'?'<span class="g-parcial">'+(_ti.conv.estado==='error'?'⚠️ Sin convenios':_ti.conv.estado==='invalido'?'⚠️ Cierre inválido':'⏳')+'</span><small>parcial '+ff(_tot)+'</small>':_ti.completo?(_tot?ff(_tot):'—')+(_ti.atrasos?'<small>incluye atrasados '+ff(_ti.atrasos)+'</small>':'')
       :'<span class="g-parcial">'+(_ti.f29.estado==='inconsistente'?'⚠️ Por revisar':'⏳ Pendiente')+'</span><small>parcial '+ff(_tot)+' · '+_rpF29Etiqueta(_ti.f29)+'</small>')+'</div>';
     if(verSii){
       html+='<div class="g-sii">'+(c.id?'<div id="_mon-ind-'+c.id+'" title="">···</div>':'')+'</div>';
@@ -1778,7 +1803,8 @@ function _rpServiciosEstado(c,periodos){
 // Estado compacto: un chip y, solo si falta algo, qué falta (d). Nunca afirma un pago que no consta.
 function _rpEstadoMes(sii,cot,serv,h){
   var p=sii&&sii.pago, f=sii&&sii.f29, falta=[];
-  if(p==='pendiente'||p==='girado')falta.push('IVA');
+  // R6.1 (solo lo confirmado): 'girado' se INFIERE de un convenio TGR (no acredita pago ni deuda) → ni «Pendiente · IVA» ni «Pagado».
+  if(p==='pendiente')falta.push('IVA');
   if(cot==='pendiente')falta.push('Cotizaciones');
   if(serv==='pendiente')falta.push('Servicios');
   if(falta.length) return {t:'Pendiente',c:'roj',d:falta.join(' · ')};
@@ -1892,10 +1918,12 @@ function _construirDatosReporte(r,antPer){
   var pPend=r.id?sbFetch('rpc/reporte_cierre_vista',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_reporte_id:Number(r.id)})})
     .then(function(x){return x.ok?x.json():null;})
     .then(function(v){if(!v||v.ok!==true)return null;var dd=v.estado==='cerrado'?(v.cierre&&v.cierre.datos):(v.evaluacion&&v.evaluacion.datos);
-      return dd&&typeof dd==='object'&&dd.pendientes&&typeof dd.pendientes==='object'?dd.pendientes:null;})
+      // R6.1: también los CONVENIOS congelados (la tarjeta de cuota sale de la foto, como en la Edge). Se devuelven tal cual: el
+      // generador los valida estricto y, si algo no cuadra, la vista previa muestra el error (no se dibuja un bloque inválido).
+      return dd&&typeof dd==='object'?{pendientes:dd.pendientes!=null?dd.pendientes:null,convenios:dd.convenios!=null?dd.convenios:null}:null;})
     .catch(function(){return null;}):Promise.resolve(null);
   return Promise.all([pConv,pHist,pLib,pYear,pHistRem,pSocios,pSii,pCotEst,pServEst,pPend]).then(function(res){
-    var pend=res[9]||null;
+    var vb=res[9]||null, pend=vb&&vb.pendientes!=null?vb.pendientes:null, convFoto=vb&&vb.convenios!=null?vb.convenios:null;
     // Con el bloque congelado, los atrasos van en «Pendiente de meses anteriores» (no como tarjeta del mes ni en la barra).
     if(pend)items=items.filter(function(i){return i.tipo!=='deuda';});
     var siiInfo=res[6]||{}, cotEst=res[7]||{}, servEst=res[8]||{}, siiF29={};
@@ -1905,8 +1933,14 @@ function _construirDatosReporte(r,antPer){
     if(remu){var ic=items.find(function(i){return i.tipo==='cot';});
       if(ic){var ns=remu.socios.length,nt=remu.trabajadores.n;
         ic.detalle=ns+(ns===1?' socio':' socios')+(nt?' y '+nt+(nt===1?' trabajador':' trabajadores'):'')+' · se pagan en Previred (AFP, salud, cesantía y mutual)';}}
-    // Convenios vigentes: próxima cuota pendiente
-    (res[0]||[]).forEach(function(cv){
+    // Convenios. R6.1: con el bloque congelado en el cierre, TODO desde la foto (cuota, importe, vencimiento, concepto, progreso) = Edge.
+    if(convFoto!=null){GestoorReporte.conveniosFoto(convFoto).forEach(function(x){
+      var fv=x.vencimiento.split('-'), fq=new Date(+fv[0],+fv[1]-1,+fv[2],12), dia=fq.getDate(), mes=MESES_CORTOS_R[fq.getMonth()];
+      items.push({tipo:'conv',titulo:x.titulo,detalle:x.detalle,monto:x.monto,vence:'Vence '+dia+' '+mes,paga:paga,donde:_rpDonde(x.tipo),progreso:x.progreso,_dia:dia,_fecha:fq});
+      fechas.push(_rpF(fq,'Cuota convenio '+(x.tipo||'')));
+    });}
+    // Sin bloque (cierres anteriores a R6): próxima cuota pendiente desde la tabla viva.
+    if(convFoto==null)(res[0]||[]).forEach(function(cv){
       var cs=Array.isArray(cv.cuotas_detalle)?cv.cuotas_detalle:[];
       // 19-12: la cuota que se paga en el mes del reporte (o la siguiente), nunca una cuota de meses ya pasados. R5: misma función que la nómina.
       var q=_rpCuotaDelMes(cv,per);if(!q)return;
