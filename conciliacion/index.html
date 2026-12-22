@@ -351,7 +351,7 @@ tr:hover td{background:#f0fdff;}
 </div></div>
 
 <script src="../supabase.js"></script>
-<script src="../assets/concil-detalle.js?v=2026122102"></script><!-- CONC-VER-1 (21-12): detalle de cada ingreso conciliado (solo lectura) -->
+<script src="../assets/concil-detalle.js?v=2026122201"></script><!-- CONC-VER-1 (21-12): detalle de cada ingreso conciliado (solo lectura) -->
 <script>
 // ═══ PAG-3a · Conciliación de Tesorería ═════════════════════════════════════
 // Lee concil_movimientos / concil_operaciones / obligaciones_pago (RLS) y escribe SOLO por RPC:
@@ -540,10 +540,11 @@ function toggleDet(mid){
 function refrescarDet(){_detCache={};var ids=Object.keys(_detAbiertos).map(Number);if(ids.length)leerDet(ids);} // tras recargar (p. ej. desconciliar) el detalle se vuelve a leer
 
 // ── Obligaciones abiertas (solo lectura, 17-11): ver lo que cada cliente debe transferir sin abrir cada ingreso ──
-// Incluye los pagos extraordinarios del módulo Pagos (finiquitos, convenios, devoluciones…; tipo 'otro'), IVA/F29,
+// Incluye los pagos extraordinarios del módulo Pagos (finiquitos, devoluciones…; tipo 'otro'), las cuotas de convenio del mes
+// (tipo 'convenio', CONV-CUOTAS-1: nacen solas y siguen el flujo de Pagos), IVA/F29,
 // cotizaciones y facturas de nuestros servicios. Nada se aplica desde aquí: se concilia desde el ingreso.
 function tipoPartida(p){if(p.fuente==='doc')return 'Factura · nuestros servicios';var o=_obs.find(function(x){return x.id===p.id;})||{};
-  return o.tipo_obligacion==='otro'?'Pago extraordinario':o.tipo_obligacion==='f29'?'IVA / F29':o.tipo_obligacion==='cotizaciones'?'Cotizaciones':NOMBRE_TIPO[o.tipo_obligacion]||'Obligación';}
+  return o.tipo_obligacion==='convenio'?'Cuota convenio':o.tipo_obligacion==='otro'?'Pago extraordinario':o.tipo_obligacion==='f29'?'IVA / F29':o.tipo_obligacion==='cotizaciones'?'Cotizaciones':NOMBRE_TIPO[o.tipo_obligacion]||'Obligación';}
 function ingresosAbiertosDe(rut){return _movs.filter(function(m){return m.cliente_rut===rut&&(m.estado==='por_conciliar'||m.estado==='parcial');});}
 function marcaExtra(rut){
   if(!rut)return '';var L=_obs.filter(function(o){return o.cliente_rut===rut&&o.tipo_obligacion==='otro'&&Number(o.saldo_pendiente)>0;});
@@ -553,7 +554,7 @@ function marcaExtra(rut){
 function verIngresosDe(rut){var i=document.getElementById('searchQ');if(i)i.value=cliNombre(rut);setVista('pend');}
 function renderObligaciones(q,cont){
   var L=partidas().filter(function(p){var t=(cliNombre(p.cliente_rut)+' '+p.cliente_rut+' '+p.concepto+' '+tipoPartida(p)).toLowerCase();return !q||t.indexOf(q)>=0;});
-  L.sort(function(a,b){var ea=tipoPartida(a)==='Pago extraordinario'?0:1,eb=tipoPartida(b)==='Pago extraordinario'?0:1;return ea-eb||((a.vencimiento||'9999')<(b.vencimiento||'9999')?-1:(a.vencimiento||'9999')>(b.vencimiento||'9999')?1:0)||(a.periodo<b.periodo?-1:a.periodo>b.periodo?1:0);});
+  L.sort(function(a,b){var ea=/^(Pago extraordinario|Cuota convenio)$/.test(tipoPartida(a))?0:1,eb=/^(Pago extraordinario|Cuota convenio)$/.test(tipoPartida(b))?0:1;return ea-eb||((a.vencimiento||'9999')<(b.vencimiento||'9999')?-1:(a.vencimiento||'9999')>(b.vencimiento||'9999')?1:0)||(a.periodo<b.periodo?-1:a.periodo>b.periodo?1:0);});
   var tot=L.reduce(function(s,p){return s+p.saldo;},0);
   document.getElementById('meta').textContent=L.length+' abierta(s) · '+ff(tot)+' por recibir';
   if(!L.length){cont.innerHTML='<div style="padding:30px;text-align:center;color:var(--tm)">No hay obligaciones ni facturas abiertas 👍</div>';return;}
@@ -647,7 +648,7 @@ function registrarCartola(){
 // Cada partida es {fuente:'ob'|'doc', id, periodo, concepto, saldo, vencimiento, rango}. Criterios: RUT (o memoria) + monto.
 // Una aplicación usa UNA sola fuente (cada RPC es atómica por sí sola: conciliar_movimiento o cobranza_pago_registrar);
 // si el ingreso cubre partidas de las dos, se aplica una fuente, el ingreso queda "parcial" y se aplica la otra después.
-var NOMBRE_TIPO={f29:'F29',cotizaciones:'Cotizaciones',servicio_contadoor:'Servicios Contadoor',otro:'Pago'};
+var NOMBRE_TIPO={f29:'F29',cotizaciones:'Cotizaciones',servicio_contadoor:'Servicios Contadoor',otro:'Pago',convenio:'Cuota convenio'};
 var FUENTE={ob:'Obligación',doc:'Factura (Cobranza)'};
 function cliPorRut(rut){return _clientes.find(function(x){return x.rut===rut;})||null;}
 function cliPorId(id){return _clientes.find(function(x){return Number(x.id)===Number(id);})||null;}
@@ -849,9 +850,9 @@ function pintarDiferencias(){
     +'<span style="color:var(--tm)">Esa diferencia sigue como saldo por cobrar en esa partida. Revisa si el cliente pagó de menos o si el otro concepto (p. ej. F29) no corresponde exacto.</span>';
 }
 // ── CONC-UX: gráfico de avance del ingreso (lo ya conciliado por tipo + lo que se aplica ahora + lo que falta) ──
-var COLOR={servicios:'#904891',f29:'#3B82F6',cotizaciones:'#0e7490',otro:'#C07A1A',manual:'#2D9B6F'};
-var ETQ={servicios:'Nuestros servicios',f29:'IVA / F29',cotizaciones:'Cotizaciones',otro:'Otros pagos',manual:'Pagos manuales'};
-function catOb(id){var t=_obsTipo[id];return t==='f29'?'f29':t==='cotizaciones'?'cotizaciones':t==='servicio_contadoor'?'servicios':'otro';}
+var COLOR={servicios:'#904891',f29:'#3B82F6',cotizaciones:'#0e7490',convenio:'#D9A520',otro:'#C07A1A',manual:'#2D9B6F'};
+var ETQ={servicios:'Nuestros servicios',f29:'IVA / F29',cotizaciones:'Cotizaciones',convenio:'Cuotas convenio',otro:'Otros pagos',manual:'Pagos manuales'};
+function catOb(id){var t=_obsTipo[id];return t==='f29'?'f29':t==='cotizaciones'?'cotizaciones':t==='servicio_contadoor'?'servicios':t==='convenio'?'convenio':'otro';}
 function hechoDe(m){ // lo ya conciliado de ESTE ingreso (detalle fresco), con cómo deshacerlo
   var L=[];if(!_det)return L;
   _det.ops.forEach(function(o){(o.aplicaciones||[]).forEach(function(a,k){
@@ -873,11 +874,11 @@ function pintarProgreso(ahora){
   hechoDe(m).forEach(function(x){por[x.cat]=(por[x.cat]||0)+x.monto;hecho+=x.monto;});
   var pct=Math.min(100,Math.round((hecho+ahora)*100/monto)),pctH=Math.round(hecho*100/monto);
   var seg='',ley='';
-  ['servicios','f29','cotizaciones','otro','manual'].forEach(function(k){if(por[k]>0){seg+='<span style="width:'+(por[k]*100/monto)+'%;background:'+COLOR[k]+'" title="'+hesc(ETQ[k]+' '+ff(por[k]))+'"></span>';
+  ['servicios','f29','cotizaciones','convenio','otro','manual'].forEach(function(k){if(por[k]>0){seg+='<span style="width:'+(por[k]*100/monto)+'%;background:'+COLOR[k]+'" title="'+hesc(ETQ[k]+' '+ff(por[k]))+'"></span>';
     ley+='<span><i style="background:'+COLOR[k]+'"></i>'+hesc(ETQ[k])+' '+ff(por[k])+'</span>';}});
   if(ahora>0){seg+='<span class="nuevo" style="width:'+(ahora*100/monto)+'%;background:#46D69A;opacity:.7" title="Lo que aplicas ahora"></span>';ley+='<span><i style="background:#46D69A;opacity:.7"></i>Aplicando ahora '+ff(ahora)+'</span>';}
   var falta=Math.max(0,monto-hecho-ahora);if(falta>0)ley+='<span><i style="background:#eee6ee;border:1px solid var(--bdr)"></i>Por conciliar '+ff(falta)+'</span>';
-  var hechoTxt=['servicios','f29','cotizaciones','otro','manual'].filter(function(k){return por[k]>0;}).map(function(k){return ETQ[k];});
+  var hechoTxt=['servicios','f29','cotizaciones','convenio','otro','manual'].filter(function(k){return por[k]>0;}).map(function(k){return ETQ[k];});
   el.innerHTML='<div class="tit"><span>Conciliado del ingreso '+(hechoTxt.length?'· imputado a: '+hesc(hechoTxt.join(', ')):'· aún no se imputa nada')+'</span><span><b>'+pct+'%</b>'+(ahora>0&&pctH!==pct?' <small style="color:var(--tm)">(hoy '+pctH+'%)</small>':'')+'</span></div>'
     +'<div class="bar" role="img" aria-label="'+pct+'% conciliado">'+seg+'</div><div class="conc-ley">'+ley+'</div>';
 }

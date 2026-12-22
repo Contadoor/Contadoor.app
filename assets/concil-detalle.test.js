@@ -77,3 +77,9 @@ test('html escapa los datos', () => {
   assert.match(h, /Calza/);
   assert.match(CD.html(m, null), /Cargando/);
 });
+
+test('CONV-CUOTAS-1: la cuota de convenio (tipo convenio) va a «Convenios (TGR)» aunque el concepto no lo diga', () => {
+  assert.equal(CD.categoriaOb({ tipo_obligacion: 'convenio', concepto: 'Cuota 3 de 4 · Convenio TGR N° T-1' }), 'convenios');
+  assert.equal(CD.categoriaOb({ tipo_obligacion: 'convenio', concepto: 'Pago X' }), 'convenios');
+  assert.equal(CD.categoriaOb({ tipo_obligacion: 'otro', concepto: 'Finiquito · prueba' }), 'extras');
+});

@@ -277,6 +277,7 @@ tr:hover td{background:#f0fdff;}
 <script src="../supabase.js"></script>
 <script src="../assets/equipo.js?v=20261221"></script>
 <script src="../assets/comprobantes.js"></script>
+<script src="../assets/convenio-pasos.js?v=2026122201"></script><!-- CONV-CUOTAS-1 -->
 <script>
 // ═══ APR-1 · Aprobaciones conectada a obligaciones_pago ═══════════════════════
 // Lee public.obligaciones_pago (la RLS decide qué ve cada uno) y cambia estados SOLO con la RPC
@@ -288,7 +289,7 @@ var ESTADOS={
   aprobada:{l:'Aprobada',c:'eb-ok'},rechazada:{l:'Rechazada',c:'eb-mal'},finalizada:{l:'Finalizada',c:'eb-ok'},anulada:{l:'Anulada',c:'eb-gris'}
 };
 function porAutorizar(o){return o.origen_fondos==='contadoor'&&o.estado==='pendiente_fondos'&&!o.fondos_autorizados_at;}
-var ACC_TXT={autorizar_fondos:'Autorizó usar plata de Contadoor',iniciar_ejecucion:'Registró el pago',comprobante:'Subió comprobante',enviar_aprobacion:'Envió a aprobación',aprobar:'Aprobó',rechazar:'Rechazó',corregir:'Volvió a corregir',finalizar:'Finalizó',anular:'Anuló'};
+var ACC_TXT={crear_cuota_convenio:'Se creó la cuota del convenio',autorizar_fondos:'Autorizó usar plata de Contadoor',iniciar_ejecucion:'Registró el pago',comprobante:'Subió comprobante',enviar_aprobacion:'Envió a aprobación',aprobar:'Aprobó',rechazar:'Rechazó',corregir:'Volvió a corregir',finalizar:'Finalizó',anular:'Anuló'};
 var _obs=[],_clientes=[],_vista='extra',_cargaSeq=0,_ocupado=false,_motivo=null;
 function hesc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function ff(n){return '$'+Math.round(Number(n)||0).toLocaleString('es-CL');}
@@ -397,6 +398,7 @@ function renderTabla(){
         +'<td>'+hesc(o.concepto||'—')
           +(o.beneficiario_nombre?'<div style="font-size:10.5px;color:var(--t2);margin-top:3px">→ '+hesc(o.beneficiario_nombre)+(o.beneficiario_rut?' · '+hesc(o.beneficiario_rut):'')+'</div>':'')
           +(o.origen_fondos==='contadoor'?'<div style="margin-top:3px"><span class="eb eb-aprob" style="font-size:9.5px;padding:2px 8px">Plata de Contadoor</span></div>':'')
+          +(o.tipo_obligacion==='convenio'&&window.ConvPasos?'<div style="margin-top:4px">'+ConvPasos.mini(ConvPasos.calcular({estado:o.estado==='finalizada'?'pagada':'pendiente',vencimiento:o.vencimiento},o,hoy))+'</div>':'')
           +(venc?'<div class="ob-venc" style="font-size:10.5px">Vencida '+hesc(o.vencimiento.split('-').reverse().join('-'))+'</div>':'')+'</td>'
         +'<td style="white-space:nowrap">'+respHtml(o)+'</td>'
         +'<td style="white-space:nowrap">'+hesc(periodoLabel(o.periodo))+'</td>'
