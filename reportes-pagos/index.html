@@ -324,6 +324,7 @@ tr:hover td{background:#f0fdff;}
 <script src="../supabase.js"></script>
 <script src="../assets/comprobantes.js"></script>
 <script src="../assets/equipo.js?v=20261221"></script>
+<script src="../assets/convenio-pasos.js?v=2026122202"></script><!-- CONV-CUOTAS-1 -->
 <input type="file" id="fileComprobante" accept="application/pdf,image/jpeg,image/png,image/webp" style="display:none" onchange="comprobanteElegido(this)">
 <script>
 // ═══ PAG-1 · Pagos · Obligaciones ═══════════════════════════════════════════
@@ -344,7 +345,8 @@ var ESTADOS={
 var AREAS={rrhh:'RRHH',contable:'Contable',facturacion:'Facturación',otros_pagos:'Tesorería'};
 // Tipos de pago extraordinario (Luciano 02-oct). Hasta la etapa SQL, en la base van como tipo 'otro' y el
 // tipo queda escrito al inicio del concepto ("Finiquito · …").
-var TIPOS=['Finiquito','Cuota convenio','Pie inicial convenio','Devolución al cliente','Certificado digital','Transferencia al equipo','Multa','Otro'];
+// CONV-CUOTAS-1 (22-12): «Cuota convenio» ya no se crea a mano: cada cuota del mes nace sola (tipo 'convenio') desde Convenios.
+var TIPOS=['Finiquito','Pie inicial convenio','Devolución al cliente','Certificado digital','Transferencia al equipo','Multa','Otro'];
 var _obs=[], _clientes=[], _periodos=[], _filtro='', _periodo='', _guardando=false;
 // PAG-2: clave de idempotencia por intento de creación. Se genera al abrir el formulario y se MANTIENE si el
 // resultado es incierto (corte de red): reintentar con la misma clave devuelve la obligación ya creada, sin duplicar.
@@ -516,7 +518,7 @@ function renderTabla(){
       var vencida=abierta&&o.vencimiento&&o.vencimiento<hoy;
       return '<tr>'
         +'<td><div class="cli-nombre">'+hesc(nombreCliente(o.cliente_rut))+'</div><div class="cli-rut">'+hesc(o.cliente_rut)+'</div></td>'
-        +'<td>'+hesc(o.concepto||'—')+benefHtml(o)+'</td>'
+        +'<td>'+hesc(o.concepto||'—')+benefHtml(o)+cuotaConvHtml(o,hoy)+'</td>'
         +'<td style="white-space:nowrap">'+hesc(periodoLabel(o.periodo))+'</td>'
         +'<td>'+hesc(AREAS[o.area_origen]||o.area_origen)+'</td>'
         +'<td style="white-space:nowrap">'+respHtml(o)+'</td>'
@@ -537,6 +539,11 @@ function esMio(o){
   var u=getUsuario(); if(u.esMaster||u.rol==='master') return true;
   var mi=typeof gestoorMiUsuarioSistemaId==='function'?gestoorMiUsuarioSistemaId():null;
   return mi!=null&&Number(o.creado_por_usuario_id)===Number(mi);
+}
+// CONV-CUOTAS-1: la cuota de convenio muestra en qué paso va (6 pasos) y, si ya transfirieron, «Transferido · falta gestionar».
+function cuotaConvHtml(o,hoy){
+  if(o.tipo_obligacion!=='convenio'||!window.ConvPasos)return '';
+  return '<div style="margin-top:4px">'+ConvPasos.mini(ConvPasos.calcular({estado:o.estado==='finalizada'?'pagada':'pendiente',vencimiento:o.vencimiento},o,hoy))+'</div>';
 }
 function benefHtml(o){
   var x='';

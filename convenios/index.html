@@ -374,6 +374,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="../supabase.js"></script>
+<script src="../assets/convenio-pasos.js?v=2026122202"></script><!-- CONV-CUOTAS-1: seguimiento de la cuota en Pagos (6 pasos) -->
 <script>
 // ── ESTADO ────────────────────────────────────────────────────────────────
 var _view='convenios', _editId=null, _cuotaConvId=null, _cuotaIdx=null;
@@ -401,6 +402,46 @@ function fmtMes(y,m){return MESES[m]+' '+y;}
 // localStorage 'convenios_bd' (versión anterior) solo se lee para ofrecer subirlo.
 var _convenios=[];
 function getConvenios(){return _convenios;}
+// ── CONV-CUOTAS-1 · Cuotas en el flujo de Pagos ─────────────────────────────
+// Cada cuota del mes nace sola como obligación de Pagos (tipo 'convenio'); se paga por el MISMO flujo de todos los pagos
+// (Conciliación → analista → aprobación de Luciano → finalizar) y al finalizar queda pagada aquí sola.
+// Lectura con la RLS del usuario. Si no se puede leer, la ficha lo dice y la base igual impide el doble registro.
+var _oblConv={}, _oblConvEstado='cargando';
+function cargarOblConv(){
+  return sbFetch('obligaciones_pago?select=id,convenio_id,convenio_cuota,estado,monto_exigible,monto_conciliado&tipo_obligacion=eq.convenio&estado=neq.anulada&order=id.asc&limit=5000')
+    .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
+    .then(function(rows){_oblConv={};(rows||[]).forEach(function(o){_oblConv[o.convenio_id+':'+o.convenio_cuota]=o;});_oblConvEstado='ok';})
+    .catch(function(e){_oblConv={};_oblConvEstado='error';console.warn('[Convenios] No se pudo leer el estado de las cuotas en Pagos:',e);});
+}
+function oblDeCuota(conv,c){return c&&!c.esPie?(_oblConv[conv.id+':'+c.numero]||null):null;}
+function _esMasterConv(){var u=(typeof getUsuario==='function'?getUsuario():null)||{};return u.esMaster===true||u.rol==='master';}
+function _finMesActual(){var d=new Date(hoy()+'T12:00:00');return new Date(d.getFullYear(),d.getMonth()+1,0).toISOString().slice(0,10);}
+// Tarjeta de 6 pasos bajo la cuota: si tiene obligación, o si está pendiente y vence a más tardar este mes.
+function filaPasos(conv,c,cols){
+  if(c.esPie||typeof window.ConvPasos==='undefined')return '';
+  var ob=oblDeCuota(conv,c);
+  var dup=conv.cuotas.filter(function(x){return !x.esPie&&String(x.numero)===String(c.numero);}).length>1;
+  var malo=c.estado!=='pagada'&&(dup||!ConvPasos.fechaValida(c.vencimiento));
+  if(!ob&&!malo&&!(c.estado!=='pagada'&&c.vencimiento&&c.vencimiento<=_finMesActual()))return '';
+  var r=ConvPasos.calcular(c,ob,hoy(),{duplicada:dup});
+  var extra=_oblConvEstado==='error'?'<div style="font-size:10.5px;color:var(--amber);margin-top:4px">No se pudo leer el estado en Pagos (recarga la página).</div>':'';
+  var btn=(!ob&&!malo&&c.estado!=='pagada'&&_esMasterConv()&&_oblConvEstado==='ok'&&c.vencimiento<=_finMesActual())
+    ?'<div style="margin-top:6px"><button class="btn-s btn-sm" onclick="event.stopPropagation();crearCuotaEnPagos('+conv.id+','+Number(c.numero)+')">'+gIcon('pagos')+' Crear en Pagos</button></div>':'';
+  return '<tr class="cvp-tr" onclick="event.stopPropagation()"><td></td><td colspan="'+((cols||9)-1)+'" style="padding:4px 10px 10px">'+ConvPasos.html(r)+extra+btn+'</td></tr>';
+}
+// Master: crea en Pagos la obligación de UNA cuota (p. ej. una atrasada ya revisada). La base valida todo de nuevo.
+var _creandoEnPagos=false;
+function crearCuotaEnPagos(convId,numero){
+  if(_creandoEnPagos)return;
+  var conv=getConvenios().find(function(x){return x.id===convId;});if(!conv)return;
+  var c=conv.cuotas.find(function(x){return Number(x.numero)===Number(numero);});if(!c)return;
+  if(!confirm('¿Crear en Pagos la cuota '+_nroCuota(conv,c)+'/'+_totCuotas(conv)+' de '+(conv.clienteNombre||conv.rut)+' ('+ff(c.monto)+', vence '+c.vencimiento+')?\n\nQuedará «Por conciliar» hasta que el cliente transfiera y seguirá el flujo normal de Pagos.'))return;
+  _creandoEnPagos=true;
+  sbFetch('rpc/convenio_cuota_crear_obligacion',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_convenio_id:convId,p_numero:Number(numero)})})
+    .then(function(r){if(!r.ok)return r.json().catch(function(){return{};}).then(function(j){throw new Error(j.message||('HTTP '+r.status));});return r.json();})
+    .then(function(){_creandoEnPagos=false;return cargarConvenios();})
+    .catch(function(e){_creandoEnPagos=false;alert('No se creó en Pagos: '+_convError(e));cargarConvenios();});
+}
 function _convRowToObj(r){
   var cs=Array.isArray(r.cuotas_detalle)?r.cuotas_detalle:[];
   var cl=getClientes().find(function(x){return x.rut===r.cliente_rut;})||{};
@@ -430,6 +471,7 @@ function _convEscribir(method,path,row){
 }
 function _convError(e){
   var m=String(e&&e.message||e);
+  var cc=/CONV_CUOTA_[A-Z_]+: ([^"\\]+)/.exec(m);if(cc)return cc[1].slice(0,300);
   if(m.indexOf('convenio_borrado_no_solicitado')>=0)return 'La base de datos rechazó el borrado: falta la solicitud de eliminación. Recarga la página (F5) y vuelve a intentarlo.';
   if(m.indexOf('convenio_version_vieja')>=0)return 'Otra persona (o un proceso) modificó este convenio después de que abriste la página. Recarga la página (F5) y vuelve a intentarlo. No se guardó ningún cambio.';
   if(m.indexOf('convenios_cliente_rut_fkey')>=0)return 'El cliente no existe en Gestoor (créalo primero en Clientes).';
@@ -456,7 +498,8 @@ function _convGuardarObj(conv){
 function cargarConvenios(){
   return sbFetch('convenios?select=*&order=created_at.desc')
     .then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t);});return r.json();})
-    .then(function(rows){_convenios=(rows||[]).map(_convRowToObj);renderAll();_avisoConveniosLocales();})
+    .then(function(rows){_convenios=(rows||[]).map(_convRowToObj);return cargarOblConv();})
+    .then(function(){renderAll();_avisoConveniosLocales();})
     .catch(function(e){console.error('[Convenios] No se pudieron cargar:',e);alert('No se pudieron cargar los convenios desde la base de datos: '+_convError(e));});
 }
 function _conveniosLocales(){try{return JSON.parse(localStorage.getItem('convenios_bd')||'[]');}catch(e){return[];}}
@@ -735,6 +778,8 @@ var _cuotaPlan=false;
 function abrirPagarCuota(convId,idx){
   var conv=getConvenios().find(function(x){return x.id===convId;});if(!conv)return;
   var c=_ref(conv,idx);if(!c)return;
+  var obA=oblDeCuota(conv,c);
+  if(window.ConvPasos&&ConvPasos.esAbierta(obA)){alert('Esta cuota tiene un pago en curso en Pagos (obligación #'+obA.id+'). Se marca pagada sola cuando ese pago se finaliza; no se registra a mano.');return;}
   _cuotaConvId=convId;_cuotaIdx=idx;
   if(c.contab){alert('Esta cuota ya está contabilizada. Quita primero la marca de contabilizada para corregir el pago.');return;}
   var pg=c.estado==='pagada'&&c.pago?c.pago:null;
@@ -809,6 +854,7 @@ function deshacerPago(convId,idx){
   if(!confirm('¿Deshacer este pago?'))return;
   var orig=getConvenios().find(function(x){return x.id===convId;});if(!orig)return;
   var c0=_ref(orig,idx);if(!c0)return;
+  if(window.ConvPasos&&ConvPasos.pagadaPorPagos(c0)){alert('Esta cuota se pagó por el flujo de Pagos (obligación #'+c0.pago.obligacion_id+'); no se deshace desde Convenios.');return;}
   if(c0.contab){alert('La cuota está contabilizada. Quita primero la marca de contabilizada.');return;}
   var conv=JSON.parse(JSON.stringify(orig)), c=_ref(conv,idx);
   c.estado='pendiente';c.pago=null;c.contab=null;
@@ -1169,9 +1215,12 @@ function renderConvenios(){
       var pag=c.estado==='pagada', des=_cuotaTieneDesglose(c);
       var trCls=pag?'pagada':esVenc?'vencida':c.esUltima?'ultima':'';
       var badge=pag?'<span class="badge b-pagada">'+gIcon('check')+'</span>':esVenc?'<span class="badge b-vencido">'+gIcon('alerta')+'</span>':'<span class="badge b-pendiente">'+gIcon('reloj')+'</span>';
+      var obC=oblDeCuota(conv,c), porPagos=window.ConvPasos&&ConvPasos.pagadaPorPagos(c);
       var accion=pag
-        ?(c.contab?'':'<button class="btn-s btn-sm" onclick="event.stopPropagation();abrirPagarCuota('+conv.id+','+i+')" title="Corregir desglose">'+gIcon('lapiz')+'</button> <button class="btn-danger btn-sm" onclick="event.stopPropagation();deshacerPago('+conv.id+','+i+')" title="Deshacer pago">'+gIcon('repetir')+'</button>')
-        :'<button class="btn-p btn-sm" onclick="event.stopPropagation();abrirPagarCuota('+conv.id+','+i+')">'+gIcon('pagos')+' Pagar</button>';
+        ?(c.contab?'':'<button class="btn-s btn-sm" onclick="event.stopPropagation();abrirPagarCuota('+conv.id+','+i+')" title="Corregir desglose">'+gIcon('lapiz')+'</button>'+(porPagos?'':' <button class="btn-danger btn-sm" onclick="event.stopPropagation();deshacerPago('+conv.id+','+i+')" title="Deshacer pago">'+gIcon('repetir')+'</button>'))
+        :(window.ConvPasos&&ConvPasos.esAbierta(obC)
+          ?'<span class="cvp-chip cvp-chip-amb" title="Se marca pagada sola al finalizar el pago en Pagos">En Pagos #'+Number(obC.id)+'</span>'
+          :'<button class="btn-p btn-sm" onclick="event.stopPropagation();abrirPagarCuota('+conv.id+','+i+')">'+gIcon('pagos')+' Pagar</button>');
       var contab=pag
         ?'<div class="g-sino'+(!c.contab&&!des?' bloq':'')+'" onclick="event.stopPropagation()" title="'+(c.contab?'Contabilizada por '+hesc(c.contab.quien)+' el '+hesc(c.contab.fecha):des?'¿Se contabilizó esta cuota?':'Falta el desglose de capital e intereses')+'">'
           +'<button type="button" class="si'+(c.contab?' on':'')+'" '+(c.contab||!des?'disabled ':'')+'onclick="toggleContab('+conv.id+','+i+',null)">Sí</button>'
@@ -1188,7 +1237,7 @@ function renderConvenios(){
         +'<td style="font-size:11px">'+(c.pago?c.pago.fecha+' · <span class="pago-ref">'+hesc(c.pago.quien||'')+'</span>':'—')+'</td>'
         +'<td>'+contab+'</td>'
         +'<td style="white-space:nowrap">'+accion+'</td>'
-        +'</tr>';
+        +'</tr>'+filaPasos(conv,c,9);
     };
     var cuotasHTML=(conv.pie?filaCuota(conv.pie,-1):'')+conv.cuotas.map(filaCuota).join('');
 
@@ -1262,7 +1311,10 @@ function renderCalendario(){
     var ic=INST_COLORS[conv.institucion]||'#5c4a5d';
     var cls=c.estado==='pagada'?'pagada':esVenc?'vencida':'';
     var badge=c.estado==='pagada'?'<span class="badge b-pagada">'+gIcon('check')+' Pagada</span>':esVenc?'<span class="badge b-vencido">'+gIcon('alerta')+' Vencida</span>':'<span class="badge b-pendiente">'+gIcon('reloj')+' Pendiente</span>';
-    var accion=c.estado==='pagada'?'<button class="btn-danger btn-sm" onclick="deshacerPago('+conv.id+','+x.idx+')" title="Deshacer pago">'+gIcon('repetir')+'</button>':'<button class="btn-p btn-sm" onclick="abrirPagarCuota('+conv.id+','+x.idx+')">'+gIcon('pagos')+' Pagar</button>';
+    var obX=oblDeCuota(conv,c), rX=window.ConvPasos&&(obX||c.estado!=='pagada')?ConvPasos.calcular(c,obX,h):null;
+    var accion=c.estado==='pagada'
+      ?(window.ConvPasos&&ConvPasos.pagadaPorPagos(c)?'<span class="cvp-chip cvp-chip-ver">Pagada por Pagos</span>':'<button class="btn-danger btn-sm" onclick="deshacerPago('+conv.id+','+x.idx+')" title="Deshacer pago">'+gIcon('repetir')+'</button>')
+      :(obX&&ConvPasos.esAbierta(obX)?ConvPasos.mini(rX):'<button class="btn-p btn-sm" onclick="abrirPagarCuota('+conv.id+','+x.idx+')">'+gIcon('pagos')+' Pagar</button>');
     return'<div class="cuota-item '+cls+'">'
       +'<div class="inst-dot" style="background:'+ic+'"></div>'
       +'<div class="cuota-info">'
