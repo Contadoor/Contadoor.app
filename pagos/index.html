@@ -238,10 +238,9 @@ tr:hover td{background:#f0fdff;}
     <div class="filtros tipos" id="filtroTipos">
       <span class="fl">Tipo:</span>
       <button class="fb on" data-t="todos" onclick="setTipo('todos')">Todos <span class="cnt" id="ct-todos">0</span></button>
+      <button class="fb" data-t="mensual" onclick="setTipo('mensual')" title="IVA (F29) y cotizaciones: siguen el flujo normal del trabajo mensual">🗓️ Proceso mensual (IVA y cotizaciones) <span class="cnt" id="ct-mensual">0</span></button>
       <button class="fb" data-t="convenio" onclick="setTipo('convenio')">🤝 Convenios <span class="cnt" id="ct-convenio">0</span></button>
       <button class="fb" data-t="finiquito" onclick="setTipo('finiquito')">📄 Finiquitos <span class="cnt" id="ct-finiquito">0</span></button>
-      <button class="fb" data-t="f29" onclick="setTipo('f29')">🧾 IVA (F29) <span class="cnt" id="ct-f29">0</span></button>
-      <button class="fb" data-t="cotizaciones" onclick="setTipo('cotizaciones')">👥 Cotizaciones <span class="cnt" id="ct-cotizaciones">0</span></button>
       <button class="fb" data-t="otros" onclick="setTipo('otros')">📦 Otros <span class="cnt" id="ct-otros">0</span></button>
     </div>
 
@@ -373,13 +372,12 @@ function renderStats(){
   document.getElementById('cnt-proceso').textContent=_obs.length+(_parcial?'+':'');
 }
 // 24-12 · Separar por tipo. Convenios = cuotas TGR + pie inicial; Finiquitos = concepto «Finiquito · …».
-var _tipo='todos',TIPO_NOMBRE={todos:'',convenio:'Convenios',finiquito:'Finiquitos',f29:'IVA (F29)',cotizaciones:'Cotizaciones',otros:'Otros'};
+var _tipo='todos',TIPO_NOMBRE={todos:'',convenio:'Convenios',finiquito:'Finiquitos',mensual:'Proceso mensual',otros:'Otros'};
 function tipoGrupo(o){
   var c=String(o.concepto||'').toLowerCase().trim();
   if(o.tipo_obligacion==='convenio'||c.indexOf('pie inicial convenio')===0) return 'convenio';
   if(c.indexOf('finiquito')===0) return 'finiquito';
-  if(o.tipo_obligacion==='f29') return 'f29';
-  if(o.tipo_obligacion==='cotizaciones') return 'cotizaciones';
+  if(o.tipo_obligacion==='f29'||o.tipo_obligacion==='cotizaciones'||esMensual(o)) return 'mensual';
   return 'otros';
 }
 function setTipo(t){
@@ -388,7 +386,7 @@ function setTipo(t){
   renderTabla();
 }
 function contarTipos(arr){
-  var n={todos:arr.length,convenio:0,finiquito:0,f29:0,cotizaciones:0,otros:0};
+  var n={todos:arr.length,convenio:0,finiquito:0,mensual:0,otros:0};
   arr.forEach(function(o){n[tipoGrupo(o)]++;});
   Object.keys(n).forEach(function(k){var el=document.getElementById('ct-'+k);if(el)el.textContent=n[k];});
 }
