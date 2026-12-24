@@ -109,6 +109,10 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
 .mes-nav button:hover{border-color:var(--p);color:var(--p);}
 .mes-titulo{font-size:18px;font-weight:700;flex:1;text-align:center;}
 .cal-resumen{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px;}
+.cal-pasos{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.cal-paso{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:20px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid var(--bdr);background:var(--sur);color:var(--t2)}
+.cal-paso b{font-family:monospace;font-size:11px;color:var(--t1)}
+.cal-paso.on{background:rgba(146,72,147,.35);border-color:#A4599C;color:#fff}
 .cal-stat{background:var(--sur);border:1px solid var(--bdr);border-radius:9px;padding:12px 14px;text-align:center;}
 .cal-stat .cv{font-size:18px;font-weight:700;font-family:monospace;}
 .cal-stat .cl{font-size:10px;color:var(--tm);text-transform:uppercase;letter-spacing:.6px;margin-top:2px;}
@@ -212,6 +216,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
         <button onclick="cambiarMes(1)">Siguiente ›</button>
       </div>
       <div class="cal-resumen" id="calResumen"></div>
+      <div class="cal-pasos" id="calPasos"></div>
       <div class="card" style="padding:0;overflow:hidden">
         <div id="calLista"></div>
       </div>
@@ -1272,7 +1277,22 @@ function _ultimaQuitada(c){var h=Array.isArray(c.contab_hist)?c.contab_hist:[],u
 function toggleExpand(id){if(_expandidos.has(id))_expandidos.delete(id);else _expandidos.add(id);renderConvenios();}
 
 // ── VISTA CALENDARIO ──────────────────────────────────────────────────────
-function cambiarMes(d){_mesCal.setMonth(_mesCal.getMonth()+d);renderCalendario();}
+function cambiarMes(d){_mesCal.setMonth(_mesCal.getMonth()+d);_calPaso='todos';renderCalendario();}
+// 24-12 · ¿En qué paso va cada cuota del mes? Grupos por el siguiente paso pendiente (ConvPasos). Solo pantalla.
+var _calPaso='todos';
+var CAL_PASOS=[['todos','Todas'],['sin','Sin crear en Pagos'],['transf','Esperando transferencia'],['gestion','💰 Transferido · le toca al analista'],['aprob','Por aprobar'],['libera','Liberado · falta pagar TGR'],['pagada','Pagadas']];
+function calGrupo(conv,c,h){
+  if(c.estado==='pagada') return 'pagada';
+  var ob=oblDeCuota(conv,c);
+  if(!ob) return 'sin';
+  var e=ob.estado;
+  if(e==='finalizada') return 'pagada';
+  if(e==='pendiente_aprobacion') return 'aprob';
+  if(e==='aprobada') return 'libera';
+  if(e==='conciliada'||e==='en_ejecucion'||e==='rechazada') return 'gestion';
+  return 'transf';
+}
+function setCalPaso(k){_calPaso=k;renderCalendario();}
 
 function renderCalendario(){
   var y=_mesCal.getFullYear(),m=_mesCal.getMonth();
@@ -1287,6 +1307,10 @@ function renderCalendario(){
   });
   cuotasMes.sort(function(a,b){return a.cuota.vencimiento>b.cuota.vencimiento?1:-1;});
   var h=hoy();
+  var nP={};cuotasMes.forEach(function(x){x.grupo=calGrupo(x.conv,x.cuota,h);nP[x.grupo]=(nP[x.grupo]||0)+1;});nP.todos=cuotasMes.length;
+  if(_calPaso!=='todos'&&!nP[_calPaso])_calPaso='todos';
+  document.getElementById('calPasos').innerHTML=cuotasMes.length?CAL_PASOS.filter(function(p){return nP[p[0]];}).map(function(p){
+    return '<span class="cal-paso'+(_calPaso===p[0]?' on':'')+'" onclick="setCalPaso(\''+p[0]+'\')">'+p[1]+' <b>'+nP[p[0]]+'</b></span>';}).join(''):'';
   var totalMes=cuotasMes.reduce(function(s,x){return s+x.cuota.monto;},0);
   var pagadoMes=cuotasMes.filter(function(x){return x.cuota.estado==='pagada';}).reduce(function(s,x){return s+x.cuota.monto;},0);
   var pendMes=cuotasMes.filter(function(x){return x.cuota.estado==='pendiente'&&x.cuota.vencimiento>=h;}).reduce(function(s,x){return s+x.cuota.monto;},0);
@@ -1305,7 +1329,7 @@ function renderCalendario(){
     return;
   }
 
-  document.getElementById('calLista').innerHTML=cuotasMes.map(function(x){
+  document.getElementById('calLista').innerHTML=cuotasMes.filter(function(x){return _calPaso==='todos'||x.grupo===_calPaso;}).map(function(x){
     var c=x.cuota,conv=x.conv;
     var esVenc=c.estado==='pendiente'&&c.vencimiento<h;
     var ic=INST_COLORS[conv.institucion]||'#5c4a5d';
