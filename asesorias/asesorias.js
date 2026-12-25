@@ -367,14 +367,14 @@ function seccionMinuta(d,r,puede,ya){
 function acuerdosForm(eq){
   var f=S.form;
   if(!f.acuerdos.length)return '<p class="t3" style="margin:4px 0">'+(f.sin?'Marcado «Sin acuerdos».':'Aún no hay acuerdos. Es obligatorio dejar al menos uno: usa «＋ Acuerdo».')+'</p>';
-  return '<div class="'+(f.sin?'as-acu-off':'')+'"><div class="as-acu-h"><span>Qué</span><span>Responsable</span><span>Persona del equipo</span><span>Fecha</span><span></span></div>'
+  return '<div class="'+(f.sin?'as-acu-off':'')+'"><div class="as-acu-h"><span>Qué</span><span>Responsable</span><span>Persona del equipo</span><span>Fecha (obligatoria)</span><span></span></div>'
     +f.acuerdos.map(function(a,i){
       return '<div class="as-acu" data-i="'+i+'">'
         +'<input class="d" data-a="descripcion" data-i="'+i+'" maxlength="300" placeholder="Qué se acordó" value="'+esc(a.descripcion)+'" aria-label="Acuerdo">'
         +'<select data-a="responsable" data-i="'+i+'" aria-label="Responsable"><option value="cliente"'+(a.responsable==='cliente'?' selected':'')+'>Cliente</option><option value="contadoor"'+(a.responsable==='contadoor'?' selected':'')+'>Contadoor</option></select>'
         +'<select data-a="uid" data-i="'+i+'" aria-label="Persona del equipo"'+(a.responsable!=='contadoor'?' disabled':'')+'><option value="">'+(a.responsable==='contadoor'?'Contadoor (sin persona)':'—')+'</option>'
         +eq.map(function(u){return '<option value="'+esc(u.id)+'"'+(String(u.id)===a.uid?' selected':'')+'>'+esc(u.nombre)+'</option>';}).join('')+'</select>'
-        +'<input type="date" data-a="vence" data-i="'+i+'" value="'+esc(a.vence)+'" aria-label="Fecha">'
+        +'<input type="date" data-a="vence" data-i="'+i+'" value="'+esc(a.vence)+'" required aria-label="Fecha del compromiso (obligatoria)">'
         +'<button type="button" class="x" data-act="acu-quitar" data-i="'+i+'" aria-label="Quitar acuerdo">'+I('cerrar')+'</button></div>';}).join('')+'</div>';
 }
 function pintarPrevia(){
@@ -442,6 +442,8 @@ function payloadMinuta(publicar){
     if(f.resumen.trim().length<40)throw new Error(ERR.ASE_RESUMEN_CORTO);
     if(f.seguimiento.trim().length<5)throw new Error(ERR.ASE_SEGUIMIENTO);
     if(!acu.length&&!f.sin)throw new Error(ERR.ASE_ACUERDOS_O_SIN);
+    // Luciano 25-12: cada compromiso con fecha, para poder hacerle seguimiento (vencidos).
+    if(acu.some(function(o){return !o.vence;}))throw new Error('Cada compromiso necesita su fecha: es lo que permite hacerle seguimiento.');
   }
   return {p_id:Number(r.id),p_resumen:f.resumen,p_seguimiento:f.seguimiento,p_proxima:f.proxima,p_notas:f.notas,p_sin_acuerdos:!!f.sin,p_acuerdos:acu,p_publicar:!!publicar};
 }
