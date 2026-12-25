@@ -33,6 +33,7 @@ var ERR={
   ASE_SIN_ANFITRION:'El cliente no tiene asesor asignado para ese tema (revisa la ficha del cliente).',
   ASE_SIN_ACCESO:'No tienes acceso a esta reunión o a este cliente.',
   ASE_CLIENTE_NO_ACTIVO:'El cliente no está activo.',ASE_ENLACE_LIMITE:'Se crearon demasiados enlaces hoy para este cliente. Usa uno de los que ya enviaste.',
+  ASE_FECHA_MANUAL:'La fecha debe ser de una reunión que ya ocurrió (hasta 1 año atrás).',
   ASE_DATOS:'Datos no válidos.',SIN_SESION:'No hay una sesión activa en Gestoor.',
   ASE_RESPUESTA:'El servidor respondió algo inesperado.'
 };
@@ -54,6 +55,7 @@ var REAL={
   horariosCliente:function(a){return A.rpc('ase_horarios_cliente',a);},
   solicitarPorCliente:function(a){return A.rpc('ase_solicitar_por_cliente',a);},
   enlaceCrear:function(cid){return A.rpc('ase_enlace_crear',{p_cliente:Number(cid)});},
+  registrarManual:function(a){return A.rpc('ase_registrar_manual',a);},
   compromisos:function(cid){return A.rpc('ase_compromisos',{p_cliente:cid?Number(cid):null});},
   clientes:function(){return A.get('clientes?select=id,rut,razon_social,plan,estado&estado=eq.activo&order=razon_social');}
 };
@@ -81,7 +83,7 @@ var ESTADO={solicitada:['Por confirmar','ambar'],confirmada:['Confirmada','verde
 var PLAN={estrategico:'Contadoor Estratégico',asesoria:'Contadoor PRO',cumplimiento:'Cumplimiento'};
 var EVENTO={solicitada:'Solicitud creada',confirmar:'Confirmada',rechazar:'Rechazada / cancelada por Contadoor',cancelada:'Cancelada por el cliente',
   no_asistio:'Marcada «No asistió» (se devuelve al cupo)',realizada:'Marcada como realizada',minuta_borrador:'Minuta guardada como borrador',
-  minuta_publicada:'Minuta publicada al cliente',acuerdo_cumplido:'Acuerdo marcado cumplido',acuerdo_pendiente:'Acuerdo vuelto a pendiente'};
+  minuta_publicada:'Minuta publicada al cliente',registrada_manual:'Registrada a mano (reunión fuera de la agenda)',acuerdo_cumplido:'Acuerdo marcado cumplido',acuerdo_pendiente:'Acuerdo vuelto a pendiente'};
 function temaChip(t){var x=TEMA[t]||[t,'chat'];return '<span class="as-tema '+esc(t)+'">'+I(x[1])+esc(x[0])+'</span>';}
 function estadoChip(r){var x=ESTADO[r.estado]||[r.estado,'gris'];
   if(r.estado==='confirmada'&&pasada(r))x=['Confirmada · falta minuta','cel'];
@@ -98,10 +100,11 @@ function cupoTexto(c){
   var per=c.cada_meses===1?'al mes':c.cada_meses===3?'por trimestre':'cada '+c.cada_meses+' meses';
   return 'Cupo '+esc(c.n)+' '+per+' · usadas '+esc(c.usadas)+' de '+esc(c.n)+' · disponibles '+esc(c.disponibles)+' <span class="t3">('+esc(fechaCorta(c.desde))+' al '+esc(fechaCorta(c.hasta))+')</span>';
 }
+function canalTxt(c){return {gestoor:'Ingresada en Gestoor',micontadoor:'Pedida en MiContadoor',enlace:'Pedida por enlace',manual:'Registrada a mano'}[c]||String(c||'—');}
 function planTxt(p){return PLAN[p]||(p?String(p):'Sin plan definido');}
 
 /* ── Estado ── */
-var S={comp:null,compErr:null,cf:'pend',cq:'',bit:null,bitCli:null,bitErr:null,yo:null,reuniones:null,err:null,tab:'confirmar',det:null,detId:null,detErr:null,form:null,ocupado:false};
+var S={clis:null,clisErr:null,clq:'',bitDesde:'compromisos',comp:null,compErr:null,cf:'pend',cq:'',bit:null,bitCli:null,bitErr:null,yo:null,reuniones:null,err:null,tab:'confirmar',det:null,detId:null,detErr:null,form:null,ocupado:false};
 function hoy(){return G.hoyCL();}
 function puedeActuar(r){return !!(S.yo&&r&&(S.yo.master||(r.anfitrion&&r.anfitrion.id===S.yo.id)||r.anfitrion_id===S.yo.id));}
 function grupos(){
@@ -141,10 +144,10 @@ function render(){
     +'<li>Sin cupo, el cliente puede comprar una asesoría de 1 hora a <b>$35.000</b>. Los cupos no se acumulan.</li>'
     +'<li>Si el cliente no asiste o cancela, la reunión se le devuelve (no cuenta en su cupo).</li>'
     +'<li>Horarios en hora de Chile: 10:30 · 11:25 · 16:30 · 17:25 (40 min, con 15 min entre una y otra; la pagada, 60 min).</li></ul></details></div>';
-  var tabs=[['confirmar','Por confirmar',g.conf.length,'reloj'],['agenda','Agenda',g.age.length,'calendario'],['minutas','Minutas pendientes',g.min.length,'lapiz'],['historial','Historial',g.his.length,'historial'],['compromisos','Compromisos',S.comp?S.comp.filter(function(x){return x.estado==='pendiente';}).length:'·','check']];
+  var tabs=[['confirmar','Por confirmar',g.conf.length,'reloj'],['agenda','Agenda',g.age.length,'calendario'],['minutas','Minutas pendientes',g.min.length,'lapiz'],['historial','Historial',g.his.length,'historial'],['compromisos','Compromisos',S.comp?S.comp.filter(function(x){return x.estado==='pendiente';}).length:'·','check'],['clientes','Por cliente',S.clis?S.clis.length:'·','persona']];
   h+='<nav class="gc-nav" role="tablist" aria-label="Secciones">'+tabs.map(function(t){var on=S.tab===t[0];
     return '<button type="button" class="sn'+(on?' on':'')+'" role="tab" aria-selected="'+on+'" data-act="tab" data-tab="'+t[0]+'">'+I(t[3])+esc(t[1])+'<span class="cnt">'+t[2]+'</span></button>';}).join('')+'</nav>';
-  h+='<div role="tabpanel">'+(S.tab==='compromisos'?vistaCompromisos():S.tab==='confirmar'?vistaConfirmar(g.conf):S.tab==='agenda'?vistaAgenda(g.age):S.tab==='minutas'?vistaLista(g.min,'No hay minutas pendientes. ¡Al día!'):vistaLista(g.his,'Aún no hay reuniones en el historial.'))+'</div>';
+  h+='<div role="tabpanel">'+(S.tab==='clientes'?vistaClientes():S.tab==='compromisos'?vistaCompromisos():S.tab==='confirmar'?vistaConfirmar(g.conf):S.tab==='agenda'?vistaAgenda(g.age):S.tab==='minutas'?vistaLista(g.min,'No hay minutas pendientes. ¡Al día!'):vistaLista(g.his,'Aún no hay reuniones en el historial.'))+'</div>';
   app.innerHTML=h;
 }
 function kpi(acc,tit,n,sub,tab){return '<div class="kpi clic '+acc+'" role="button" tabindex="0" data-act="tab" data-tab="'+tab+'"><small>'+esc(tit)+'</small><b>'+esc(n)+'</b><p>'+esc(sub)+'</p></div>';}
@@ -155,7 +158,7 @@ function vistaConfirmar(L){
     return '<article class="as-card'+(r.es_pagada?' pagada':'')+'">'
       +'<div class="c1"><span class="hora">'+I('calendario','ic-cel')+esc(cuando(r.inicio,r.fin))+'</span>'+estadoChip(r)+'</div>'
       +'<p class="nom">'+esc(r.cliente&&r.cliente.razon_social||'Cliente')+'</p>'
-      +'<div class="meta">'+temaChip(r.tema)+pagadaChip(r)+avatar(r.anfitrion)+'<span>'+esc(r.canal==='gestoor'?'Ingresada en Gestoor':'Pedida en MiContadoor')+'</span></div>'
+      +'<div class="meta">'+temaChip(r.tema)+pagadaChip(r)+avatar(r.anfitrion)+'<span>'+esc(canalTxt(r.canal))+'</span></div>'
       +'<p class="motivo">'+esc(r.motivo)+'</p>'
       +'<div class="meta">'+cupoTexto(r.cupo)+'</div>'
       +'<div class="acciones">'
@@ -217,15 +220,45 @@ function vistaCompromisos(){
     +tablaComp(L,true)+'<p class="nota">Toca un cliente para ver su bitácora completa: todas sus reuniones y compromisos.</p></div>';
 }
 function vistaBitacora(){
-  var volver='<button type="button" class="btn chico sec" data-act="bit-cerrar">← Todos los compromisos</button>';
+  var volver='<button type="button" class="btn chico sec" data-act="bit-cerrar">← '+(S.tab==='clientes'?'Buscar otro cliente':'Todos los compromisos')+'</button>';
   if(S.bitErr)return volver+'<div class="aviso rojo">'+I('alerta','ic-roj')+'<span>No se pudo cargar la bitácora: '+esc(S.bitErr)+'</span></div>';
   if(!S.bit)return volver+'<div class="aviso lila"><span class="gc-spin"></span>Cargando la bitácora…</div>';
   var b=S.bit,c=b.cliente||{};
-  var reus=(b.reuniones||[]).map(function(r){return '<li class="as-bit-r"><button type="button" class="link" data-act="ficha" data-id="'+esc(r.id)+'"><b>'+esc(corto(r.inicio))+'</b> · '+esc(hm(r.inicio))+'</button> '
-    +temaChip(r.tema)+estadoChip(r)+avatar(r.anfitrion)+'<div class="t3">'+esc(r.resumen||r.motivo||'')+'</div></li>';}).join('');
-  return volver+'<div class="card"><div class="h"><h2>Bitácora <span>'+esc(c.razon_social||'')+'</span></h2>'+(c.cupo?'<span class="nota">'+cupoTexto(c.cupo)+'</span>':'')+'</div>'
+  var reus=(b.reuniones||[]).map(function(r){
+    var minTxt=r.minuta_estado==='publicada'?'<span class="estado verde">Minuta publicada</span>':r.minuta_estado==='borrador'?'<span class="estado ambar">Minuta en borrador</span>':(r.estado==='realizada'||r.estado==='confirmada')&&pasada(r)?'<span class="estado rojo">Sin minuta</span>':'';
+    function dato(t,v){return v&&String(v).trim()?'<div class="as-bit-d"><b>'+esc(t)+':</b> '+esc(v)+'</div>':'';}
+    return '<li class="as-bit-r"><button type="button" class="link" data-act="ficha" data-id="'+esc(r.id)+'"><b>'+esc(corto(r.inicio))+'</b> · '+esc(hm(r.inicio))+'</button> '
+    +temaChip(r.tema)+estadoChip(r)+minTxt+(r.canal==='manual'?'<span class="estado cel sin">Registrada a mano</span>':'')+avatar(r.anfitrion)
+    +dato('Motivo',r.motivo)+dato('Resumen',r.resumen)+dato('Seguimiento',r.seguimiento)+dato('Próxima reunión sugerida',r.proxima)
+    +(r.notas?'<div class="as-bit-d as-bit-int"><b>🔒 Notas internas:</b> '+esc(r.notas)+'</div>':'')
+    +(r.acuerdos?'<div class="as-bit-d"><b>Acuerdos:</b> '+esc(r.acuerdos)+' (detalle arriba, en Compromisos)</div>':'')+'</li>';}).join('');
+  var nPend=(b.compromisos||[]).filter(function(x){return x.estado==='pendiente';}).length, nVenc=(b.compromisos||[]).filter(function(x){return x.vencido;}).length;
+  var ult=(b.reuniones||[]).filter(function(r){return r.estado!=='cancelada';})[0];
+  return volver+'<div class="card"><div class="h"><h2>Bitácora <span>'+esc(c.razon_social||'')+'</span></h2>'
+    +'<button type="button" class="btn chico" data-act="minuta-manual" data-cli="'+esc(c.id)+'">'+I('lapiz')+'Registrar minuta</button></div>'
+    +'<div class="gc-kpis as-bit-kpis">'
+    +'<div class="kpi acc-cel"><small>Reuniones</small><b>'+esc((b.reuniones||[]).length)+'</b><p>'+esc(ult?'Última: '+corto(ult.inicio):'Aún no tiene reuniones')+'</p></div>'
+    +'<div class="kpi acc-ambar"><small>Compromisos pendientes</small><b>'+esc(nPend)+'</b><p>'+esc(nVenc?nVenc+' vencido(s)':'Ninguno vencido')+'</p></div>'
+    +'<div class="kpi acc-verde"><small>Plan</small><b style="font-size:15px">'+esc(planTxt(c.plan))+'</b><p>'+(c.cupo?cupoTexto(c.cupo):'')+'</p></div></div>'
     +'<h3 class="as-dia">'+I('check','ic-ver')+'Compromisos</h3>'+tablaComp(b.compromisos||[],false)
     +'<h3 class="as-dia">'+I('calendario','ic-mor')+'Reuniones</h3>'+(reus?'<ul class="as-bit">'+reus+'</ul>':'<div class="gc-vacio">Aún no tiene reuniones.</div>')+'</div>';
+}
+/* ── Por cliente (Luciano 24-12): buscador → bitácora con los datos clave, compromisos y acuerdos ── */
+function cargarClientes(){
+  S.clisErr=null;
+  return D.clientes().then(function(L){if(!Array.isArray(L))throw codigoErr('ASE_RESPUESTA');S.clis=L;render();}).catch(function(e){S.clisErr=mErr(e);render();});
+}
+function vistaClientes(){
+  if(S.bitCli)return vistaBitacora();
+  if(S.clisErr)return '<div class="aviso rojo">'+I('alerta','ic-roj')+'<span>No se pudo cargar la lista de clientes: '+esc(S.clisErr)+'</span></div>';
+  if(!S.clis){if(!S._clisCargando){S._clisCargando=true;cargarClientes().then(function(){S._clisCargando=false;});}return '<div class="aviso lila"><span class="gc-spin"></span>Cargando clientes…</div>';}
+  var q=norm(S.clq);
+  var L=S.clis.filter(function(c){return !q||norm(c.razon_social).indexOf(q)>=0||norm(c.rut).indexOf(q)>=0;});
+  var lista='<div class="as-cli-lista">'+L.slice(0,60).map(function(c){return '<button type="button" class="as-cli" data-act="bitacora" data-cli="'+esc(c.id)+'">'
+    +'<b>'+esc(c.razon_social)+'</b><small>'+esc(c.rut||'')+' · '+esc(planTxt(c.plan))+'</small></button>';}).join('')+'</div>';
+  return '<div class="card"><div class="h"><h2>Bitácora <span>por cliente</span></h2><input type="search" class="gc-buscar der" id="asCliQ" placeholder="Buscar por nombre o RUT…" value="'+esc(S.clq)+'" aria-label="Buscar cliente"></div>'
+    +'<p class="nota">Elige un cliente para ver sus reuniones, resúmenes, seguimiento, compromisos y acuerdos. Desde ahí también puedes registrar una minuta.</p>'
+    +(L.length?lista+(L.length>60?'<p class="nota">Mostrando 60 de '+L.length+'. Escribe más letras para acotar.</p>':''):'<div class="gc-vacio">Sin clientes activos que coincidan.</div>')+'</div>';
 }
 function vistaLista(L,vacio){if(!L.length)return '<div class="gc-vacio">'+esc(vacio)+'</div>';return L.map(fila).join('');}
 
@@ -261,7 +294,7 @@ function pintarFicha(){
     +'<div class="cl">Fecha y hora (Chile)<b>'+esc(cuando(r.inicio,r.fin))+'</b></div>'
     +'<div class="cl">RUT<b>'+esc(cli.rut||'—')+'</b></div>'
     +'<div class="cl">Plan<b>'+esc(planTxt(cli.plan))+'</b></div>'
-    +'<div class="cl">Canal<b>'+esc(r.canal==='gestoor'?'Ingresada en Gestoor':'MiContadoor')+'</b></div>'
+    +'<div class="cl">Canal<b>'+esc(canalTxt(r.canal))+'</b></div>'
     +(r.es_pagada?'<div class="cl">Cobro<b>'+esc({por_cobrar:'Por cobrar',cobrado:'Cobrado',anulado:'Anulado',no_aplica:'No aplica'}[r.cobro_estado]||r.cobro_estado||'—')+'</b></div>':'')
     +(r.motivo_cancelacion?'<div class="cl">Motivo de cancelación<b style="white-space:normal;text-align:right">'+esc(r.motivo_cancelacion)+'</b></div>':'')
     +'<p class="nota">'+cupoTexto(r.cupo)+'</p>'
@@ -334,14 +367,14 @@ function seccionMinuta(d,r,puede,ya){
 function acuerdosForm(eq){
   var f=S.form;
   if(!f.acuerdos.length)return '<p class="t3" style="margin:4px 0">'+(f.sin?'Marcado «Sin acuerdos».':'Aún no hay acuerdos. Es obligatorio dejar al menos uno: usa «＋ Acuerdo».')+'</p>';
-  return '<div class="'+(f.sin?'as-acu-off':'')+'"><div class="as-acu-h"><span>Qué</span><span>Responsable</span><span>Persona del equipo</span><span>Fecha</span><span></span></div>'
+  return '<div class="'+(f.sin?'as-acu-off':'')+'"><div class="as-acu-h"><span>Qué</span><span>Responsable</span><span>Persona del equipo</span><span>Fecha (obligatoria)</span><span></span></div>'
     +f.acuerdos.map(function(a,i){
       return '<div class="as-acu" data-i="'+i+'">'
         +'<input class="d" data-a="descripcion" data-i="'+i+'" maxlength="300" placeholder="Qué se acordó" value="'+esc(a.descripcion)+'" aria-label="Acuerdo">'
         +'<select data-a="responsable" data-i="'+i+'" aria-label="Responsable"><option value="cliente"'+(a.responsable==='cliente'?' selected':'')+'>Cliente</option><option value="contadoor"'+(a.responsable==='contadoor'?' selected':'')+'>Contadoor</option></select>'
         +'<select data-a="uid" data-i="'+i+'" aria-label="Persona del equipo"'+(a.responsable!=='contadoor'?' disabled':'')+'><option value="">'+(a.responsable==='contadoor'?'Contadoor (sin persona)':'—')+'</option>'
         +eq.map(function(u){return '<option value="'+esc(u.id)+'"'+(String(u.id)===a.uid?' selected':'')+'>'+esc(u.nombre)+'</option>';}).join('')+'</select>'
-        +'<input type="date" data-a="vence" data-i="'+i+'" value="'+esc(a.vence)+'" aria-label="Fecha">'
+        +'<input type="date" data-a="vence" data-i="'+i+'" value="'+esc(a.vence)+'" required aria-label="Fecha del compromiso (obligatoria)">'
         +'<button type="button" class="x" data-act="acu-quitar" data-i="'+i+'" aria-label="Quitar acuerdo">'+I('cerrar')+'</button></div>';}).join('')+'</div>';
 }
 function pintarPrevia(){
@@ -409,6 +442,8 @@ function payloadMinuta(publicar){
     if(f.resumen.trim().length<40)throw new Error(ERR.ASE_RESUMEN_CORTO);
     if(f.seguimiento.trim().length<5)throw new Error(ERR.ASE_SEGUIMIENTO);
     if(!acu.length&&!f.sin)throw new Error(ERR.ASE_ACUERDOS_O_SIN);
+    // Luciano 25-12: cada compromiso con fecha, para poder hacerle seguimiento (vencidos).
+    if(acu.some(function(o){return !o.vence;}))throw new Error('Cada compromiso necesita su fecha: es lo que permite hacerle seguimiento.');
   }
   return {p_id:Number(r.id),p_resumen:f.resumen,p_seguimiento:f.seguimiento,p_proxima:f.proxima,p_notas:f.notas,p_sin_acuerdos:!!f.sin,p_acuerdos:acu,p_publicar:!!publicar};
 }
@@ -537,6 +572,48 @@ function pintarPago(mm){
     +'<label class="chk"><input type="checkbox" id="agAcepto">El cliente aceptó pagar $35.000 por esta asesoría.</label>';
 }
 
+/* ── Registrar minuta de una reunión fuera de la agenda (Luciano 24-12) ──
+   Crea la reunión «registrada a mano» (ya realizada, no consume cupo, no envía correos) y abre su ficha con el formulario de minuta de siempre. */
+function isoChile(fecha,hora){
+  // Convierte fecha+hora de Chile a un instante: prueba el desfase de ese día (UTC-3 o UTC-4).
+  var base=Date.parse(fecha+'T'+hora+':00Z');if(isNaN(base))return null;
+  for(var off=-5;off<=-2;off++){var t=base-off*3600000, d=new Date(t);
+    if(fDia.format(d)===fecha&&fHM.format(d)===hora)return d.toISOString();}
+  return null;
+}
+function registrarMinuta(preCli){
+  AG={clientes:null,sel:null,horarios:null,cupo:null};
+  var hoyS=hoy(), ahora=fHM.format(new Date());
+  G.modal({titulo:'Registrar minuta',ok:'Continuar a la minuta',
+    html:'<p class="nota" style="margin-top:0">Para una reunión que <b>no pasó por la agenda</b> (llamada, reunión presencial, videollamada). Queda «registrada a mano», <b>no descuenta el cupo</b> del cliente y no envía correos. En el paso siguiente escribes el resumen, el seguimiento y los acuerdos.</p>'
+      +'<label class="campo"><span>Cliente</span><input id="agBuscar" type="search" placeholder="Buscar por nombre o RUT" autocomplete="off"></label>'
+      +'<select id="agCliente" size="5" aria-label="Cliente" style="width:100%;border-radius:12px;padding:6px;font-size:15px"><option disabled>Cargando clientes…</option></select>'
+      +'<label class="campo"><span>Tema</span><select id="mmTema"><option value="">Elige un tema</option><option value="estrategico">Estratégica</option><option value="contable">Contable</option><option value="rrhh">RR. HH.</option></select></label>'
+      +'<div style="display:flex;gap:10px"><label class="campo" style="flex:1"><span>Fecha de la reunión</span><input id="mmFecha" type="date" max="'+esc(hoyS)+'" value="'+esc(hoyS)+'"></label>'
+      +'<label class="campo" style="flex:1"><span>Hora (Chile)</span><input id="mmHora" type="time" value="'+esc(ahora)+'"></label></div>'
+      +'<label class="campo"><span>De qué se trató</span><textarea id="mmMotivo" maxlength="1000" placeholder="Ej.: llamada para revisar el IVA de noviembre. Nunca claves ni contraseñas."></textarea></label>',
+    alAceptar:function(mm){
+      var cli=mm.querySelector('#agCliente').value, tema=mm.querySelector('#mmTema').value, f=mm.querySelector('#mmFecha').value, h=mm.querySelector('#mmHora').value, mot=mm.querySelector('#mmMotivo').value.trim();
+      if(!cli)throw new Error('Elige el cliente.');if(!tema)throw new Error('Elige el tema.');
+      var iso=/^\d{4}-\d{2}-\d{2}$/.test(f)&&/^\d{2}:\d{2}$/.test(h)?isoChile(f,h):null;
+      if(!iso)throw new Error('Revisa la fecha y la hora.');
+      if(Date.parse(iso)>Date.now())throw new Error(ERR.ASE_FECHA_MANUAL);
+      if(mot.length<5)throw new Error(ERR.ASE_MOTIVO);
+      if(!D.registrarManual)throw new Error('No disponible en la demostración.');
+      return D.registrarManual({p_cliente:Number(cli),p_tema:tema,p_inicio:iso,p_motivo:mot}).then(exigirOk).then(function(res){
+        G.toast('Reunión registrada. Ahora escribe la minuta.');S.comp=null;
+        var bc=S.bitCli;return cargar().then(function(){if(bc)cargarBitacora(bc);if(res.id!=null)abrirFicha(res.id);});
+      }).catch(function(e){throw new Error(mErr(e));});
+    },
+    alAbrir:function(mm){
+      D.clientes().then(function(L){if(!Array.isArray(L))throw codigoErr('ASE_RESPUESTA');AG.clientes=L;
+        if(preCli){var c=L.find(function(x){return String(x.id)===String(preCli);});if(c)mm.querySelector('#agBuscar').value=c.razon_social;}
+        pintarClientes(mm);if(preCli){var sel=mm.querySelector('#agCliente');sel.value=String(preCli);}})
+        .catch(function(e){mm.querySelector('#agCliente').innerHTML='<option disabled>No se pudo cargar la lista de clientes: '+esc(mErr(e))+'</option>';});
+      mm.querySelector('#agBuscar').addEventListener('input',function(){pintarClientes(mm);});
+    }});
+}
+
 /* ── Eventos ── */
 document.addEventListener('click',function(ev){
   var b=ev.target.closest('[data-act]');if(!b)return;var a=b.getAttribute('data-act');
@@ -558,6 +635,7 @@ document.addEventListener('click',function(ev){
   else if(a==='min-publicar')guardarMinuta(true);
   else if(a==='comp-filtro'){S.cf=b.getAttribute('data-f');render();}
   else if(a==='bitacora')cargarBitacora(b.getAttribute('data-cli'));
+  else if(a==='minuta-manual')registrarMinuta(b.getAttribute('data-cli'));
   else if(a==='bit-cerrar'){S.bitCli=null;S.bit=null;render();}
   else if(a==='comp-marcar'){b.disabled=true;D.acuerdoMarcar({p_acuerdo:Number(b.getAttribute('data-id')),p_estado:b.getAttribute('data-estado')}).then(exigirOk)
     .then(function(){G.toast(b.getAttribute('data-estado')==='cumplido'?'Compromiso marcado como cumplido.':'Compromiso reabierto.');S.comp=null;if(S.bitCli)cargarBitacora(S.bitCli);else render();})
@@ -568,6 +646,7 @@ document.addEventListener('keydown',function(ev){
   if(t&&t.classList&&t.classList.contains('kpi')&&t.getAttribute('data-act')==='tab'){ev.preventDefault();S.tab=t.getAttribute('data-tab');render();}
 });
 document.addEventListener('input',function(ev){
+  if(ev.target&&ev.target.id==='asCliQ'){S.clq=ev.target.value;var p2=ev.target.selectionStart;render();var q2=document.getElementById('asCliQ');if(q2){q2.focus();try{q2.setSelectionRange(p2,p2);}catch(e){}}return;}
   if(ev.target&&ev.target.id==='asCompQ'){S.cq=ev.target.value;var pos=ev.target.selectionStart;render();var q=document.getElementById('asCompQ');if(q){q.focus();try{q.setSelectionRange(pos,pos);}catch(e){}}return;}
   var t=ev.target;if(!S.form||!t.closest||!t.closest('#gcDet'))return;
   var f=t.getAttribute('data-f'), ai=t.getAttribute('data-a');
@@ -591,6 +670,7 @@ function iniciar(){
   document.addEventListener('keydown',function(e){if(e.key==='Escape'&&S.detId&&!document.querySelector('.gc-modal')){S.detId=null;S.det=null;S.form=null;urlReunion(null);}},true);
   var ag=$('asAgendar');if(ag)ag.innerHTML=I('plus')+'Agendar por el cliente';
   var en=$('asEnlace');if(en)en.innerHTML=I('enviar')+'Enlace para que agende';
+  var mmb=$('asMinutaManual');if(mmb)mmb.innerHTML=I('lapiz')+'Registrar minuta';
   if(DEMO){$('gcDemo').hidden=false;document.documentElement.classList.remove('auth-pending');if(window.ASE_DEMO_UI)window.ASE_DEMO_UI(function(){cerrarFicha();S.reuniones=null;render();cargar();});}
   var rq=null;try{rq=new URL(location.href).searchParams.get('r');}catch(e){}
   cargar().then(function(){if(rq&&/^\d+$/.test(rq))abrirFicha(rq,true);});
