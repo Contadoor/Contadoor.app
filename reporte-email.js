@@ -35,31 +35,23 @@ function ent(t){
                .replace(/\b(sii\.cl|SII)\b/gi,function(m){return '<b style="color:'+C.sii+'">'+m+'</b>';});
 }
 var FONDO_REELS='radial-gradient(120% 70% at 24% 6%, #241030 0%, #17091A 55%, #0C070E 100%)';
-// Barritas diagonales de los reels (DiagonalBars) escaladas a 600 px. Clientes que no soportan
-// position/transform (Gmail, Outlook) las omiten y muestran el fondo oscuro de marca.
+// 21-12 (R5 · envío real): las franjas diagonales decorativas (position:absolute + transform + flex) se QUITARON: Outlook web y
+// escritorio ignoran position/transform/flex y las pintaban en el flujo (hueco de ~350 px arriba del logo). El fondo de marca queda igual.
 var GRADB='linear-gradient(160deg,#A4599C 0%,#803889 100%)';
-function barritas(){
-  function grupo(pos,alturas,ancho,gap,op){
-    var b='<div style="position:absolute;'+pos+';transform:rotate(20deg);display:flex;gap:'+gap+'px;z-index:-1">';
-    alturas.forEach(function(h){b+='<div style="width:'+ancho+'px;height:'+h+'px;border-radius:'+(ancho/2)+'px;background:'+GRADB+';opacity:'+op+'"></div>';});
-    return b+'</div>';
-  }
-  return grupo('top:-66px;right:-38px',[132,198,258,176],22,12,0.18)
-       + grupo('bottom:-94px;left:-60px',[110,182,143],19,11,0.13)
-       + '<div style="position:absolute;right:-120px;bottom:-120px;width:360px;height:360px;border-radius:50%;background:radial-gradient(circle,rgba(146,72,147,.35),transparent 62%);z-index:-1"></div>';
-}
 var LOGO_BLANCO=BASE+'assets/logo-blanco.png';
 function kw(t){return String(t).replace(/\*([^*]+)\*/g,'<span style="color:'+C.cifra+'">$1</span>');}
 // Título de sección: barrita con el degradado de marca + texto (la barrita cae a morado plano si no hay degradado).
 function tituloSec(t,mb){return '<div style="font:900 18px/1.3 '+F_T+';color:#fff;margin-bottom:'+(mb||10)+'px"><span style="display:inline-block;width:4px;height:16px;border-radius:2px;background:'+C.morado+';background-image:'+GRADB+';vertical-align:-1px;margin-right:9px"></span>'+kw(t)+'</div>';}
 // Ícono con matiz: emoji sobre un cuadrito del mismo tono que su concepto.
 function icono(t,tam){tam=tam||40;return '<div style="width:'+tam+'px;height:'+tam+'px;border-radius:12px;background:'+t.suave+';background-image:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,0) 70%);border:1px solid '+t.borde+';text-align:center;font-size:'+Math.round(tam/2)+'px;line-height:'+(tam-2)+'px">'+t.icono+'</div>';}
-var F_T="Montserrat,Arial,Helvetica,sans-serif", F_B="Inter,Arial,Helvetica,sans-serif";
+// Titulares: si el cliente de correo no carga Montserrat (Outlook web/escritorio, Gmail), cae a Arial Black (peso parecido), no a una sans delgada.
+var F_T="Montserrat,'Arial Black',Arial,Helvetica,sans-serif", F_B="Inter,Arial,Helvetica,sans-serif";
 var TIPOS={
   cot:{icono:'👥',color:'#FFD24D',nombre:'Cotizaciones',suave:'rgba(255,210,77,.14)',borde:'rgba(255,210,77,.38)'},
   imp:{icono:'🧾',color:'#FF9F43',nombre:'Impuestos',suave:'rgba(255,159,67,.14)',borde:'rgba(255,159,67,.38)'},
   conv:{icono:'🤝',color:C.verde,nombre:'Convenio',suave:'rgba(95,207,156,.14)',borde:'rgba(95,207,156,.38)'},
-  serv:{icono:'💼',color:C.acento,nombre:'Nuestros servicios',suave:'rgba(199,123,201,.16)',borde:'rgba(199,123,201,.42)'}
+  serv:{icono:'💼',color:C.acento,nombre:'Nuestros servicios',suave:'rgba(199,123,201,.16)',borde:'rgba(199,123,201,.42)'},
+  deuda:{icono:'⚠️',color:C.rojo,nombre:'Atrasado',suave:C.rojoSuave,borde:'rgba(224,122,110,.45)'}   // PEND-ANT-1: meses anteriores
 };
 var COLOR_ICONO={'👥':'#FFD24D','🧾':'#FF9F43','🤝':C.verde,'💼':C.acento};
 function $(n){return '$'+Math.round(n).toLocaleString('es-CL');}
@@ -116,6 +108,92 @@ function tablaHistorial(d,pad){
   return h;
 }
 
+// R6 (REPORTE-ENVIO-1): «Pendiente de meses anteriores», CONGELADO en el cierre (reportes_cierres.datos.pendientes): obligaciones
+// atrasadas CONFIRMADAS por la analista (IVA con reajuste e intereses; «girado» si el SII emitió el giro) y facturas de Nuestros
+// servicios impagas según Cobranza (conteo + monto; el detalle está en Mi cuenta). Compacto: máx. 3 líneas + «y N más · ver Mi cuenta».
+// Nunca tiñe el total: el total solo avisa «incluye $X atrasados». Misma función en el Panel y en la Edge (copia versionada).
+var MC_P=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+function _vencioP(iso){var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso||''));return m?'Venció '+(+m[3])+' '+MC_P[+m[2]-1]+' '+m[1]:'';}
+// R6.1 · validación ESTRICTA del bloque (misma regla en la base al cerrar y en la Edge al enviar). Devuelve '' si es válido o el motivo.
+// Nunca convierte lo inválido en cero: importes enteros seguros ≥ 0 (atraso: monto > 0), total = suma de componentes, fechas reales.
+function _entP(v){return typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;}
+function _fechaP(v){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof v==='string'?v:'');if(!m)return false;var y=+m[1],mo=+m[2],d=+m[3];   // sin Date: fecha de calendario real
+  var dm=[31,(y%4===0&&y%100!==0)||y%400===0?29:28,31,30,31,30,31,31,30,31,30,31];return mo>=1&&mo<=12&&d>=1&&d<=dm[mo-1];}
+function _txtP(v){return typeof v==='string'&&v.trim()!=='';}
+function validarPendientes(p){
+  if(!p||typeof p!=='object'||Array.isArray(p))return 'bloque';
+  if(p.estado!=='ok')return 'estado';
+  if(!Array.isArray(p.atrasos))return 'atrasos';
+  if(!_fechaP(p.corte))return 'corte';
+  var suma=0,i,a,s=p.servicios;
+  for(i=0;i<p.atrasos.length;i++){a=p.atrasos[i];
+    if(!a||typeof a!=='object'||Array.isArray(a))return 'atraso '+(i+1);
+    if(!_txtP(a.concepto))return 'atraso '+(i+1)+' concepto';
+    if(typeof a.periodo!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(a.periodo))return 'atraso '+(i+1)+' periodo';
+    if(!_fechaP(a.vence))return 'atraso '+(i+1)+' vence';
+    if(!_entP(a.monto)||a.monto===0)return 'atraso '+(i+1)+' monto';
+    if(!_entP(a.reajuste))return 'atraso '+(i+1)+' reajuste';
+    if(!_entP(a.intereses))return 'atraso '+(i+1)+' intereses';
+    if(!_entP(a.total)||a.total!==a.monto+a.reajuste+a.intereses)return 'atraso '+(i+1)+' total';
+    if(typeof a.girado!=='boolean')return 'atraso '+(i+1)+' girado';
+    if(!(a.folio_giro===null||_txtP(a.folio_giro)))return 'atraso '+(i+1)+' folio_giro';
+    suma+=a.total;}
+  if(s!==null){
+    if(!s||typeof s!=='object'||Array.isArray(s))return 'servicios';
+    if(!_entP(s.n)||s.n<1||!_entP(s.monto)||s.monto<1||!_fechaP(s.vence_desde))return 'servicios';
+    suma+=s.monto;}
+  if(!_entP(p.total)||p.total!==suma||!Number.isSafeInteger(suma))return 'total';
+  return '';
+}
+function _perP(per){var m=/^(\d{4})-(\d{2})$/.exec(per);return m?MC_P[+m[2]-1]+' '+m[1]:per;}
+function lineasPendientes(p){
+  // null/undefined = sin bloque (cierres anteriores a R6). Un bloque presente e inválido NUNCA se dibuja ni suma: lanza.
+  if(p==null)return [];
+  var e=validarPendientes(p);if(e)throw new Error('PENDIENTES_INVALIDOS: '+e);
+  var L=[];
+  p.atrasos.forEach(function(a){var rj=a.reajuste+a.intereses;
+    L.push({t:a.concepto+' '+_perP(a.periodo)+(a.girado?' · girado por el SII':''),v:_vencioP(a.vence),m:a.total,x:rj>0?'incluye reajuste e intereses':''});});
+  var s=p.servicios;if(s)L.push({t:'Nuestros servicios · '+s.n+(s.n===1?' factura impaga':' facturas impagas'),v:_vencioP(s.vence_desde),m:s.monto,x:''});
+  return L;
+}
+// R6.1 · cuota de convenio desde la FOTO del cierre (no desde la tabla viva): misma tarjeta en el Panel y en la Edge.
+// Valida cada ítem; si algo no cuadra lanza (fail-closed). Devuelve [{titulo, detalle, monto, vencimiento, tipo, pagadas, total_cuotas}].
+function validarConvenios(c){
+  if(!c||typeof c!=='object'||Array.isArray(c)||c.estado!=='ok'||!Array.isArray(c.items))return 'bloque';
+  var suma=0,i,x;
+  for(i=0;i<c.items.length;i++){x=c.items[i];
+    if(!x||typeof x!=='object'||Array.isArray(x))return 'convenio '+(i+1);
+    if(!_txtP(x.tipo))return 'convenio '+(i+1)+' tipo';
+    if(typeof x.concepto!=='string')return 'convenio '+(i+1)+' concepto';
+    if(!(x.periodo_deuda===null||typeof x.periodo_deuda==='string'))return 'convenio '+(i+1)+' periodo_deuda';
+    if(!_entP(x.total_cuotas)||x.total_cuotas<1||!_entP(x.numero)||x.numero<1||x.numero>x.total_cuotas)return 'convenio '+(i+1)+' cuota';
+    if(!_entP(x.pagadas)||x.pagadas>=x.total_cuotas)return 'convenio '+(i+1)+' pagadas';
+    if(!_entP(x.monto))return 'convenio '+(i+1)+' monto';
+    if(!_fechaP(x.vencimiento))return 'convenio '+(i+1)+' vencimiento';
+    suma+=x.monto;}
+  if(!_entP(c.total)||c.total!==suma)return 'total';
+  return '';
+}
+function conveniosFoto(c){
+  var e=validarConvenios(c);if(e)throw new Error('FOTO_CONVENIOS: '+e);
+  return c.items.map(function(x){return {tipo:x.tipo,titulo:'Convenio '+x.tipo+' · cuota '+x.numero+' de '+x.total_cuotas,
+    detalle:'Deuda de origen: '+x.concepto+(x.periodo_deuda?' · '+x.periodo_deuda:''),monto:x.monto,vencimiento:x.vencimiento,
+    progreso:{pagadas:x.pagadas,total:x.total_cuotas}};});
+}
+function totalPendientes(p){return lineasPendientes(p).reduce(function(s,l){return s+l.m;},0);}
+function notaAtrasados(d){var a=totalPendientes(d.pendientes);return a>0?'<div style="font:600 12px '+F_B+';color:'+C.tinta2+';margin:-4px 0 10px">incluye '+$(a)+' atrasados</div>':'';}
+function bloquePendientes(d){
+  var L=lineasPendientes(d.pendientes);if(!L.length)return '';
+  var h='<tr><td style="padding:16px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#2A1216" style="background-color:#2A1216;border:1px solid rgba(224,122,110,.45);border-left:4px solid '+C.rojo+';border-radius:14px"><tr><td style="padding:12px 14px">';
+  h+='<div style="font:800 13px '+F_T+';color:'+C.rojo+';margin-bottom:6px">⚠️ Pendiente de meses anteriores</div>';
+  h+='<table role="presentation" width="100%" cellpadding="0" cellspacing="0">';
+  L.slice(0,3).forEach(function(l){h+='<tr><td style="padding:3px 0;font:600 12px/1.4 '+F_B+';color:'+C.tinta+'">'+esc(l.t)+(l.v?' <span style="color:'+C.tinta2+';font-weight:400">· '+esc(l.v)+'</span>':'')+(l.x?' <span style="color:'+C.tinta2+';font-weight:400">· '+esc(l.x)+'</span>':'')+'</td><td align="right" style="padding:3px 0 3px 8px;font:700 12px '+F_B+';color:#fff;white-space:nowrap;font-variant-numeric:tabular-nums">'+$(l.m)+'</td></tr>';});
+  h+='</table>';
+  if(L.length>3)h+='<div style="font:600 12px '+F_B+';color:'+C.tinta2+';margin-top:4px">y '+(L.length-3)+' más · ver Mi cuenta</div>';
+  h+='<div style="font:400 12px/1.5 '+F_B+';color:'+C.tinta2+';margin-top:6px">Si ya pagaste algo, respóndenos este correo y lo actualizamos.</div>';
+  h+='</td></tr></table></td></tr>';
+  return h;
+}
 function renderReporteEmail(d){
   var items=d.items.filter(function(i){return i.monto>0;});
   var total=items.reduce(function(s,i){return s+i.monto;},0);
@@ -123,8 +201,7 @@ function renderReporteEmail(d){
   var directo=total-aContadoor;
   var h='';
   h+='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.carbon+'" style="background:'+C.carbon+'"><tr><td align="center" style="padding:8px 0 24px">';
-  h+='<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="'+C.fondo+'" style="width:100%;max-width:600px;background-color:'+C.fondo+';background-image:'+FONDO_REELS+';border-radius:18px;overflow:hidden;overflow:clip;border:1px solid '+C.borde+';color:'+C.tinta+';position:relative;z-index:0">';
-  h+='<tr><td style="padding:0;height:0;line-height:0;font-size:0">'+barritas()+'</td></tr>';
+  h+='<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="'+C.fondo+'" style="width:100%;max-width:600px;background-color:'+C.fondo+';background-image:'+FONDO_REELS+';border-radius:18px;overflow:hidden;overflow:clip;border:1px solid '+C.borde+';color:'+C.tinta+'">';
 
   // ── HERO (bloque de énfasis con degradado de marca) ──
   h+='<tr><td style="padding:26px 28px 26px">';
@@ -135,7 +212,7 @@ function renderReporteEmail(d){
   var etiqueta=d.modalidad==='contadoor'?'Total a transferir a Contadoor':'Total de tus obligaciones del mes';
   h+='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.panel+'" style="background-color:'+C.panel+';background-image:'+VIDRIO_BRILLO+',linear-gradient(135deg,rgba(164,89,156,.42) 0%,rgba(128,56,137,.18) 45%,'+C.panel2+' 100%);border:1px solid rgba(255,255,255,.16);border-radius:16px;overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.14)"><tr><td height="4" bgcolor="'+C.morado+'" style="height:4px;font-size:0;line-height:0;background:'+C.morado+';background-image:'+GRAD_BTN+'">&nbsp;</td></tr><tr><td style="padding:16px 20px 18px">';
   h+='<div style="font:700 11px '+F_B+';color:'+C.cifra+';text-transform:uppercase;letter-spacing:1.4px">'+etiqueta+'</div>';
-  h+='<div style="font:900 42px '+F_T+';color:'+C.cifra+';margin:2px 0 10px;font-variant-numeric:tabular-nums">'+$(total)+'</div>';
+  h+='<div style="font:900 42px '+F_T+';color:'+C.cifra+';margin:2px 0 10px;font-variant-numeric:tabular-nums">'+$(total+totalPendientes(d.pendientes))+'</div>'+notaAtrasados(d);
   h+=pillVencimiento(d);
   h+='</td></tr></table>';
   if(d.modalidad!=='contadoor'){
@@ -145,6 +222,7 @@ function renderReporteEmail(d){
     h+='</tr></table>';
   }
   h+='</td></tr>';
+  h+=bloquePendientes(d);
 
   // ── TU MES EN UN VISTAZO: barra de composición ──
   h+='<tr><td style="padding:24px 28px 6px">'+tituloSec('¿En qué se va tu *mes*? 💸',10)+'';
@@ -198,7 +276,7 @@ function renderReporteEmail(d){
   h+='<tr><td style="padding:20px 28px 0">'+tituloSec('Cómo *pagar* 💳',8)+'';
   if(directo>0){
     h+='<table role="presentation" width="100%" bgcolor="'+C.panel+'" style="'+CARD+';border-left:4px solid '+C.ambarG+';border-radius:14px;margin-bottom:8px"><tr><td style="padding:14px 16px;font:400 13px/1.7 '+F_B+';color:'+C.tinta+'"><b style="color:'+C.ambarG+'">🏦 Lo pagas tú directamente</b><br>';
-    items.filter(function(i){return i.paga==='cliente';}).forEach(function(i){h+='• '+esc(i.titulo)+' en <b>'+esc(i.donde)+'</b> antes del '+esc(i.vence.replace('Vence ',''))+'<br>';});
+    items.filter(function(i){return i.paga==='cliente';}).forEach(function(i){h+='• '+esc(i.titulo)+' en <b>'+esc(i.donde)+'</b>'+(i.vence?' antes del '+esc(i.vence.replace('Vence ','')):i.atrasado?' lo antes posible':'')+'<br>';});
     h+='<span style="color:'+C.tinta2+';font-size:12px">Envíanos los comprobantes con el botón de abajo o respondiendo este correo.</span></td></tr></table>';
   }
   if(aContadoor>0){
@@ -276,8 +354,7 @@ function renderCumplimiento(d){
   var directo=total-aContadoor;
   var h='';
   h+='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.carbon+'" style="background:'+C.carbon+'"><tr><td align="center" style="padding:8px 0 24px">';
-  h+='<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="'+C.fondo+'" style="width:100%;max-width:600px;background-color:'+C.fondo+';background-image:'+FONDO_REELS+';border-radius:18px;overflow:hidden;overflow:clip;border:1px solid '+C.borde+';color:'+C.tinta+';position:relative;z-index:0">';
-  h+='<tr><td style="padding:0;height:0;line-height:0;font-size:0">'+barritas()+'</td></tr>';
+  h+='<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="'+C.fondo+'" style="width:100%;max-width:600px;background-color:'+C.fondo+';background-image:'+FONDO_REELS+';border-radius:18px;overflow:hidden;overflow:clip;border:1px solid '+C.borde+';color:'+C.tinta+'">';
 
   // ── HERO ──
   h+='<tr><td style="padding:26px 28px 26px">';
@@ -287,10 +364,11 @@ function renderCumplimiento(d){
   h+='<p style="margin:0 0 20px;font:900 26px/1.2 '+F_T+';color:#fff">'+kw('Tus *pagos* del mes 🧾')+'<br><span style="font:700 14px '+F_B+';color:'+C.tinta2+'">'+esc(d.empresa)+'</span></p>';
   h+='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.panel+'" style="background-color:'+C.panel+';background-image:'+VIDRIO_BRILLO+',linear-gradient(135deg,rgba(164,89,156,.42) 0%,rgba(128,56,137,.18) 45%,'+C.panel2+' 100%);border:1px solid rgba(255,255,255,.16);border-radius:16px;overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.14)"><tr><td height="4" bgcolor="'+C.morado+'" style="height:4px;font-size:0;line-height:0;background:'+C.morado+';background-image:'+GRAD_BTN+'">&nbsp;</td></tr><tr><td style="padding:16px 20px 18px">';
   h+='<div style="font:700 11px '+F_B+';color:'+C.cifra+';text-transform:uppercase;letter-spacing:1.4px">Total a pagar este mes</div>';
-  h+='<div style="font:900 42px '+F_T+';color:'+C.cifra+';margin:2px 0 10px;font-variant-numeric:tabular-nums">'+$(total)+'</div>';
+  h+='<div style="font:900 42px '+F_T+';color:'+C.cifra+';margin:2px 0 10px;font-variant-numeric:tabular-nums">'+$(total+totalPendientes(d.pendientes))+'</div>'+notaAtrasados(d);
   h+=pillVencimiento(d);
   if(d.f29Presentado)h+=' '+pill('✔ F29 presentado',C.verde,C.verdeG);
   h+='</td></tr></table></td></tr>';
+  h+=bloquePendientes(d);
 
   // ── VALORES A PAGAR ──
   h+='<tr><td style="padding:18px 28px 0">'+tituloSec('Lo que *pagas* este mes 🔍',4)+'</td></tr>';
@@ -313,7 +391,7 @@ function renderCumplimiento(d){
   h+='<tr><td style="padding:20px 28px 0">'+tituloSec('Cómo *pagar* 💳',8)+'';
   if(directo>0){
     h+='<table role="presentation" width="100%" bgcolor="'+C.panel+'" style="'+CARD+';border-left:4px solid '+C.ambarG+';border-radius:14px;margin-bottom:8px"><tr><td style="padding:14px 16px;font:400 13px/1.7 '+F_B+';color:'+C.tinta+'"><b style="color:'+C.ambarG+'">🏦 Lo pagas tú directamente</b><br>';
-    items.filter(function(i){return i.paga==='cliente';}).forEach(function(i){h+='• '+esc(i.titulo)+' en <b>'+ent(i.donde||'')+'</b>'+(i.vence?' antes del '+esc(i.vence.replace('Vence ','')):'')+'<br>';});
+    items.filter(function(i){return i.paga==='cliente';}).forEach(function(i){h+='• '+esc(i.titulo)+' en <b>'+ent(i.donde||'')+'</b>'+(i.vence?' antes del '+esc(i.vence.replace('Vence ','')):i.atrasado?' lo antes posible':'')+'<br>';});
     h+='</td></tr></table>';
   }
   if(aContadoor>0){
@@ -503,5 +581,5 @@ function persona(nombre,cargoRespaldo,email){
   return {nombre:nombre,cargo:e.cargo||cargoRespaldo||'Asesor(a) Contadoor',iniciales:ini,email:email||'',foto:e.slug?BASE+'assets/equipo/'+e.slug+'.jpg':''};
 }
 
-window.GestoorReporte={separarSocios:separarSocios,render:render,renderCompleto:renderReporteEmail,renderCumplimiento:renderCumplimiento,esCumplimiento:esCumplimiento,plantilla:plantilla,persona:persona};
+window.GestoorReporte={separarSocios:separarSocios,validarPendientes:validarPendientes,validarConvenios:validarConvenios,conveniosFoto:conveniosFoto,render:render,renderCompleto:renderReporteEmail,renderCumplimiento:renderCumplimiento,esCumplimiento:esCumplimiento,plantilla:plantilla,persona:persona,lineasPendientes:lineasPendientes,totalPendientes:totalPendientes};
 })();

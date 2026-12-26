@@ -235,8 +235,8 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
 .pc-b:hover{border-color:#C77BC9;color:#fff;background:rgba(199,123,201,.12)}
 .pc-b.pri{border-color:#924893;background:linear-gradient(135deg,#803889,#A4599C);color:#fff}
 .pc-b.wa:hover{border-color:#25d366;color:#5FE08F}
-.g-item:not(.con-sii){grid-template-columns:28px minmax(170px,2fr) 72px repeat(3,minmax(0,1fr)) 110px 230px}
-@media (max-width:1366px){.g-item:not(.con-sii){grid-template-columns:28px minmax(160px,1.6fr) repeat(3,minmax(0,1fr)) 110px 230px}}
+.g-item:not(.con-sii){grid-template-columns:28px minmax(170px,2fr) 72px repeat(4,minmax(0,1fr)) 110px 230px}
+@media (max-width:1366px){.g-item:not(.con-sii){grid-template-columns:28px minmax(160px,1.6fr) repeat(4,minmax(0,1fr)) 110px 230px}}
 @media (max-width:980px){.g-item:not(.con-sii){grid-template-columns:28px minmax(0,1fr)}.pc-acc{align-items:flex-start}.pc-estados,.pc-botones{justify-content:flex-start}}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -288,8 +288,10 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
         <span id="barraEnvio" style="display:none;align-items:center;gap:8px">
           <span id="barraEnvioCount" style="font-size:12px;color:var(--g-tinta-2)"></span>
           <button class="g-btn sm" onclick="deseleccionarTodos()">Quitar selección</button>
-          <button class="g-btn pri sm" onclick="enviarSeleccionados()" title="Se activa con el servicio seguro de correos (PR #10B)"><span data-g-ic="enviar"></span> Enviar seleccionados</button>
+          <button class="g-btn pri sm" onclick="enviarSeleccionados()" title="Envía por correo, uno por uno, los reportes publicados que aún no se han enviado"><span data-g-ic="enviar"></span> Enviar seleccionados</button>
         </span>
+        <!-- R4: fuera de #barraEnvio (que se oculta sin selección): visible para el Master cuando hay pendientes -->
+        <button class="g-btn sm" id="btnEnviosPorResolver" onclick="abrirEnviosPorResolver()" style="display:none" title="Solo Master (fuera de la barra de selección: se ve aunque no haya clientes seleccionados ni nómina): envíos por correo que quedaron sin confirmar o sin marcar el reporte (cualquier mes, versión o modo)">⚠️ Envíos por resolver <span id="nEnviosPorResolver"></span></button>
       </div>
       <div id="stats-bar" style="display:none"></div>
       <div id="nominaContainer"></div>
@@ -709,7 +711,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
       <button class="btn-s" onclick="imprimirReportePdf()" title="Imprime solo el reporte, en páginas A4 completas">🖨️ Imprimir PDF</button>
       <button class="btn-s" onclick="abrirEditRapido()" style="color:var(--p);border-color:var(--p)">📝 Nota analista</button>
       <button class="btn-s" onclick="abrirEnvioManual()" style="color:var(--blue);border-color:var(--blue)" title="Puente 12-nov: PDF + Outlook + registro con evidencia">📤 Registrar envío manual</button>
-      <button class="btn-p" onclick="enviarEmail()" style="opacity:.55" title="Se activa con el servicio seguro de correos (PR #10B)">✉️ Enviar reporte mensual</button>
+      <button class="btn-p" onclick="enviarEmail()" title="Envía este reporte por correo desde reportes@contadoor.cl (destino: correo de la ficha del cliente)">✉️ Enviar reporte mensual</button>
       <button class="btn-s" onclick="enviarRecordatorio(_vistaId,'manual')" style="color:var(--amber);border-color:var(--amber)">🔔 Recordatorio</button>
     </div>
 </div>
@@ -751,7 +753,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
 <script src="../assets/remanente-anterior.js"></script>
 <script src="../supabase.js"></script>
 <script src="../assets/vencimientos.js?v=20261219"></script>   <!-- 19-12: fechas reales (feriados) en el reporte -->
-<script src="../reporte-email.js?v=2026122102"></script>   <!-- 21-12: fotos Priscila y Gabriel; «Tus últimos meses» también en el correo simple -->
+<script src="../reporte-email.js?v=2026122202"></script>   <!-- 22-12 R6.1: pendientes y convenios congelados validados estricto · tarjeta «atrasado» sin vencimiento -->
 <script src="../assets/reporte-pdf.js?v=2026121901"></script>
 <script src="envio-manual.js"></script>
 <!-- REPORTE-AUTO R3: el cierre se hace en Contable; el Panel solo lee reportes_cierres para mostrar «🔒 Publicado» -->
@@ -972,8 +974,10 @@ function cargarReportesSupabase(periodo,callback){
   var pAnt=_rpCargarAnterior(perDash);   // 1 request del período anterior (remanentes), en paralelo
   // REPORTE-AUTO B03: el cierre oficial es public.reportes_cierres (foto vigente); se lee en paralelo y marca «Publicado».
   var pCie=(typeof GestoorCierreReporte!=='undefined')?GestoorCierreReporte.cierresVigentes(perDash):Promise.resolve({});
+  var pEnv=_rpEnvioEstados(perDash);   // REPORTE-ENVIO-1: estado del correo al cliente (reporte_envios, vía RPC)
+  _rpUltimoPeriodo=perDash; _rpContarPendientes(); _rpConvNomina.per='';   // R5: convenios del mes se releen con la nómina   // R3: «Envíos por resolver» del Master (todos los meses, versiones y modos)
   sbGetReportesPeriodo(perDash,function(reportes){
-    pCie.then(function(cie){(reportes||[]).forEach(function(r){r.cierreVigente=cie[String(r.id)]||null;});}).catch(function(){}).then(function(){
+    Promise.all([pCie,pEnv]).then(function(x){var cie=x[0]||{},env=x[1]||{};(reportes||[]).forEach(function(r){r.cierreVigente=cie[String(r.id)]||null;var e=env[String(r.id)]||null;r.envioCorreo=(e&&r.cierreVigente&&Number(e.cierre_version)===Number(r.cierreVigente.version))?e:null;});}).catch(function(){}).then(function(){
       var otros=getReportes().filter(function(x){return String(x.periodo||'').replace('-','')!==perNorm;});
       setReportesCache(otros.concat(reportes||[]));
       pAnt.then(function(){if(callback)callback(reportes||[]);});
@@ -1006,6 +1010,8 @@ function generarNominaDesdeClientes(perKey){
 // ═══════════════════════════════════════════════════════════
 function _ufDelPeriodo(periodo){
   var n=String(periodo||'').replace('-','');
+  // R5: si el armado del reporte leyó la fila de la BD (_rpLeerPeriodosBD), manda esa (no la caché del navegador).
+  if(_rpPeriodoBD.hasOwnProperty(n))return Number(_rpPeriodoBD[n]&&_rpPeriodoBD[n].uf)||0;
   // 1º el período activo (sincronizado desde la BD al cargar); así una copia antigua
   //    en caché (p. ej. '202607' con otra UF) nunca gana a la UF vigente.
   var act=getPeriodoActivo();
@@ -1129,9 +1135,75 @@ function descargarArchivoTuu(){
 // Total de un reporte. completo=false si el F29 está pendiente/inconsistente: el monto es PARCIAL y nunca se
 // muestra bajo una etiqueta de total definitivo (se rotula "Pendiente" / "parcial").
 function _totalReporteInfo(r){
-  var atrasos=(r.atrasos||[]).reduce(function(s,a){return s+(a.monto||0);},0);
   var f=_rpF29Sync(r), completo=(f.estado==='ok'||f.estado==='no_aplica');
-  return {total:(r.totalCot||0)+(f.estado==='ok'?f.aPagarAhora:0)+calcularServicios(r).total+atrasos,completo:completo,motivo:completo?'':f.motivo,f29:f};
+  // R5 (21-12, Luciano): el total de la fila = el total del correo → también las cuotas de convenios del mes (misma regla).
+  // R6.1: con un cierre vigente que trae los bloques congelados, la fila usa EXACTAMENTE la composición del correo: cuotas de convenio
+  // de la foto + «Pendiente de meses anteriores» completo (atrasos con reajuste e intereses + facturas impagas de Cobranza).
+  // Sin cierre (reporte abierto) o cierre anterior a R6: atrasos guardados con su reajuste e intereses (lo de Cobranza se fija al cerrar).
+  var cv=_rpConvDe(r), pe=_rpPendDe(r);
+  // R6.1: reporte abierto → los atrasos guardados se suman ESTRICTO (enteros seguros ≥ 0; un valor inválido no se convierte en cero).
+  if(pe.estado!=='ok'&&pe.estado!=='invalido'&&_rpAtrasosTotal(r.atrasos)===null)pe={estado:'invalido'};
+  var atrasos=pe.estado==='ok'?pe.total:pe.estado==='invalido'?0:_rpAtrasosTotal(r.atrasos);
+  if(pe.estado==='invalido')cv={estado:'invalido',monto:0,n:0,tipos:[]};
+  return {total:(r.totalCot||0)+(f.estado==='ok'?f.aPagarAhora:0)+calcularServicios(r).total+(pe.estado==='invalido'?0:atrasos)+(cv.estado==='ok'?cv.monto:0),completo:completo,
+    motivo:completo?'':f.motivo,f29:f,conv:cv,atrasos:pe.estado==='invalido'?0:atrasos,pendCongelado:pe.estado==='ok',atrasosInvalidos:pe.estado==='invalido'};
+}
+// ── Convenios del mes en la nómina (R5) ──────────────────────────────────────────────────────────────────────
+// La cuota de un convenio que entra en el reporte del período: la que vence en el mes de pago (mes siguiente al período) o la
+// siguiente pendiente; nunca una cuota de meses ya pasados. ÚNICA regla: la usan la nómina y el armado del reporte.
+function _rpCuotaDelMes(cv,per){
+  var sg=_rpMesSig(_rpPerDash(per)), desde=sg.y+'-'+(sg.m<10?'0':'')+sg.m+'-01';
+  var cs=Array.isArray(cv&&cv.cuotas_detalle)?cv.cuotas_detalle:[];
+  return cs.filter(function(x){return x.estado!=='pagada'&&/^\d{4}-\d{2}-\d{2}/.test(String(x.vencimiento||''))&&String(x.vencimiento).slice(0,10)>=desde;})
+    .sort(function(a,b){return String(a.vencimiento).localeCompare(String(b.vencimiento));})[0]||null;
+}
+var _rpConvNomina={per:'',estado:'',mapa:{},bloques:{}};
+function _rpCargarConveniosNomina(per,alTerminar){
+  per=_rpPerDash(per);if(!per||_rpConvNomina.per===per)return;
+  _rpConvNomina={per:per,estado:'cargando',mapa:{},bloques:{}};
+  // R6.1: además, los bloques CONGELADOS (convenios y pendientes) de los cierres vigentes del período: la fila usa lo mismo que el correo.
+  var pBlo=sbFetch('reportes_cierres?select=reporte_id,version,convenios:datos->convenios,pendientes:datos->pendientes&estado=eq.VIGENTE&periodo=eq.'+encodeURIComponent(per))
+    .then(function(x){if(!x.ok)throw new Error('HTTP '+x.status);return x.json();})
+    .then(function(rows){if(!Array.isArray(rows))throw new Error('forma');var b={};rows.forEach(function(k){b[String(k.reporte_id)]={version:k.version,convenios:k.convenios!=null?k.convenios:null,pendientes:k.pendientes!=null?k.pendientes:null};});return b;})
+    .catch(function(){return null;});   // null = no se pudo leer → la nómina queda «Sin leer» (no se asume que no hay bloques)
+  sbFetch('convenios?estado=eq.activo&select=cliente_rut,tipo,cuotas_detalle&order=id.asc')
+    .then(function(x){if(!x.ok)throw new Error('HTTP '+x.status);return x.json();})
+    .then(function(rows){return pBlo.then(function(b){if(!b)throw new Error('bloques');_rpConvNomina.bloques=b;return rows;});})
+    .then(function(rows){if(_rpConvNomina.per!==per)return;if(!Array.isArray(rows))throw new Error('forma');var m={};
+      rows.forEach(function(cv){var q=_rpCuotaDelMes(cv,per);if(!q)return;var k=String(cv.cliente_rut||'');m[k]=m[k]||{monto:0,n:0,tipos:[]};
+        m[k].monto+=_rpNum(q.monto);m[k].n++;if(m[k].tipos.indexOf(cv.tipo||'')<0)m[k].tipos.push(cv.tipo||'');});
+      _rpConvNomina.mapa=m;_rpConvNomina.estado='ok';})
+    .catch(function(){if(_rpConvNomina.per===per)_rpConvNomina.estado='error';})
+    .then(function(){if(_rpConvNomina.per===per&&typeof alTerminar==='function')alTerminar();});
+}
+// R6.1: bloque congelado del cierre VIGENTE de la fila (misma versión que r.cierreVigente) o null (abierto / cierre anterior a R6).
+function _rpBloquesDe(r){
+  var k=r&&r.cierreVigente&&_rpConvNomina.bloques&&_rpConvNomina.bloques[String(r.id)];
+  return k&&Number(k.version)===Number(r.cierreVigente.version)?k:null;
+}
+// Suma estricta de los atrasos guardados (reporte abierto): monto > 0 y reajuste/intereses ≥ 0 (ausentes = 0), enteros seguros.
+// Cualquier valor inválido → null (la fila queda «Atrasos inválidos» y el total no los incluye). Es la misma regla del cierre.
+function _rpAtrasosTotal(at){
+  if(at==null)return 0;if(!Array.isArray(at))return null;
+  var ent=function(v){return typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;}, s=0;
+  for(var i=0;i<at.length;i++){var a=at[i];
+    if(!a||typeof a!=='object'||!ent(a.monto)||!(a.monto>0)||!(a.reajuste==null||ent(a.reajuste))||!(a.intereses==null||ent(a.intereses)))return null;
+    s+=a.monto+(a.reajuste||0)+(a.intereses||0);}
+  return Number.isSafeInteger(s)?s:null;
+}
+function _rpPendDe(r){
+  if(_rpConvNomina.per!==_rpPerDash(r&&r.periodo)||_rpConvNomina.estado!=='ok')return {estado:'sin_bloque'};
+  var k=_rpBloquesDe(r);if(!k||k.pendientes==null)return {estado:'sin_bloque'};
+  return GestoorReporte.validarPendientes(k.pendientes)?{estado:'invalido'}:{estado:'ok',total:k.pendientes.total};
+}
+function _rpConvDe(r){
+  if(_rpConvNomina.per!==_rpPerDash(r&&r.periodo))return {estado:'cargando',monto:0,n:0};
+  if(_rpConvNomina.estado!=='ok')return {estado:_rpConvNomina.estado||'cargando',monto:0,n:0};
+  var k=_rpBloquesDe(r);
+  if(k&&k.convenios!=null){if(GestoorReporte.validarConvenios(k.convenios))return {estado:'invalido',monto:0,n:0,tipos:[]};
+    var t=[];k.convenios.items.forEach(function(x){if(t.indexOf(x.tipo)<0)t.push(x.tipo);});
+    return {estado:'ok',monto:k.convenios.total,n:k.convenios.items.length,tipos:t,congelado:true};}
+  var x=_rpConvNomina.mapa[String(r.rut||'')];return {estado:'ok',monto:x?x.monto:0,n:x?x.n:0,tipos:x?x.tipos:[]};
 }
 function _totalReporte(r){return _totalReporteInfo(r).total;}
 
@@ -1195,6 +1267,8 @@ function _cachearPeriodoActivo(row){
     rpt=rpt.filter(function(x){return !(x&&String(x.periodo||'').replace('-','')===nRow&&x.periodo!==row.periodo);});
     var i=rpt.findIndex(function(x){return x.periodo===row.periodo;});
     var item={periodo:row.periodo,uf:Number(row.uf),utm:Number(row.utm),ts:Date.now()};
+    // R5: con el calendario (si la fila lo trae), para que la caché nunca quede sin vencimientos.
+    ['venc_previred_gestion','venc_previred_limite','venc_f29_gestion','venc_f29_limite'].forEach(function(k){if(row[k]!==undefined)item[k]=row[k];});
     if(i>=0)rpt[i]=Object.assign(rpt[i],item);else rpt.unshift(item);
     localStorage.setItem('rpt_periodos',JSON.stringify(rpt));
   }
@@ -1203,7 +1277,7 @@ function _cachearPeriodoActivo(row){
 // Lee el período activo desde la BD y actualiza la caché local.
 // Si la BD no tiene período activo, tampoco queda uno activo en local.
 function sincronizarPeriodoActivo(){
-  return sbFetch('periodos?estado=eq.activo&select=periodo,uf,utm,fecha_apertura,fecha_corta,abierto_por&limit=1')
+  return sbFetch('periodos?estado=eq.activo&select=periodo,uf,utm,fecha_apertura,fecha_corta,abierto_por,venc_previred_gestion,venc_previred_limite,venc_f29_gestion,venc_f29_limite&limit=1')
     .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
     .then(function(rows){_cachearPeriodoActivo(rows&&rows[0]||null);})
     .catch(function(e){console.warn('[Panel] No se pudo leer el período activo desde la BD:',e&&e.message||e);});
@@ -1480,13 +1554,14 @@ function renderNomina(){
     cont.innerHTML='<div class="g-vacio" style="text-align:center;padding:32px">'+(base.length?'Ningún cliente con este filtro.':'Sin clientes en este período. Abre un período para generar la nómina.')+'</div>';
     return;
   }
+  _rpCargarConveniosNomina(perKey,function(){renderNomina();});   // R5: una lectura por período; al terminar se repinta
   var _u0=getUsuario();
   // 19-12: la columna «SII» era el monitor del sincronizador antiguo (decía «Nunca sincronizado»); los datos del SII
   // ahora vienen de Cartapra y se ven en Contable. Se quita de la nómina.
   var verSii=false;
   var cls='g-item'+(verSii?' con-sii':'');
   var html='<div class="g-lista" id="nomina-tbody">';
-  html+='<div class="'+cls+' cab"><span><input type="checkbox" id="chk-all" aria-label="Seleccionar todos"></span><span>Cliente</span><span class="h-av">Asesores</span><span>RRHH</span><span>Contable</span><span>Servicios</span><span style="text-align:right">Total</span>'
+  html+='<div class="'+cls+' cab"><span><input type="checkbox" id="chk-all" aria-label="Seleccionar todos"></span><span>Cliente</span><span class="h-av">Asesores</span><span>RRHH</span><span>Contable</span><span>Convenios</span><span>Servicios</span><span style="text-align:right">Total</span>'
     +(verSii?'<span class="h-sii" style="text-align:center">SII</span>':'')+'<span></span></div>';
   var QUIEN={contadoor:'Transfiere a Contadoor',directo:'Paga directo',mixto:'Mixto'};
   arr.forEach(function(r){
@@ -1521,8 +1596,15 @@ function renderNomina(){
     html+='<div class="g-avs">'+_gAvatar(c.contador||c.analistaContable)+_gAvatar(c.rrhh||c.analistaRrhh)+'</div>';
     html+='<div class="g-col"><small>RRHH</small>'+chip('rrhh')+'</div>';
     html+='<div class="g-col"><small>Contable</small>'+chip('imp')+'</div>';
+    html+='<div class="g-col"><small>Convenios</small>'+(function(cv){
+      if(cv.estado==='error')return'<span class="g-est pend" title="No se pudieron leer los convenios: el total no los incluye">'+gIcon('alerta')+' Sin leer</span>';
+      if(cv.estado==='invalido')return'<span class="g-est pend" title="El cierre trae convenios o pendientes con datos inválidos: no se puede enviar. Reabrir y volver a cerrar.">'+gIcon('alerta')+' Cierre inválido</span>';
+      if(cv.estado!=='ok')return'<span class="g-est pend">'+gIcon('reloj')+' …</span>';
+      if(!cv.n)return'<span class="g-est na">—</span>';
+      return'<span class="g-est ok" title="'+cv.n+(cv.n===1?' cuota':' cuotas')+' del mes ('+hesc(cv.tipos.join(', '))+')">'+gIcon('check')+' '+ff(cv.monto)+'</span>';
+    })(_ti.conv)+'</div>';
     html+='<div class="g-col"><small>Servicios</small>'+chip('hon')+'</div>';
-    html+='<div class="g-total cifra">'+(_ti.completo?(_tot?ff(_tot):'—')
+    html+='<div class="g-total cifra">'+(_ti.completo&&_ti.conv.estado!=='ok'?'<span class="g-parcial">'+(_ti.conv.estado==='error'?'⚠️ Sin convenios':_ti.conv.estado==='invalido'?(_ti.pendCongelado||!_ti.atrasosInvalidos?'⚠️ Cierre inválido':'⚠️ Atrasos inválidos'):'⏳')+'</span><small>parcial '+ff(_tot)+'</small>':_ti.completo?(_tot?ff(_tot):'—')+(_ti.atrasos?'<small>incluye atrasados '+ff(_ti.atrasos)+'</small>':'')
       :'<span class="g-parcial">'+(_ti.f29.estado==='inconsistente'?'⚠️ Por revisar':'⏳ Pendiente')+'</span><small>parcial '+ff(_tot)+' · '+_rpF29Etiqueta(_ti.f29)+'</small>')+'</div>';
     if(verSii){
       html+='<div class="g-sii">'+(c.id?'<div id="_mon-ind-'+c.id+'" title="">···</div>':'')+'</div>';
@@ -1531,12 +1613,20 @@ function renderNomina(){
     html+='<div class="g-acc pc-acc">';
     var _estTxt=[];
     if(r.cierreVigente)_estTxt.push('<span class="pc-est pub" title="Cerrado y publicado en MiContadoor (versión '+hesc(String(r.cierreVigente.version))+')">🔒 Publicado</span>');
-    if(est.enviado)_estTxt.push('<span class="pc-est env" title="Reporte enviado al cliente">✈️ Enviado</span>');
+    // REPORTE-ENVIO-1 R2: «Enviado» = correo REAL de ESTA versión del cierre aceptado por Microsoft (reporte_envios, por cierre vigente).
+    // r.estado='enviado' lo deja también el cierre: no basta. Una versión nueva (reabierto y vuelto a cerrar) parte sin «Enviado».
+    var _env=r.envioCorreo;
+    if(_env&&_env.enviado_at)_estTxt.push('<span class="pc-est env" title="Versión '+hesc(String(_env.cierre_version))+' enviada — aceptada por Microsoft el '+hesc(_rpFechaHora(_env.enviado_at))+' (no confirma la lectura del cliente)">✈️ Enviado</span>');
+    if(_env&&_env.por_conciliar)_estTxt.push('<span class="pc-est" style="color:#E8B34B" title="No se sabe si el último correo salió. El Master revisa «Elementos enviados» de reportes@ y lo concilia en «Envíos por resolver»">⚠️ Envío sin confirmar</span>');
+    if(_env&&_env.por_reparar)_estTxt.push('<span class="pc-est" style="color:#E8B34B" title="Microsoft aceptó el correo, pero el reporte no quedó marcado como enviado. El Master lo repara en «Envíos por resolver»">⚠️ Envío por reparar</span>');
     if(_estTxt.length)html+='<div class="pc-estados">'+_estTxt.join('')+'</div>';
     html+='<div class="pc-botones">';
     html+='<button class="pc-b" data-accion="ver" data-rid="'+rid+'" title="Abrir la vista previa del reporte del cliente">'+gIcon('ver')+'Ver</button>';
     // Recordatorios de pago: salen solos desde Cobranza (sin botón manual).
-    if(!est.enviado)html+='<button class="pc-b pri" data-accion="mail" data-rid="'+rid+'" title="Enviar el reporte por correo">'+gIcon('correo')+'Enviar</button>';
+    if(_env&&(_env.por_conciliar||_env.por_reparar)&&getUsuario().esMaster===true)html+='<button class="pc-b" data-accion="resolver" data-rid="'+rid+'" title="Abrir «Envíos por resolver» (conciliar el transporte o reparar el reporte)">'+gIcon('correo')+'Resolver</button>';
+    if(r.cierreVigente&&!(_env&&_env.por_conciliar))html+=(_env&&_env.enviado_at)
+      ?'<button class="pc-b" data-accion="remail" data-rid="'+rid+'" title="Volver a enviar el reporte por correo (Reenvío)">'+gIcon('correo')+'Reenviar</button>'
+      :'<button class="pc-b pri" data-accion="mail" data-rid="'+rid+'" title="Enviar el reporte por correo (el destino lo decide el servidor: correo de la ficha)">'+gIcon('correo')+'Enviar</button>';
     if(r.clienteWa)html+='<button class="pc-b wa" data-accion="wa" data-rid="'+rid+'" title="Enviar por WhatsApp">'+gIcon('chat')+'WhatsApp</button>';
     html+='</div>';
     html+='</div></div>';
@@ -1565,6 +1655,8 @@ function renderNomina(){
       var accion=btn.getAttribute('data-accion');
       if(accion==='ver')verReporte(rid);
       else if(accion==='mail'){_vistaId=rid;enviarEmail();}
+      else if(accion==='remail'){_vistaId=rid;enviarEmail('reenvio');}
+      else if(accion==='resolver'){abrirEnviosPorResolver();}
       else if(accion==='rec')enviarRecordatorio(rid,'manual');
       else if(accion==='wa'){_vistaId=rid;enviarWhatsApp();}
     });
@@ -1683,9 +1775,23 @@ function _rpF29(r,ant){
 }
 function _rpF29Sync(r){return _rpF29(r,_rpAntDe(r,_rpAnterioresSync[_rpPerDash(r.periodo)]));}
 function _rpF29Etiqueta(f){return f.estado==='pendiente'?'⏳ F29 pendiente':f.estado==='inconsistente'?'⚠️ F29 no cuadra':'';}
+// R5 (21-12): filas de public.periodos leídas de la BD al armar el reporte (mes + 3 anteriores), por período AAAAMM.
+// Una fila ausente queda como null (= sin configuración, igual que el servidor). Si la lectura falla, el armado se detiene.
+var _rpPeriodoBD={};
+function _rpLeerPeriodosBD(pers){
+  var lista=[];pers.forEach(function(p){var d=_rpPerDash(p);lista.push('"'+d+'"','"'+d.replace('-','')+'"');});
+  return sbFetch('periodos?periodo=in.('+encodeURIComponent(lista.join(','))+')&select=id,periodo,uf,venc_previred_gestion,venc_previred_limite,venc_f29_gestion,venc_f29_limite&order=id.desc')
+    .then(function(x){if(!x.ok)throw new Error('HTTP '+x.status);return x.json();})
+    .then(function(rows){
+      if(!Array.isArray(rows))throw new Error('forma');
+      pers.forEach(function(p){var n=_rpPerDash(p).replace('-','');
+        _rpPeriodoBD[n]=rows.find(function(x){return String(x.periodo||'').replace('-','')===n;})||null;});
+    })
+    .catch(function(e){throw new Error('No se pudo leer el calendario y la UF del período desde la base ('+(e&&e.message||e)+'). Recarga e intenta de nuevo.');});
+}
 function _rpPeriodoConfig(per){
   var n=_rpPerDash(per).replace('-','');
-  var p=getPeriodos().find(function(x){return String(x.periodo||'').replace('-','')===n;})||{};
+  var p=_rpPeriodoBD.hasOwnProperty(n)?(_rpPeriodoBD[n]||{}):(getPeriodos().find(function(x){return String(x.periodo||'').replace('-','')===n;})||{});
   // f29Ok: el vencimiento del F29 está definido en el calendario del período (Configuración → Períodos).
   // f29GOk: el día de gestión (transferir a Contadoor antes del F29) también está definido en el período.
   // Sin configuración, los valores por defecto (19/20) NUNCA se muestran ni se usan como fecha real (regla PR #10A).
@@ -1709,7 +1815,8 @@ function _rpServiciosEstado(c,periodos){
 // Estado compacto: un chip y, solo si falta algo, qué falta (d). Nunca afirma un pago que no consta.
 function _rpEstadoMes(sii,cot,serv,h){
   var p=sii&&sii.pago, f=sii&&sii.f29, falta=[];
-  if(p==='pendiente'||p==='girado')falta.push('IVA');
+  // R6.1 (solo lo confirmado): 'girado' se INFIERE de un convenio TGR (no acredita pago ni deuda) → ni «Pendiente · IVA» ni «Pagado».
+  if(p==='pendiente')falta.push('IVA');
   if(cot==='pendiente')falta.push('Cotizaciones');
   if(serv==='pendiente')falta.push('Servicios');
   if(falta.length) return {t:'Pendiente',c:'roj',d:falta.join(' · ')};
@@ -1726,7 +1833,8 @@ function construirDatosReporte(r){
   // 19-12: fechas reales (fines de semana y feriados de public.feriados) para «Tus fechas clave».
   var sg=_rpMesSig(_rpPerDash(r.periodo));
   var pFer=window.GestoorVencimientos?GestoorVencimientos.cargarFeriados([sg.y,sg.y+1]):Promise.resolve(false);
-  return Promise.all([_rpCargarAnterior(_rpPerDash(r.periodo)),pFer]).then(function(x){ return _construirDatosReporte(r,x[0]); });
+  var perR=_rpPerDash(r.periodo), pPer=_rpLeerPeriodosBD([perR,_rpPerAnt(perR,1),_rpPerAnt(perR,2),_rpPerAnt(perR,3)]);
+  return Promise.all([_rpCargarAnterior(perR),pFer,pPer]).then(function(x){ return _construirDatosReporte(r,x[0]); });
 }
 // Fecha real: Previred y gestiones → hábil ANTERIOR; F29 → hábil SIGUIENTE (Luciano 19-12: «este mes el IVA vence el lunes»).
 function _rpFechaAnt(y,m,d){var GV=window.GestoorVencimientos;return GV?GV.habilAnterior(y,m,d):new Date(y,m-1,d,12);}
@@ -1787,7 +1895,7 @@ function _construirDatosReporte(r,antPer){
   }
   var rut=encodeURIComponent(r.rut);
   var pAnt=[1,2,3].map(function(k){return _rpPerAnt(per,k);});
-  var pConv=sbFetch('convenios?cliente_rut=eq.'+rut+'&estado=eq.activo&select=*').then(function(x){return x.ok?x.json():[];}).catch(function(){return[];});
+  var pConv=sbFetch('convenios?cliente_rut=eq.'+rut+'&estado=eq.activo&select=*&order=id.asc')   /* R5: mismo orden que la Edge (ORDER BY cv.id) */.then(function(x){return x.ok?x.json():[];}).catch(function(){return[];});
   var pHist=_rpGetReportesClienteEstricto(r.rut,pAnt.concat([_rpPerAnt(per,4)]));
   // REM-ANT-2: remanente anterior de cada mes del historial, desde la base (mismo cálculo que el mes actual).
   var pHistRem=Promise.all(pAnt.map(function(hp){
@@ -1817,7 +1925,19 @@ function _construirDatosReporte(r,antPer){
   // Forma esperada: {'AAAA-MM': 'pagado'|'pendiente'|'sin_monto'}. Hoy Previred no queda guardado en la base → {} (no se inventa nada).
   var pCotEst=_rpPreviredPagos(c,pAnt);
   var pServEst=_rpServiciosEstado(c,pAnt);
-  return Promise.all([pConv,pHist,pLib,pYear,pHistRem,pSocios,pSii,pCotEst,pServEst]).then(function(res){
+  // R6: «Pendiente de meses anteriores» CONGELADO en el cierre (o el que quedaría al cerrar, si aún está abierto): mismo bloque que usa la
+  // Edge (foto.pendientes). Si no se puede leer → null (sin bloque); la Edge detecta la diferencia y no envía (fail-closed).
+  var pPend=r.id?sbFetch('rpc/reporte_cierre_vista',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_reporte_id:Number(r.id)})})
+    .then(function(x){return x.ok?x.json():null;})
+    .then(function(v){if(!v||v.ok!==true)return null;var dd=v.estado==='cerrado'?(v.cierre&&v.cierre.datos):(v.evaluacion&&v.evaluacion.datos);
+      // R6.1: también los CONVENIOS congelados (la tarjeta de cuota sale de la foto, como en la Edge). Se devuelven tal cual: el
+      // generador los valida estricto y, si algo no cuadra, la vista previa muestra el error (no se dibuja un bloque inválido).
+      return dd&&typeof dd==='object'?{pendientes:dd.pendientes!=null?dd.pendientes:null,convenios:dd.convenios!=null?dd.convenios:null}:null;})
+    .catch(function(){return null;}):Promise.resolve(null);
+  return Promise.all([pConv,pHist,pLib,pYear,pHistRem,pSocios,pSii,pCotEst,pServEst,pPend]).then(function(res){
+    var vb=res[9]||null, pend=vb&&vb.pendientes!=null?vb.pendientes:null, convFoto=vb&&vb.convenios!=null?vb.convenios:null;
+    // Con el bloque congelado, los atrasos van en «Pendiente de meses anteriores» (no como tarjeta del mes ni en la barra).
+    if(pend)items=items.filter(function(i){return i.tipo!=='deuda';});
     var siiInfo=res[6]||{}, cotEst=res[7]||{}, servEst=res[8]||{}, siiF29={};
     Object.keys(siiInfo).forEach(function(k){if(siiInfo[k].total!=null)siiF29[k]=siiInfo[k].total;});
     // 17-12 · Socios (sueldo empresarial) aparte en el reporte al cliente. null → el reporte queda igual que antes.
@@ -1825,13 +1945,17 @@ function _construirDatosReporte(r,antPer){
     if(remu){var ic=items.find(function(i){return i.tipo==='cot';});
       if(ic){var ns=remu.socios.length,nt=remu.trabajadores.n;
         ic.detalle=ns+(ns===1?' socio':' socios')+(nt?' y '+nt+(nt===1?' trabajador':' trabajadores'):'')+' · se pagan en Previred (AFP, salud, cesantía y mutual)';}}
-    // Convenios vigentes: próxima cuota pendiente
-    (res[0]||[]).forEach(function(cv){
+    // Convenios. R6.1: con el bloque congelado en el cierre, TODO desde la foto (cuota, importe, vencimiento, concepto, progreso) = Edge.
+    if(convFoto!=null){GestoorReporte.conveniosFoto(convFoto).forEach(function(x){
+      var fv=x.vencimiento.split('-'), fq=new Date(+fv[0],+fv[1]-1,+fv[2],12), dia=fq.getDate(), mes=MESES_CORTOS_R[fq.getMonth()];
+      items.push({tipo:'conv',titulo:x.titulo,detalle:x.detalle,monto:x.monto,vence:'Vence '+dia+' '+mes,paga:paga,donde:_rpDonde(x.tipo),progreso:x.progreso,_dia:dia,_fecha:fq});
+      fechas.push(_rpF(fq,'Cuota convenio '+(x.tipo||'')));
+    });}
+    // Sin bloque (cierres anteriores a R6): próxima cuota pendiente desde la tabla viva.
+    if(convFoto==null)(res[0]||[]).forEach(function(cv){
       var cs=Array.isArray(cv.cuotas_detalle)?cv.cuotas_detalle:[];
-      // 19-12: la cuota que se paga en el mes del reporte (o la siguiente), nunca una cuota de meses ya pasados.
-      var desde=sig.y+'-'+(sig.m<10?'0':'')+sig.m+'-01';
-      var q=cs.filter(function(x){return x.estado!=='pagada'&&/^\d{4}-\d{2}-\d{2}/.test(String(x.vencimiento||''))&&String(x.vencimiento).slice(0,10)>=desde;})
-        .sort(function(a,b){return String(a.vencimiento).localeCompare(String(b.vencimiento));})[0];if(!q)return;
+      // 19-12: la cuota que se paga en el mes del reporte (o la siguiente), nunca una cuota de meses ya pasados. R5: misma función que la nómina.
+      var q=_rpCuotaDelMes(cv,per);if(!q)return;
       var pag=cs.filter(function(x){return x.estado==='pagada';}).length;
       var fv=String(q.vencimiento).slice(0,10).split('-'), fq=new Date(+fv[0],+fv[1]-1,+fv[2],12), dia=fq.getDate(), mes=MESES_CORTOS_R[fq.getMonth()];
       items.push({tipo:'conv',titulo:'Convenio '+(cv.tipo||'')+' · cuota '+q.numero+' de '+cs.length,detalle:'Deuda de origen: '+(cv.concepto||'')+(cv.periodo_deuda?' · '+cv.periodo_deuda:''),monto:_rpNum(q.monto),vence:'Vence '+dia+' '+mes,paga:paga,donde:_rpDonde(cv.tipo),progreso:{pagadas:pag,total:cs.length},_dia:dia,_fecha:fq});
@@ -1866,13 +1990,22 @@ function _construirDatosReporte(r,antPer){
     var diaVence, fVence=null;
     // 19-12: fechas reales (Date). Transferir a Contadoor = el primer plazo de gestión del mes; para Previred y convenios,
     // el día hábil anterior a su vencimiento. El F29 entra SOLO con su día de gestión configurado (f29GOk).
+    // R6 (21-12): el vencimiento principal es el próximo plazo FUTURO (≥ hoy). Por ítem: su día de gestión si aún no pasa; si pasó la
+    // gestión pero no el plazo legal → hoy; si pasó el plazo legal → el ítem queda VENCIDO (no tiñe el total; se avisa aparte).
+    var hoyD=new Date();hoyD.setHours(12,0,0,0);
+    var _k=function(d){return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();}, hoyK=_k(hoyD);
+    aPagar.forEach(function(i){if(i._fecha&&!isNaN(i._fecha.getTime())&&_k(i._fecha)<hoyK){i.vencida=true;i.vence='Venció '+i._fecha.getDate()+' '+MESES_CORTOS_R[i._fecha.getMonth()];}});
     var candidatos=[];
+    var _cand=function(g,lim){if(lim&&_k(lim)<hoyK)return;if(g&&_k(g)>=hoyK)candidatos.push(g);else if(lim)candidatos.push(new Date(hoyD.getTime()));};
+    var _itm=function(t){return aPagar.find(function(i){return i.tipo===t;})||{};};
     if(modalidad==='contadoor'){
-      if(cot>0)candidatos.push(_rpFechaAnt(sig.y,sig.m,cfg.prevG));
-      if(imp>0&&cfg.f29GOk)candidatos.push(_rpFechaAnt(sig.y,sig.m,cfg.f29G));
-      aPagar.forEach(function(i){if(i.tipo!=='imp'&&i.tipo!=='cot'&&i._fecha)candidatos.push(_rpAntesDe(i._fecha));});
-    }else aPagar.forEach(function(i){if(i._fecha)candidatos.push(i._fecha);});
+      if(cot>0)_cand(_rpFechaAnt(sig.y,sig.m,cfg.prevG),_itm('cot')._fecha);
+      if(imp>0&&cfg.f29GOk)_cand(_rpFechaAnt(sig.y,sig.m,cfg.f29G),_itm('imp')._fecha);
+      aPagar.forEach(function(i){if(i.tipo!=='imp'&&i.tipo!=='cot'&&i._fecha)_cand(_rpAntesDe(i._fecha),i._fecha);});
+    }else aPagar.forEach(function(i){if(i._fecha)_cand(i._fecha,i._fecha);});
     candidatos=candidatos.filter(function(d){return d&&!isNaN(d.getTime());}).sort(function(a,b){return a-b;});
+    // Fechas ya pasadas no se listan como «fechas clave»: los ítems vencidos se avisan con una sola alerta.
+    fechas=fechas.filter(function(f){return !(f._t&&_k(new Date(f._t))<hoyK);});
     if(candidatos.length){fVence=candidatos[0];diaVence=fVence.getDate();}else diaVence=99;
     if(modalidad==='contadoor'&&fVence)fechas.unshift(_rpF(fVence,'Transfiere a Contadoor'));
     // Sin ninguna fecha conocida (p. ej. solo F29 sin calendario del período) no se inventa un vencimiento principal.
@@ -1880,6 +2013,8 @@ function _construirDatosReporte(r,antPer){
     // Fechas clave en orden de calendario (la de transferir va primero).
     if(fechas.length>1){var f0=modalidad==='contadoor'&&fVence?fechas.shift():null;fechas.sort(function(a,b){return (a._t||0)-(b._t||0);});if(f0)fechas.unshift(f0);}
     if(items.some(function(i){return i.atrasado;}))fechas.unshift({dia:'Hoy',mes:'urgente',que:'Obligación atrasada'});
+    var venc=items.filter(function(i){return i.vencida;});
+    if(venc.length)fechas.unshift({dia:'Hoy',mes:'urgente',que:venc.every(function(i){return i.tipo==='conv';})?'Cuota vencida: confirma si se pagó':'Pago vencido: confirma si se pagó'});
     var vistos={};fechas=fechas.filter(function(f){var k=f.dia+f.que;if(vistos[k])return false;vistos[k]=1;return true;}).slice(0,4);
     var hoy0=new Date();hoy0.setHours(12,0,0,0);
     var dias=sinFecha?null:Math.round((new Date(fVence.getFullYear(),fVence.getMonth(),fVence.getDate(),12)-hoy0)/864e5);
@@ -1921,7 +2056,7 @@ function _construirDatosReporte(r,antPer){
         var txt=function(d){return d.getDate()+' de '+MESES[d.getMonth()].toLowerCase();};
         return {diaPostergar:fPost.getDate(),diaCot:fCot.getDate(),horaCot:'13:40',fechaIva:cfg.f29Ok?txt(fI):'',fechaPostergar:txt(fPost),fechaCot:txt(fCot)};
       })(),f29Ok:cfg.f29Ok,f29Estado:f29.estado,f29Motivo:f29.motivo,_completo:(f29.estado==='ok'||f29.estado==='no_aplica'),
-      items:items.filter(function(i){return i.monto>0;}),deuda:null,tip:tip,anexo:anexo,historial:historial,remuneraciones:remu,_avisoSocios:avisoSocios,
+      items:items.filter(function(i){return i.monto>0;}),deuda:null,pendientes:pend,tip:tip,anexo:anexo,historial:historial,remuneraciones:remu,_avisoSocios:avisoSocios,
       analista:analista,asesores:asesores,revisor:revisor,
       _email:c.email||r.clienteEmail||'',_emailAsesor:emailAsesor,_total:totalAct};
   });
@@ -1981,44 +2116,233 @@ function verReporte(id){
     };
   }).catch(function(e){cont.innerHTML='<div style="padding:24px;color:var(--red)">No se pudo armar el reporte: '+hesc(e&&e.message||e)+'</div>';});
 }
-// Envío: arma el HTML, lo envía y registra el envío en la BD. Devuelve una promesa.
-// PR #10A: el envío real está DESACTIVADO hasta el servicio seguro de correos (CORREO-GESTOOR, PR #10B).
-var ENVIO_REPORTE_ACTIVO=false;
-var MSG_ENVIO_PENDIENTE='El envío real del reporte se activa con el servicio seguro de correos (PR #10B). Por ahora solo está disponible la vista previa.';
-function enviarReporteCore(r){
-  // PR #10A no tiene transporte de correo. PR #10B agrega el único transporte válido: CORREO-GESTOOR.
-  return Promise.reject(new Error(MSG_ENVIO_PENDIENTE));
+// ── REPORTE-ENVIO-1 (19-12-2026) · ENVÍO POR CORREO DESDE GESTOOR ──────────────────────────────────────────
+// R2 (delta tras STOP de ChatGPT): el navegador pide el envío SOLO con identificadores (reporte, tipo, versión del cierre que vio)
+// + los datos de la vista previa. El SERVIDOR (Edge `reporte-enviar`) comprueba que las cifras cuadren con el cierre VIGENTE, pone
+// empresa/período/plan desde la base y arma el HTML con su copia versionada de reporte-email.js. La BASE valida permiso (Master o
+// analista contable asignado), versión vigente, destinatarios (SIEMPRE la ficha) y duplicados POR CIERRE.
+// «Enviado» = Microsoft aceptó el correo (Graph 202): no confirma la lectura del cliente.
+// Modo PRUEBA (secreto de la Edge): todo va a info@contadoor.cl y el reporte NO cambia. APAGADO (secreto) = el servidor rechaza todo.
+var ENVIO_REPORTE_ACTIVO=true;
+var MSG_ENVIO_PENDIENTE='El envío del reporte por correo está desactivado. Usa «Registrar envío manual» (PDF + Outlook).';
+function _rpFechaHora(iso){var d=new Date(iso);return isNaN(d)?String(iso||''):d.toLocaleString('es-CL',{timeZone:'America/Santiago',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});}
+// Estado del correo del CIERRE VIGENTE de cada reporte del período: {reporte_id: {cierre_version, enviado_at, ultimo_id, ultimo_estado,
+// ultimo_tipo, ultimo_at, por_conciliar}}. Solo informa los botones: si la RPC falla, {} y la BASE decide al enviar.
+function _rpEnvioEstados(per){
+  if(typeof sbFetch!=='function'||!/^\d{4}-\d{2}$/.test(String(per||'')))return Promise.resolve({});
+  return sbFetch('rpc/reporte_envio_estados',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_periodo:per})})
+    .then(function(r){return r.ok?r.json():[];})
+    .then(function(filas){var m={};(Array.isArray(filas)?filas:[]).forEach(function(x){if(x&&x.reporte_id!=null)m[String(x.reporte_id)]=x;});return m;})
+    .catch(function(){return {};});
+}
+// Datos → JSON simple (fechas a texto, sin funciones): el servidor los revisa y renderiza.
+// R5 (21-12): reporte-email.js arma las fotos del equipo con la base del sitio (en localhost = http://localhost:8765/); la Edge no
+// tiene «location» y usa https://gestoor.contadoor.cl/. Se envía SIEMPRE la base pública para que analista/asesores/revisor cuadren.
+var RP_BASE_FOTOS='https://gestoor.contadoor.cl/';
+function _rpFotoPublica(p){if(p&&typeof p.foto==='string'&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(p.foto))p.foto=RP_BASE_FOTOS+p.foto.replace(/^https?:\/\/[^\/]+\//,'');return p;}
+function _rpDatosParaEnvio(d){
+  var o=JSON.parse(JSON.stringify(d,function(k,v){return v instanceof Date?v.toISOString():v;}));
+  if(o&&typeof o==='object'){_rpFotoPublica(o.analista);_rpFotoPublica(o.revisor);if(Array.isArray(o.asesores))o.asesores.forEach(_rpFotoPublica);}
+  return o;
+}
+// Llama a la Edge. Devuelve SIEMPRE {ok, aviso, prueba, incierto, codigo, mensaje}. Nunca usa la clave anon como Bearer.
+//   ok      = Microsoft aceptó + Gestoor lo registró + (REAL) el reporte quedó marcado → éxito completo (verde).
+//   aviso   = Microsoft aceptó pero algo no quedó registrado/marcado → advertencia (ámbar), NO reenviar, avisar al Master.
+//   incierto= no se sabe si salió (red, Microsoft no respondió, ENVIO_INCIERTO o aceptado sin registro) → detener el envío masivo.
+function _rpLlamarEdgeEnvio(reporteId,tipo,version,datos){
+  var tok=window._gestoorAccessToken;
+  if(!tok)return Promise.resolve({ok:false,codigo:'SIN_SESION',mensaje:'Tu sesión expiró. Vuelve a entrar a Gestoor.'});
+  return fetch(SB_URL+'/functions/v1/reporte-enviar',{
+    method:'POST',
+    headers:{'Authorization':'Bearer '+tok,'apikey':SB_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify({reporte_id:Number(reporteId),tipo:tipo,cierre_version:Number(version),datos:datos})
+  }).then(function(res){
+    return res.json().catch(function(){return {};}).then(function(d){
+      d=d||{};
+      var completo=d.ok===true&&d.aceptado===true&&d.registrado===true;
+      return {ok:completo,aviso:!completo&&d.aceptado===true,prueba:d.modo==='PRUEBA',
+        incierto:d.incierto===true||d.estado==='incierto'||d.codigo==='ENVIO_INCIERTO'||(d.aceptado===true&&d.registrado!==true),
+        codigo:d.codigo||d.discrepancia||null,mensaje:d.mensaje||('No se pudo enviar (HTTP '+res.status+').')};
+    });
+  }).catch(function(err){
+    // La red falló después de pedir el envío: no sabemos si salió → incierto (no reenviar a ciegas).
+    return {ok:false,incierto:true,codigo:'RED',mensaje:'Error de conexión ('+(err&&err.message||err)+'). No sabemos si el correo salió: NO lo reenvíes; el Master revisa «Elementos enviados» de reportes@ y concilia.'};
+  });
+}
+// Arma los datos (los mismos de la vista previa) y pide el envío. Rechaza solo si el reporte no se puede armar (datos incompletos,
+// sin plantilla) — en ese caso NO se llama a la Edge.
+function enviarReporteCore(r,tipo){
+  tipo=tipo==='reenvio'?'reenvio':'envio';
+  if(!ENVIO_REPORTE_ACTIVO)return Promise.reject(new Error(MSG_ENVIO_PENDIENTE));
+  if(!r||!/^\d+$/.test(String(r.id)))return Promise.reject(new Error('El reporte aún no está guardado.'));
+  if(!r.cierreVigente||!(Number(r.cierreVigente.version)>=1))return Promise.reject(new Error('REPORTE_NO_PUBLICADO: ciérralo primero en Contable («🔒 Cerrar reporte»).'));
+  if(typeof GestoorReporte==='undefined')return Promise.reject(new Error('No se cargó el generador del reporte (reporte-email.js). Recarga la página.'));
+  return construirDatosReporte(r).then(function(d){
+    if(!d||!d._completo)throw new Error((d&&d.f29Estado==='inconsistente'?'El F29 no cuadra':'El F29 está pendiente')+(d&&d.f29Motivo?': '+d.f29Motivo:'')+'. El reporte no se envía incompleto.');
+    if(!GestoorReporte.plantilla(d.plan))throw new Error('No hay plantilla para el plan «'+(d.plan||'sin plan')+'». Revisa el plan en la ficha del cliente.');
+    return _rpLlamarEdgeEnvio(r.id,tipo,r.cierreVigente.version,_rpDatosParaEnvio(d));
+  });
 }
 function _rpToast(txt,ok){
   var t=document.createElement('div');
   t.style.cssText='position:fixed;bottom:24px;right:24px;background:'+(ok?'#E7F8F0':'#FAE8E6')+';border:1px solid '+(ok?'#28865B':'#D34433')+';color:'+(ok?'#28865B':'#D34433')+';padding:12px 18px;border-radius:8px;font-size:13px;z-index:9999;max-width:420px';
   t.textContent=txt;document.body.appendChild(t);setTimeout(function(){t.remove();},5000);
 }
-function enviarEmail(){
+function _rpConfirmarEnvio(r,tipo){
+  return confirm((tipo==='reenvio'?'¿REENVIAR':'¿Enviar')+' por correo el reporte de '+formatPer(r.periodo)+' (versión '+r.cierreVigente.version+') a '+(r.clienteNombre||r.rut)+'?\n\n'
+    +'Sale desde reportes@contadoor.cl. El destino lo decide el servidor: el correo de la ficha del cliente (máx. 3).\n'
+    +'Si Gestoor está en modo PRUEBA, el correo llega solo a info@contadoor.cl.');
+}
+function _rpResultadoEnvio(r,tipo,res){
+  if(res.ok){closeVista();_rpToast((res.prueba?'🧪 ':'✅ ')+res.mensaje,true);}
+  else if(res.aviso||res.incierto)alert('⚠️ '+res.mensaje);   // nunca verde si no quedó todo registrado
+  else if(res.codigo==='REPORTE_YA_ENVIADO'&&tipo==='envio'){
+    if(confirm('Esta versión del reporte ya se envió por correo al cliente.\n\n¿Quieres REENVIARLA? (asunto «Reenvío · …»)'))return enviarEmail('reenvio',true);
+  }
+  else _rpToast('❌ No se envió: '+res.mensaje,false);
+  cargarReportesSupabase(r.periodo,function(){renderAll();});
+}
+function enviarEmail(tipo,yaConfirmado){
+  tipo=tipo==='reenvio'?'reenvio':'envio';
   if(!ENVIO_REPORTE_ACTIVO){alert(MSG_ENVIO_PENDIENTE);return;}
   var r=getReportes().find(function(x){return String(x.id)===String(_vistaId);});
   if(!r){alert('Reporte no encontrado.');return;}
-  var est=_estadoSecciones(r);
-  if(!est.completo&&!confirm('Este reporte aún no está completo (RRHH, Contable o Nuestros servicios pendiente). ¿Enviarlo igual?'))return;
-  if(!confirm('¿Enviar el reporte de '+formatPer(r.periodo)+' a '+(r.clienteNombre||r.rut)+'?'))return;
-  enviarReporteCore(r).then(function(d){closeVista();renderAll();_rpToast('✅ Reporte enviado a '+d._email,true);})
+  if(!r.cierreVigente){alert('REPORTE_NO_PUBLICADO: ciérralo primero en Contable («🔒 Cerrar reporte»). Solo se envían reportes cerrados y publicados.');return;}
+  if(r.envioCorreo&&r.envioCorreo.por_conciliar){alert('⚠️ El último envío de este reporte quedó sin confirmar. El Master debe revisar «Elementos enviados» de reportes@ y conciliarlo en «Envíos por resolver» antes de repetirlo.');return;}
+  if(r.envioCorreo&&r.envioCorreo.por_reparar){alert('⚠️ Este reporte YA salió (Microsoft lo aceptó), pero no quedó marcado como enviado. El Master debe repararlo en «Envíos por resolver». No lo reenvíes.');return;}
+  if(!yaConfirmado&&!_rpConfirmarEnvio(r,tipo))return;
+  _rpToast('⏳ Enviando el reporte de '+(r.clienteNombre||r.rut)+'…',true);
+  return enviarReporteCore(r,tipo).then(function(res){return _rpResultadoEnvio(r,tipo,res);})
     .catch(function(e){_rpToast('❌ No se envió: '+(e&&e.message||e),false);});
 }
+// R3 · «Envíos por resolver» (SOLO Master): TODOS los intentos pendientes, de cualquier mes, versión del cierre o modo (PRUEBA/REAL),
+// desde public.reporte_envio_pendientes(). Dos acciones distintas:
+//   · CONCILIAR (no se sabe si el correo salió): revisar «Elementos enviados» de reportes@ y registrar SALIÓ / NO SALIÓ (reporte_envio_conciliar).
+//   · REPARAR (salió, pero el reporte no quedó marcado): reintentar la marca o dejar constancia de que ya no aplica (reporte_envio_reparar).
+// Nada se reenvía desde aquí. Cada acción exige una nota y queda quién y cuándo.
+var _rpPendientesN=null;
+function _rpLeerPendientes(){
+  return sbFetch('rpc/reporte_envio_pendientes',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+    .then(function(x){if(!x.ok)throw new Error('HTTP '+x.status);return x.json();});
+}
+function _rpContarPendientes(){
+  var b=document.getElementById('btnEnviosPorResolver');
+  if(!b||getUsuario().esMaster!==true||typeof sbFetch!=='function')return;
+  _rpLeerPendientes().then(function(f){
+    _rpPendientesN=Array.isArray(f)?f.length:null;
+    b.style.display=_rpPendientesN?'':'none';
+    var n=document.getElementById('nEnviosPorResolver');if(n)n.textContent=_rpPendientesN?'('+_rpPendientesN+')':'';
+  }).catch(function(){b.style.display='';var n=document.getElementById('nEnviosPorResolver');if(n)n.textContent='(?)';});
+}
+function abrirEnviosPorResolver(){
+  if(getUsuario().esMaster!==true){alert('Solo el Master resuelve envíos pendientes.');return;}
+  var prev=document.getElementById('rpPendientesModal');if(prev)prev.remove();
+  var m=document.createElement('div');m.id='rpPendientesModal';
+  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9998;display:flex;align-items:flex-start;justify-content:center;padding:60px 16px;overflow:auto';
+  m.innerHTML='<div style="background:var(--bg2,#1c1224);color:var(--tx,#fff);border:1px solid var(--bd,#3a2a44);border-radius:12px;max-width:860px;width:100%;padding:18px 20px">'
+    +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:16px">⚠️ Envíos por resolver</b>'
+    +'<button class="g-btn sm" data-x="cerrar">Cerrar</button></div>'
+    +'<div style="font-size:12px;opacity:.8;margin-bottom:12px"><b>Conciliar</b> = no se sabe si el correo salió: revisa «Elementos enviados» de reportes@contadoor.cl. '
+    +'<b>Reparar</b> = el correo salió, pero el reporte no quedó marcado como enviado. Nada se reenvía desde aquí.</div>'
+    +'<div id="rpPendientesLista">⏳ Cargando…</div></div>';
+  document.body.appendChild(m);
+  m.addEventListener('click',function(e){
+    var t=e.target.closest('[data-x]');if(!t)return;
+    var x=t.getAttribute('data-x');
+    if(x==='cerrar'){m.remove();return;}
+    var id=Number(t.getAttribute('data-id'));
+    if(x==='conciliar')_rpConciliarEnvio(id,t.getAttribute('data-txt'));
+    else if(x==='reparar')_rpRepararEnvio(id,t.getAttribute('data-txt'));
+  });
+  _rpPintarPendientes();
+}
+function _rpPintarPendientes(){
+  var box=document.getElementById('rpPendientesLista');if(!box)return;
+  _rpLeerPendientes().then(function(f){
+    f=Array.isArray(f)?f:[];
+    if(!f.length){box.innerHTML='<div style="padding:12px;opacity:.8">✅ No hay envíos por resolver.</div>';return;}
+    box.innerHTML='<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;opacity:.75">'
+      +'<th style="padding:6px">Cliente</th><th>Período</th><th>Versión</th><th>Modo</th><th>Intento</th><th>Qué pasó</th><th></th></tr></thead><tbody>'
+      +f.map(function(p){
+        var txt=(p.cliente||'')+' · '+formatPer(p.periodo)+' · v'+p.cierre_version+' · '+p.modo+' · '+_rpFechaHora(p.creado_at);
+        var que=p.accion==='reparar'
+          ?'Salió, pero el reporte no quedó marcado'+(p.estado_reporte_error?' ('+hesc(p.estado_reporte_error)+')':'')
+          :(p.estado==='enviando'?'Sin respuesta (más de 10 min)':'No se sabe si salió')+(p.error_codigo?' ('+hesc(p.error_codigo)+')':'')+(p.preparado?'':' · nunca se preparó: no salió');
+        return '<tr style="border-top:1px solid var(--bd,#3a2a44)"><td style="padding:6px">'+hesc(p.cliente||'')+'</td><td>'+hesc(formatPer(p.periodo))+'</td>'
+          +'<td>v'+hesc(String(p.cierre_version))+(p.cierre_vigente?'':' <span title="Ese cierre ya fue reabierto: hay una versión más nueva" style="opacity:.7">(anterior)</span>')+'</td>'
+          +'<td>'+hesc(p.modo)+'</td><td>'+hesc(_rpFechaHora(p.creado_at))+'</td><td>'+que+'</td>'
+          +'<td><button class="g-btn sm" data-x="'+(p.accion==='reparar'?'reparar':'conciliar')+'" data-id="'+Number(p.envio_id)+'" data-txt="'+hesc(txt)+'">'
+          +(p.accion==='reparar'?'Reparar':'Conciliar')+'</button></td></tr>';
+      }).join('')+'</tbody></table>';
+  }).catch(function(e){box.innerHTML='<div style="padding:12px;color:#D34433">No se pudo leer la lista: '+hesc(e&&e.message||e)+'</div>';});
+}
+function _rpNota(txtPorDefecto){
+  var nota=prompt('Nota (mínimo 10 caracteres): qué revisaste.',txtPorDefecto);
+  if(nota===null)return null;
+  nota=String(nota).trim();
+  if(nota.length<10||nota.length>500){alert('La nota debe tener entre 10 y 500 caracteres.');return null;}
+  return nota;
+}
+var _rpUltimoPeriodo=null;   // período que muestra el Panel (el último cargado)
+function _rpTrasResolver(){_rpPintarPendientes();if(_rpUltimoPeriodo)cargarReportesSupabase(_rpUltimoPeriodo,function(){renderAll();});else _rpContarPendientes();}
+function _rpRpc(fn,body){
+  return sbFetch('rpc/'+fn,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    .then(function(x){return x.json().catch(function(){return {};}).then(function(j){if(!x.ok)throw new Error((j&&j.message)||('HTTP '+x.status));return j;});});
+}
+// CONCILIAR el transporte (no se sabe si salió).
+function _rpConciliarEnvio(envioId,txt){
+  var sal=prompt('Conciliar: '+txt+'\n\n1) Abre «Elementos enviados» del buzón reportes@contadoor.cl y busca ese correo.\n2) Escribe SALIO si está ahí, o NO SALIO si no está.','');
+  if(sal===null)return;
+  var v=String(sal).trim().toUpperCase().replace('Ó','O');
+  var res=v==='SALIO'?'salio':(v==='NO SALIO'||v==='NO_SALIO')?'no_salio':null;
+  if(!res){alert('Respuesta no válida: escribe SALIO o NO SALIO.');return;}
+  var nota=_rpNota('Revisé Elementos enviados de reportes@: ');if(!nota)return;
+  _rpRpc('reporte_envio_conciliar',{p_envio_id:envioId,p_resultado:res,p_nota:nota}).then(function(j){
+    if(res==='no_salio')_rpToast('✅ Conciliado: no salió. Ya se puede volver a enviar.',true);
+    else if(j.estado_reporte)_rpToast('✅ Conciliado: salió. Reporte marcado como enviado.',true);
+    else _rpToast('⚠️ Conciliado: salió, pero el reporte no se marcó ('+(j.estado_reporte_error||'?')+'). Queda en la lista para REPARAR.',false);
+  }).catch(function(err){_rpToast('❌ No se pudo conciliar: '+(err&&err.message||err),false);}).then(_rpTrasResolver);
+}
+// REPARAR la actualización del reporte (el correo ya salió).
+function _rpRepararEnvio(envioId,txt){
+  if(!confirm('Reparar: '+txt+'\n\nEl correo YA salió. Se intentará marcar el reporte como enviado.\nSi esa versión del cierre ya no es la vigente, solo queda registrado que no aplica (la versión nueva se envía aparte).\n\n¿Continuar?'))return;
+  var nota=_rpNota('Revisé el envío: el correo salió; ');if(!nota)return;
+  _rpRpc('reporte_envio_reparar',{p_envio_id:envioId,p_nota:nota}).then(function(j){
+    _rpToast(j.reparacion==='actualizado'?'✅ Reparado: reporte marcado como enviado.':'✅ Registrado: no aplica ('+(j.motivo||'?')+'). Si corresponde, envía la versión vigente.',true);
+  }).catch(function(err){_rpToast('❌ No se pudo reparar: '+(err&&err.message||err),false);}).then(_rpTrasResolver);
+}
+// Envío masivo: SECUENCIAL (uno por uno), solo reportes publicados, sin correo enviado de su versión vigente y sin envíos por conciliar.
+// Los ya enviados se omiten (no se reenvían en masa). Se DETIENE ante cualquier envío incierto o aceptado sin registrar.
 function enviarSeleccionados(){
   if(!ENVIO_REPORTE_ACTIVO){alert(MSG_ENVIO_PENDIENTE);return;}
   var ids=Array.from(document.querySelectorAll('.nomina-chk:checked')).map(function(c){return c.getAttribute('data-id');});
   if(!ids.length){alert('Selecciona al menos un cliente en la nómina.');return;}
   var reps=getReportes().filter(function(r){return ids.indexOf(String(r.id))>=0;});
-  var listos=reps.filter(function(r){return _estadoSecciones(r).listo;});
-  var noListos=reps.length-listos.length;
-  if(!listos.length){alert('Ninguno de los seleccionados está listo para enviar (o ya fue enviado).');return;}
-  if(!confirm('Se enviarán '+listos.length+' reporte(s).'+(noListos?'\n'+noListos+' seleccionado(s) no están listos o ya se enviaron y se omitirán.':'')+'\n\n¿Continuar?'))return;
-  var ok=0, errores=[];
+  var env=function(r){return r.envioCorreo||{};};
+  var listos=reps.filter(function(r){return r.cierreVigente&&!env(r).enviado_at&&!env(r).por_conciliar;});
+  var sinPub=reps.filter(function(r){return !r.cierreVigente;}).length, yaEnv=reps.filter(function(r){return r.cierreVigente&&env(r).enviado_at;}).length;
+  var porConc=reps.filter(function(r){return r.cierreVigente&&!env(r).enviado_at&&env(r).por_conciliar;}).length;
+  var omit=(sinPub?'\n• '+sinPub+' sin cerrar/publicar en Contable.':'')+(yaEnv?'\n• '+yaEnv+' ya enviado(s): usa «Reenviar» en la fila.':'')+(porConc?'\n• '+porConc+' con un envío sin confirmar (el Master concilia).':'');
+  if(!listos.length){alert('Ninguno de los seleccionados se puede enviar.'+omit);return;}
+  if(!confirm('Se enviarán por correo '+listos.length+' reporte(s), uno por uno, desde reportes@contadoor.cl.\n'
+    +'El destino de cada uno lo decide el servidor (correo de la ficha del cliente). En modo PRUEBA todo va a info@contadoor.cl.'
+    +(omit?'\n\nSe omiten:'+omit:'')+'\n\n¿Continuar?'))return;
+  var ok=0, prueba=0, errores=[], detenido=null;
   listos.reduce(function(p,r){return p.then(function(){
-    return enviarReporteCore(r).then(function(){ok++;}).catch(function(e){errores.push((r.clienteNombre||r.rut)+': '+(e&&e.message||e));});
+    if(detenido)return;
+    var nom=r.clienteNombre||r.rut;
+    return enviarReporteCore(r,'envio').then(function(res){
+      if(res.ok){ok++;if(res.prueba)prueba++;}
+      else if(res.incierto||res.aviso){detenido=nom+': '+res.mensaje;}
+      else errores.push(nom+': '+res.mensaje);
+    }).catch(function(e){errores.push(nom+': '+(e&&e.message||e));});
   });},Promise.resolve()).then(function(){
-    renderAll();
-    alert('✅ Enviados: '+ok+(errores.length?'\n\n❌ No enviados ('+errores.length+'):\n• '+errores.join('\n• '):''));
+    var per=listos[0]&&listos[0].periodo;
+    if(per)cargarReportesSupabase(per,function(){renderAll();});else renderAll();
+    alert((prueba?'🧪 MODO PRUEBA: los correos fueron SOLO a info@contadoor.cl (no a los clientes).\n\n':'')
+      +'✅ Enviados — aceptados por Microsoft y registrados: '+ok+' de '+listos.length
+      +(errores.length?'\n\n❌ No enviados ('+errores.length+'):\n• '+errores.join('\n• '):'')
+      +(detenido?'\n\n⚠️ Se DETUVO el envío (no se siguió con los demás): '+detenido:''));
   });
 }
 
