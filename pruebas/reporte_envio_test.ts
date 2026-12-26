@@ -296,7 +296,7 @@ res('R6 vencimiento: el principal solo toma plazos ≥ hoy y los vencidos se avi
 // Si cambia reporte-email.js, hay que regenerar esa copia (generar_fuente.ts) y actualizar este md5 en el mismo cambio.
 { const { createHash } = await import('node:crypto');
   const md5 = createHash('md5').update(Deno.readFileSync(new URL('reporte-email.js', RAIZ))).digest('hex');
-  res('reporte-email.js = copia versionada del backend (md5 0f27a753…)', md5 === '0f27a753ff6dc438172c1ddeed457e91', md5); }
+  res('reporte-email.js = copia versionada del backend (md5 d5a3ecdb…)', md5 === 'd5a3ecdbb8e030a48dbdb02c45a2bf32', md5); }
 res('El panel ya no manda HTML a la Edge', !/reporte_id:Number\(reporteId\),tipo:tipo,html:html/.test(panel));
 res('Botones de envío ya no dicen «Se activa con el servicio seguro de correos»', !/Se activa con el servicio seguro de correos/.test(panel));
 

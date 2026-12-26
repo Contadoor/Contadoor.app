@@ -1846,6 +1846,14 @@ function _rpFechaAnt(y,m,d){var GV=window.GestoorVencimientos;return GV?GV.habil
 function _rpFechaSig(y,m,d){var GV=window.GestoorVencimientos;return GV?GV.habilSiguiente(y,m,d):new Date(y,m-1,d,12);}
 function _rpAntesDe(f){var GV=window.GestoorVencimientos;if(GV)return GV.habilAntesDe(f);var d=new Date(f.getFullYear(),f.getMonth(),f.getDate()-1,12);return d;}
 function _rpF(d,que){return{dia:d.getDate(),mes:MESES_CORTOS_R[d.getMonth()],que:que,_t:d.getTime()};}
+// R7-01: totales de Previred guardados en el reporte, con los nombres de la base (los mismos que recibe la Edge).
+function _rpAgregadosCot(r){return {afp:r.afp,salud:r.salud,ces_trab:r.cesTrab,ces_emp:r.cesEmp,sis:r.sis,mutual:r.mutual,apv:r.apv,cap_ind:r.capInd,exp_vida:r.expVida,rent_prot:r.rentProt};}
+// R7-02: factura congelada o emitida de los meses anteriores. Si la lectura falla → se detiene el armado (no se recalcula en silencio).
+function _rpServiciosHistorial(c,periodos){
+  if(!(c&&c.id)||!periodos.length)return Promise.resolve({});
+  return sbFetch('rpc/reporte_servicios_historial',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_cliente_id:Number(c.id),p_periodos:periodos})})
+    .then(function(x){if(!x.ok)throw new Error('No se pudieron leer las facturas de los meses anteriores (HTTP '+x.status+'). Vuelve a intentar.');return x.json();}).then(function(j){return j||{};});
+}
 function _construirDatosReporte(r,antPer){
   var c=getClientes().find(function(x){return x.rut===r.rut;})||{};
   var per=_rpPerDash(r.periodo), cfg=_rpPeriodoConfig(per), sig=_rpMesSig(per), mc=MESES_CORTOS_R[sig.m-1];
@@ -1857,9 +1865,7 @@ function _construirDatosReporte(r,antPer){
     var fPrev=_rpFechaAnt(sig.y,sig.m,cfg.prevL);
     items.push({tipo:'cot',titulo:'Cotizaciones previsionales',detalle:GestoorReporte.detalleCotizaciones(null,r.nTrab),monto:cot,vence:'Vence '+fPrev.getDate()+' '+MESES_CORTOS_R[fPrev.getMonth()],paga:paga,donde:'Previred',postergable:true,_dia:fPrev.getDate(),_fecha:fPrev});
     fechas.push(_rpF(fPrev,'Cotizaciones en Previred'));
-    var fc=[{c:'AFP',v:_rpNum(r.afp)},{c:'Salud',v:_rpNum(r.salud)},{c:'Seguro de cesantía (trabajador)',v:_rpNum(r.cesTrab)},{c:'Seguro de cesantía (empleador)',v:_rpNum(r.cesEmp)},{c:'SIS',v:_rpNum(r.sis)},{c:'Mutual',v:_rpNum(r.mutual)},{c:'APV',v:_rpNum(r.apv)},{c:'Cuenta individual (empleador)',v:_rpNum(r.capInd)},{c:'Expectativa de vida',v:_rpNum(r.expVida)},{c:'Rentabilidad protegida',v:_rpNum(r.rentProt)}].filter(function(f){return f.v>0;});
-    fc.push({c:'Total a pagar en Previred',v:cot,total:true});
-    anexo.push({icono:'👥',titulo:'Cotizaciones · Previred',color:'#FFD24D',filas:fc});
+    anexo.push({icono:'👥',titulo:'Cotizaciones · Previred',color:'#FFD24D',filas:GestoorReporte.filasCotizaciones(_rpAgregadosCot(r),cot,null)});
   }
   // Impuestos F29 (Contable)
   var f29=_rpF29(r,_rpAntDe(r,antPer));
@@ -1939,7 +1945,7 @@ function _construirDatosReporte(r,antPer){
       // generador los valida estricto y, si algo no cuadra, la vista previa muestra el error (no se dibuja un bloque inválido).
       return dd&&typeof dd==='object'?{pendientes:dd.pendientes!=null?dd.pendientes:null,convenios:dd.convenios!=null?dd.convenios:null,servicios:dd.servicios!=null?dd.servicios:null}:null;})
     .catch(function(){return null;}):Promise.resolve(null);
-  return Promise.all([pConv,pHist,pLib,pYear,pHistRem,pSocios,pSii,pCotEst,pServEst,pPend]).then(function(res){
+  return Promise.all([pConv,pHist,pLib,pYear,pHistRem,pSocios,pSii,pCotEst,pServEst,pPend,_rpServiciosHistorial(c,pAnt)]).then(function(res){
     var vb=res[9]||null, pend=vb&&vb.pendientes!=null?vb.pendientes:null, convFoto=vb&&vb.convenios!=null?vb.convenios:null;
     // Con el bloque congelado, los atrasos van en «Pendiente de meses anteriores» (no como tarjeta del mes ni en la barra).
     if(pend)items=items.filter(function(i){return i.tipo!=='deuda';});
@@ -1947,14 +1953,11 @@ function _construirDatosReporte(r,antPer){
     Object.keys(siiInfo).forEach(function(k){if(siiInfo[k].total!=null)siiF29[k]=siiInfo[k].total;});
     // 17-12 · Socios (sueldo empresarial) aparte en el reporte al cliente. null → el reporte queda igual que antes.
     var remu=res[5]&&res[5].sep||null, avisoSocios=res[5]&&res[5].aviso||'';
-    if(remu){var ic=items.find(function(i){return i.tipo==='cot';});
-      if(ic){var ns=remu.socios.length,nt=remu.trabajadores.n;
-        ic.detalle=ns+(ns===1?' dueño':' dueños')+(nt?' y '+nt+(nt===1?' trabajador':' trabajadores'):'')+' · se pagan en Previred (AFP, salud, cesantía y mutual)';}}
     // R7: con el libro cuadrado al peso, cantidad y monto de dueños y trabajadores, y la asignación familiar en el detalle (= Edge).
     var kot=res[5]&&res[5].cot||null;
     if(kot){var ik=items.find(function(i){return i.tipo==='cot';}), ak=anexo.find(function(a){return a.titulo==='Cotizaciones · Previred';});
       if(ik)ik.detalle=GestoorReporte.detalleCotizaciones(kot,r.nTrab);
-      if(ak)ak.filas=GestoorReporte.filasCotizaciones(ak.filas.filter(function(f){return !f.total;}),cot,kot);}
+      if(ak)ak.filas=GestoorReporte.filasCotizaciones(_rpAgregadosCot(r),cot,kot);}
     // R7: factura del período emitida → «Nuestros servicios» = la factura (foto del cierre), no el recálculo con la ficha.
     var fac=GestoorReporte.serviciosFactura(vb&&vb.servicios);
     if(fac){
@@ -1981,19 +1984,20 @@ function _construirDatosReporte(r,antPer){
       fechas.push(_rpF(fq,'Cuota convenio '+(cv.tipo||'')));
     });
     // Historial y comparación con el mes anterior
-    // Meses pasados: se usa el monto de Nuestros servicios GUARDADO en ese período (hon_total), no se recalcula con la ficha actual.
+    // Meses pasados (R7-02): factura del cierre → factura emitida → monto guardado → ficha actual, marcada «≈» (serviciosMes).
     // F29 histórico: derivado de las piezas GUARDADAS de ese mismo período (+ remanente de su mes previo), nunca de la ficha actual.
     // Mes con F29 pendiente/inconsistente o lectura fallida → el mes queda "sin datos" (no se muestra un total incompleto).
     var histRows=res[1];
     var hist=(histRows||[]).filter(function(h){return pAnt.indexOf(_rpPerDash(h.periodo))>=0;}).map(function(h){
       var hp=_rpPerDash(h.periodo);
       var fh=_rpF29(h,_rpAntInfo((res[4]||[])[pAnt.indexOf(hp)]));
-      var guardado=_rpNum(h.honTotal),s=guardado>0?null:calcularServicios(h);
+      var sm=GestoorReporte.serviciosMes((res[10]||{})[hp],_rpNum(h.honTotal),function(){var s=calcularServicios(h);return s.ok?s.total:0;});
+      if(sm.error)throw new Error('La factura de '+hp+' tiene datos inválidos ('+sm.error+'): avisa a soporte.');
       var okH=fh.estado==='ok'||fh.estado==='no_aplica';
-      var servH=guardado>0?guardado:(s.ok?s.total:0);
-      if(okH)return{per:hp,cot:_rpNum(h.totalCot),imp:fh.estado==='ok'?fh.aPagarAhora:0,serv:servH};
+      var servH=sm.monto;
+      if(okH)return{per:hp,cot:_rpNum(h.totalCot),imp:fh.estado==='ok'?fh.aPagarAhora:0,serv:servH,ref:sm.ref};
       // F29 incompleto en Gestoor → el declarado en el SII (si Cartapra lo trae); si no, «sin datos» como antes.
-      if(siiF29[hp]!=null)return{per:hp,cot:_rpNum(h.totalCot),imp:siiF29[hp],serv:servH,sii:true};
+      if(siiF29[hp]!=null)return{per:hp,cot:_rpNum(h.totalCot),imp:siiF29[hp],serv:servH,ref:sm.ref,sii:true};
       return{per:hp,cot:0,imp:0,serv:0,incompleto:true};
     });
     // Meses sin reporte en Gestoor: solo el F29 del SII.
@@ -2001,7 +2005,7 @@ function _construirDatosReporte(r,antPer){
     var ant=hist.find(function(h){return h.per===pAnt[0]&&!h.incompleto;});
     if(ant)items.forEach(function(i){var b=i.tipo==='cot'?ant.cot:i.tipo==='imp'?ant.imp:null;if(b)i.delta=(i.monto-b)/b;});
     var totalAct=items.reduce(function(s,i){return s+i.monto;},0);
-    var historial=pAnt.slice().reverse().map(function(p){var h=hist.find(function(x){return x.per===p;})||{cot:0,imp:0,serv:0};var m=+p.split('-')[1];return{conDatos:!!(h.per&&!h.incompleto),estado:_rpEstadoMes(siiInfo[p],cotEst[p],servEst[p],h),mes:MESES_CORTOS_R[m-1]+' '+p.slice(2,4),cot:h.cot,imp:h.imp,serv:h.serv,otros:0,total:h.cot+h.imp+h.serv};});
+    var historial=pAnt.slice().reverse().map(function(p){var h=hist.find(function(x){return x.per===p;})||{cot:0,imp:0,serv:0};var m=+p.split('-')[1];var fila={conDatos:!!(h.per&&!h.incompleto),estado:_rpEstadoMes(siiInfo[p],cotEst[p],servEst[p],h),mes:MESES_CORTOS_R[m-1]+' '+p.slice(2,4),cot:h.cot,imp:h.imp,serv:h.serv,otros:0,total:h.cot+h.imp+h.serv};if(h.ref)fila.servRef=true;return fila;});
     var ma=+per.split('-')[1];
     historial.push({estado:{t:'Por pagar',c:'mor'},mes:MESES_CORTOS_R[ma-1]+' '+per.slice(2,4),actual:true,cot:cot,imp:imp,serv:(sv.ok?sv.total:0),otros:Math.max(0,totalAct-cot-imp-(sv.ok?sv.total:0)),total:totalAct});
     // Fechas clave y vencimiento principal
@@ -2099,8 +2103,11 @@ function _rpCargarSocios(r,cot){
       if(hay&&!sep)return {sep:null,cot:null,aviso:'dueños no incluidos: el libro guardado ('+filas.length+') no cuadra con los trabajadores del reporte ('+(Number(r.nTrab)||0)+')'};
       // R7: avisos internos (solo en la vista previa). Sin tipo de contrato no se puede separar a los dueños.
       var sinC=filas.filter(function(t){return !String(t.contrato||'').trim();}).length;
-      return {sep:sep,cot:kot,aviso:!filas.length?'':sinC?'dueños sin separar: '+sinC+' de '+filas.length+' personas vienen sin tipo de contrato en el libro (RR. HH. debe cargarlo con la columna CONTRATO)'
-        :!kot?'el detalle por persona del libro no suma el total de cotizaciones: el reporte va sin el reparto':''};
+      var av=[];
+      if(filas.length&&sinC)av.push('dueños sin separar: '+sinC+' de '+filas.length+' personas vienen sin tipo de contrato en el libro (RR. HH. debe cargarlo con la columna CONTRATO)');
+      if(filas.length&&!kot)av.push('el detalle por persona del libro no suma el total de cotizaciones: el reporte va sin el reparto');
+      var ac=GestoorReporte.avisoCotizaciones(_rpAgregadosCot(r),cot,kot); if(ac)av.push(ac);
+      return {sep:kot&&kot.separable?sep:null,cot:kot,aviso:av.join(' · ')};
     })
     .catch(function(){return {sep:null,aviso:'no se pudo leer el detalle de los dueños; el reporte va sin esa sección'};});
 }
