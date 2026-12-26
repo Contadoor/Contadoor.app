@@ -69,6 +69,7 @@
     if (o.tipo_obligacion === 'f29') return 'impuestos';
     if (o.tipo_obligacion === 'cotizaciones') return 'cotizaciones';
     if (o.tipo_obligacion === 'servicio_contadoor') return 'servicios';
+    if (o.tipo_obligacion === 'convenio') return 'convenios';   // CONV-CUOTAS-1
     return /convenio|pie inicial|cuota|tgr/i.test(o.concepto || '') ? 'convenios' : 'extras';
   }
   function etiquetaOb(o, id) {
@@ -230,6 +231,6 @@
   }
 
   raiz.ConcilDetalle = { cargar: cargar, html: html, estilos: estilos, totalesPorCategoria: totalesPorCategoria, balance: balance,
-    CATEGORIAS: CATEGORIAS, categoriaManual: categoriaManual, humanizar: humanizar, mesTxt: mesTxt, pesos: pesos, esc: esc, icono: icono };
+    CATEGORIAS: CATEGORIAS, categoriaManual: categoriaManual, categoriaOb: categoriaOb, humanizar: humanizar, mesTxt: mesTxt, pesos: pesos, esc: esc, icono: icono };
   if (typeof module !== 'undefined' && module.exports) module.exports = raiz.ConcilDetalle;   // pruebas con node
 })(typeof window !== 'undefined' ? window : globalThis);

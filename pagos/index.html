@@ -60,6 +60,11 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);display:flex;m
 .fl{font-size:9.5px;font-weight:700;color:var(--tm);text-transform:uppercase;letter-spacing:.7px;}
 .fb{padding:4px 12px;border-radius:20px;font-size:11px;font-weight:500;cursor:pointer;border:1px solid var(--bdr);background:var(--sur);color:var(--t2);}
 .fb.on{background:var(--pagos);color:#fff;border-color:var(--pagos);}
+.tipos{margin-top:-6px;}
+.tipos .fb{display:inline-flex;align-items:center;gap:4px;}
+.tipos .fb.on{background:var(--pagos);color:#fff;border-color:var(--pagos);}
+.tipos .fb .cnt{background:rgba(146,72,147,.16);color:inherit;}
+.tipos .fb.on .cnt{background:rgba(255,255,255,.25);}
 .fb .cnt{background:rgba(255,255,255,.25);border-radius:10px;padding:0 5px;font-size:9px;font-weight:700;margin-left:3px;}
 
 /* BANNER TRANSFERIDOS */
@@ -230,6 +235,14 @@ tr:hover td{background:#f0fdff;}
       <select id="selectPeriodo" onchange="if(_vista==='hist')cargar();" style="padding:4px 8px;border-radius:7px;border:1px solid var(--bdr);font-size:11px"></select>
     </div>
 
+    <div class="filtros tipos" id="filtroTipos">
+      <span class="fl">Tipo:</span>
+      <button class="fb on" data-t="todos" onclick="setTipo('todos')">Todos <span class="cnt" id="ct-todos">0</span></button>
+      <button class="fb" data-t="mensual" onclick="setTipo('mensual')" title="IVA (F29) y cotizaciones: siguen el flujo normal del trabajo mensual">🗓️ Proceso mensual (IVA y cotizaciones) <span class="cnt" id="ct-mensual">0</span></button>
+      <button class="fb" data-t="finiquito" onclick="setTipo('finiquito')">📄 Finiquitos <span class="cnt" id="ct-finiquito">0</span></button>
+      <button class="fb" data-t="otros" onclick="setTipo('otros')">📦 Otros <span class="cnt" id="ct-otros">0</span></button>
+    </div>
+
     <div class="info-box" id="soloLectura" style="display:none">👀 Puedes ver las obligaciones, pero <strong>solo Luciano aprueba, rechaza o anula</strong>.</div>
     <div class="info-box" id="avisoLocal" style="display:none"></div>
 
@@ -277,6 +290,7 @@ tr:hover td{background:#f0fdff;}
 <script src="../supabase.js"></script>
 <script src="../assets/equipo.js?v=20261221"></script>
 <script src="../assets/comprobantes.js"></script>
+<script src="../assets/convenio-pasos.js?v=2026122202"></script><!-- CONV-CUOTAS-1 -->
 <script>
 // ═══ APR-1 · Aprobaciones conectada a obligaciones_pago ═══════════════════════
 // Lee public.obligaciones_pago (la RLS decide qué ve cada uno) y cambia estados SOLO con la RPC
@@ -288,7 +302,7 @@ var ESTADOS={
   aprobada:{l:'Aprobada',c:'eb-ok'},rechazada:{l:'Rechazada',c:'eb-mal'},finalizada:{l:'Finalizada',c:'eb-ok'},anulada:{l:'Anulada',c:'eb-gris'}
 };
 function porAutorizar(o){return o.origen_fondos==='contadoor'&&o.estado==='pendiente_fondos'&&!o.fondos_autorizados_at;}
-var ACC_TXT={autorizar_fondos:'Autorizó usar plata de Contadoor',iniciar_ejecucion:'Registró el pago',comprobante:'Subió comprobante',enviar_aprobacion:'Envió a aprobación',aprobar:'Aprobó',rechazar:'Rechazó',corregir:'Volvió a corregir',finalizar:'Finalizó',anular:'Anuló'};
+var ACC_TXT={crear_cuota_convenio:'Se creó la cuota del convenio',autorizar_fondos:'Autorizó usar plata de Contadoor',iniciar_ejecucion:'Registró el pago',comprobante:'Subió comprobante',enviar_aprobacion:'Envió a aprobación',aprobar:'Aprobó',rechazar:'Rechazó',corregir:'Volvió a corregir',finalizar:'Finalizó',anular:'Anuló'};
 var _obs=[],_clientes=[],_vista='extra',_cargaSeq=0,_ocupado=false,_motivo=null;
 function hesc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function ff(n){return '$'+Math.round(Number(n)||0).toLocaleString('es-CL');}
@@ -356,9 +370,34 @@ function renderStats(){
   document.getElementById('cnt-extra').textContent=ex.length;document.getElementById('cnt-mensual').textContent=me.length;
   document.getElementById('cnt-proceso').textContent=_obs.length+(_parcial?'+':'');
 }
+// 24-12 · Separar por tipo. Convenios = cuotas TGR + pie inicial; Finiquitos = concepto «Finiquito · …».
+var _tipo='todos',TIPO_NOMBRE={todos:'',finiquito:'Finiquitos',mensual:'Proceso mensual',otros:'Otros'};
+function tipoGrupo(o){
+  var c=String(o.concepto||'').toLowerCase().trim();
+  if(o.tipo_obligacion==='convenio') return 'convenio';
+  if(c.indexOf('finiquito')===0) return 'finiquito';
+  if(o.tipo_obligacion==='f29'||o.tipo_obligacion==='cotizaciones'||esMensual(o)) return 'mensual';
+  return 'otros';
+}
+function setTipo(t){
+  _tipo=TIPO_NOMBRE.hasOwnProperty(t)?t:'todos';
+  document.querySelectorAll('#filtroTipos .fb').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-t')===_tipo);});
+  renderTabla();
+}
+function contarTipos(arr){
+  var n={todos:arr.length,finiquito:0,mensual:0,otros:0};
+  arr.forEach(function(o){var g=tipoGrupo(o);if(g in n)n[g]++;});
+  Object.keys(n).forEach(function(k){var el=document.getElementById('ct-'+k);if(el)el.textContent=n[k];});
+}
 function filasVista(){
+  var base=filasVistaSinTipo();contarTipos(base);
+  return _tipo==='todos'?base:base.filter(function(o){return tipoGrupo(o)===_tipo;});
+}
+function filasVistaSinTipo(){
   var q=(document.getElementById('searchQ').value||'').trim().toLowerCase();
   return _obs.filter(function(o){
+    // 24-12 · Las cuotas de convenio se siguen en Convenios; aquí solo aparecen cuando le toca al Master.
+    if(o.tipo_obligacion==='convenio'&&['pendiente_aprobacion','aprobada','rechazada'].indexOf(o.estado)<0) return false;
     if(_vista==='autorizar'&&!porAutorizar(o)) return false;
     if(_vista==='extra'&&!(o.estado==='pendiente_aprobacion'&&!esMensual(o))) return false;
     if(_vista==='mensual'&&!(o.estado==='pendiente_aprobacion'&&esMensual(o))) return false;
@@ -369,7 +408,7 @@ function filasVista(){
 var TITULOS={autorizar:'Por autorizar · Plata de Contadoor',extra:'Por aprobar · Extraordinarios',mensual:'Por aprobar · Proceso mensual',proceso:'Todas en proceso',hist:'Historial'};
 function renderTabla(){
   var arr=filasVista(),hoy=hoyChile(),apr=esAprobador();
-  document.getElementById('tabla-titulo').textContent=TITULOS[_vista]+(_vista==='hist'?' · '+periodoLabel(document.getElementById('selectPeriodo').value):'');
+  document.getElementById('tabla-titulo').textContent=TITULOS[_vista]+(_tipo!=='todos'?' · '+TIPO_NOMBRE[_tipo]:'')+(_vista==='hist'?' · '+periodoLabel(document.getElementById('selectPeriodo').value):'');
   document.getElementById('tabla-meta').textContent=arr.length+' obligación'+(arr.length!==1?'es':'')+(_parcial?' · ⚠️ RESULTADO PARCIAL (*)':'');
   var cont=document.getElementById('tablaBody');
   if(!arr.length){cont.innerHTML='<div style="padding:34px;text-align:center;color:var(--tm);font-size:13px">'+(_vista==='extra'||_vista==='mensual'?'✅ No hay pagos esperando tu aprobación.':_vista==='autorizar'?'✅ No hay pagos con plata de Contadoor esperando tu autorización.':'No hay obligaciones en esta vista.')+'</div>';return;}
@@ -397,6 +436,7 @@ function renderTabla(){
         +'<td>'+hesc(o.concepto||'—')
           +(o.beneficiario_nombre?'<div style="font-size:10.5px;color:var(--t2);margin-top:3px">→ '+hesc(o.beneficiario_nombre)+(o.beneficiario_rut?' · '+hesc(o.beneficiario_rut):'')+'</div>':'')
           +(o.origen_fondos==='contadoor'?'<div style="margin-top:3px"><span class="eb eb-aprob" style="font-size:9.5px;padding:2px 8px">Plata de Contadoor</span></div>':'')
+          +(o.tipo_obligacion==='convenio'&&window.ConvPasos?'<div style="margin-top:4px">'+ConvPasos.mini(ConvPasos.calcular({estado:o.estado==='finalizada'?'pagada':'pendiente',vencimiento:o.vencimiento},o,hoy))+'</div>':'')
           +(venc?'<div class="ob-venc" style="font-size:10.5px">Vencida '+hesc(o.vencimiento.split('-').reverse().join('-'))+'</div>':'')+'</td>'
         +'<td style="white-space:nowrap">'+respHtml(o)+'</td>'
         +'<td style="white-space:nowrap">'+hesc(periodoLabel(o.periodo))+'</td>'
