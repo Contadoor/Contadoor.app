@@ -50,10 +50,10 @@ for (const plan of ['asesoria', 'cumplimiento']) {
   const sin = R.render(base(plan)), conNull = R.render({ ...base(plan), remuneraciones: null });
   res(plan + ': sin socios → sin bloque e idéntico', sin === conNull && !/remuneraciones/i.test(sin.replace(/Remuneraciones<\/?/g, '')) && !/sueldo empresarial/.test(sin));
   const con = R.render({ ...base(plan), remuneraciones: S });
-  res(plan + ': con socio → bloque «Socio · sueldo empresarial» y «Trabajadores»', /Socio · sueldo empresarial/.test(con) && />Trabajadores</.test(con) && /6 trabajadores/.test(con) && /Andrés Socio Ficticio/.test(con));
+  res(plan + ': con socio → bloque «Dueño · sueldo empresarial» y «Trabajadores»', /Dueño · sueldo empresarial/.test(con) && />Trabajadores</.test(con) && /6 trabajadores/.test(con) && /Andrés Socio Ficticio/.test(con));
   res(plan + ': total del mes sin cambio', con.includes('$1.576.810') && sin.includes('$1.576.810'));
-  res(plan + ': un solo socio → sin fila «Total socios»', !/Total socios/.test(con));
-  res(plan + ': 2 socios → «Socios · …» con total', /Socios · sueldo empresarial/.test(R.render({ ...base(plan), remuneraciones: S2 })) && /Total socios/.test(R.render({ ...base(plan), remuneraciones: S2 })));
+  res(plan + ': un solo socio → sin fila «Total dueños»', !/Total dueños/.test(con));
+  res(plan + ': 2 socios → «Socios · …» con total', /Dueños · sueldo empresarial/.test(R.render({ ...base(plan), remuneraciones: S2 })) && /Total dueños/.test(R.render({ ...base(plan), remuneraciones: S2 })));
   res(plan + ': nombre escapado', R.render({ ...base(plan), remuneraciones: { ...S, socios: [{ ...S.socios[0], nombre: '<b>x</b>' }] } }).includes('&lt;b&gt;x&lt;/b&gt;'));
   res(plan + ': sin morado prohibido #a855f7', !/a855f7/i.test(con));
 }
@@ -67,15 +67,25 @@ async function carga(r: any, cotiz: number, resp: () => Response | Promise<never
 }
 const REP = { id: 9001, revision: 2, nTrab: 7, tieneRrhh: true, secciones: { rrhh: { ok: true } } };
 const ok = (b: any) => () => new Response(JSON.stringify(b), { status: 200 });
-let c = await carga(REP, 1456810, ok(FILAS));
+const SUMA = FILAS.reduce((s, t) => s + cot(t), 0), T7 = TRAB.concat([TRAB[0]]), SUMA7 = T7.reduce((s, t) => s + cot(t), 0);
+let c = await carga(REP, SUMA, ok(FILAS));
 res('panel: lee la revisión vigente del reporte', c.urls.length === 1 && /reporte_id=eq\.9001&revision=eq\.2&/.test(c.urls[0]), c.urls[0]);
-res('panel: con socio → sep y sin aviso', c.out.sep?.socios.length === 1 && !c.out.aviso);
+res('panel: con socio → sep y sin aviso', c.out.sep?.socios.length === 1 && !c.out.aviso && c.out.cot?.duenos.n === 1 && c.out.cot.trabajadores.n === 6 && c.out.cot.duenos.monto + c.out.cot.trabajadores.monto === SUMA);
+res('panel: pide c_familiar', /c_familiar/.test(c.urls[0]));
 c = await carga({ ...REP, nTrab: 9 }, 1456810, ok(FILAS));
 res('panel: libro no cuadra → sin sección + aviso', c.out.sep === null && /no cuadra/.test(c.out.aviso || ''));
 c = await carga(REP, 1456810, () => new Response('x', { status: 500 }));
 res('panel: error de lectura → sin sección + aviso', c.out.sep === null && /no se pudo leer/.test(c.out.aviso || ''));
-c = await carga(REP, 1456810, ok(TRAB.concat([TRAB[0]])));
+c = await carga(REP, SUMA7, ok(T7));
 res('panel: sin socios → sin sección y sin aviso', c.out.sep === null && !c.out.aviso);
+// R7 (26-12): asignación familiar, descuadre y libro sin tipo de contrato.
+c = await carga(REP, SUMA + 1, ok(FILAS));
+res('R7 panel: el libro no suma el total → sin reparto + aviso', c.out.cot === null && /no suma el total/.test(c.out.aviso || ''));
+c = await carga(REP, SUMA, ok(FILAS.map((f, i) => i === 2 ? { ...f, contrato: null } : f)));
+res('R7 panel: 1 persona sin tipo de contrato → aviso y sin separar en la tarjeta', c.out.cot?.separable === false && /1 de 7 personas vienen sin tipo de contrato/.test(c.out.aviso || ''));
+const FAM = FILAS.map((f, i) => ({ ...f, c_familiar: i === 2 ? 13870 : 0 }));
+c = await carga(REP, SUMA - 13870, ok(FAM));
+res('R7: con asignación familiar, tarjeta y bloque por persona dan el MISMO monto', c.out.cot?.asignacion === 13870 && c.out.cot.trabajadores.monto === c.out.sep.trabajadores.cotiz && c.out.cot.duenos.monto === c.out.sep.totSocios.cotiz);
 c = await carga({ ...REP, secciones: {} }, 1456810, ok(FILAS));
 res('panel: RR. HH. sin OK → no consulta', c.urls.length === 0 && c.out.sep === null);
 c = await carga(REP, 0, ok(FILAS));

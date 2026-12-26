@@ -490,16 +490,71 @@ function separarSocios(filas,nEsperado){
   if(nEsperado!=null&&Number(nEsperado)!==filas.length)return null;
   function n(t,k){var x=Number(t[k]);return isFinite(x)?x:0;}
   function persona(t){
-    return {nombre:_nombrePropio([t.nombres,t.apellido_paterno,t.apellido_materno].filter(Boolean).join(' '))||'Socio',
+    return {nombre:_nombrePropio([t.nombres,t.apellido_paterno,t.apellido_materno].filter(Boolean).join(' '))||'Dueño',
       imponible:n(t,'total_imponible'),liquido:n(t,'liquido'),
       cotiz:n(t,'dcto_afp')+n(t,'apv1')+n(t,'apv2')+n(t,'dcto_salud')+n(t,'ces_trab')
-           +n(t,'sis')+n(t,'mutual')+n(t,'ces_emp')+n(t,'cap_ind')+n(t,'exp_vida')+n(t,'rent_prot')};
+           +n(t,'sis')+n(t,'mutual')+n(t,'ces_emp')+n(t,'cap_ind')+n(t,'exp_vida')+n(t,'rent_prot')-n(t,'c_familiar')};   // R7: neto de asignación familiar, igual que lo que se paga
   }
   var socios=[],resto=[];
   filas.forEach(function(t){(_sinTilde(t.contrato).indexOf('EMPRESARIAL')>=0?socios:resto).push(persona(t));});
   if(!socios.length)return null;
   function tot(a){return a.reduce(function(s,f){s.imponible+=f.imponible;s.cotiz+=f.cotiz;s.liquido+=f.liquido;return s;},{n:a.length,imponible:0,cotiz:0,liquido:0});}
   return {socios:socios,totSocios:tot(socios),trabajadores:tot(resto)};
+}
+// ── R7 (26-12, Luciano): cuántas personas se cobran en Previred y cuánto es de los dueños y de los trabajadores ──
+// cotizacionesDe(filas, nEsperado, total) → null | {n, asignacion, separable, duenos:{n,monto}, trabajadores:{n,monto}}
+// Monto por persona = sus cotizaciones − su asignación familiar. Solo si la suma del libro es EXACTAMENTE el total a pagar del reporte;
+// si no cuadra, falta gente o hay montos inválidos → null (el reporte queda como antes, nunca se inventa un reparto).
+// separable = TODAS las filas traen tipo de contrato (sin él no se puede afirmar quién es dueño).
+function cotizacionesDe(filas,nEsperado,total){
+  if(!Array.isArray(filas)||!filas.length||Number(nEsperado)!==filas.length||!(Number(total)>0))return null;
+  var K=['dcto_afp','apv1','apv2','dcto_salud','ces_trab','sis','mutual','ces_emp','cap_ind','exp_vida','rent_prot'];
+  var r={n:filas.length,asignacion:0,separable:true,duenos:{n:0,monto:0},trabajadores:{n:0,monto:0}}, malo=false;
+  function v(t,k){var x=t[k]==null?0:Number(t[k]);if(!Number.isSafeInteger(x)||x<0)malo=true;return x;}
+  filas.forEach(function(t){
+    var fam=v(t,'c_familiar'), c=K.reduce(function(s,k){return s+v(t,k);},0)-fam;
+    var con=_sinTilde(t.contrato).trim(); if(!con)r.separable=false;
+    var g=con.indexOf('EMPRESARIAL')>=0?r.duenos:r.trabajadores; g.n++;g.monto+=c;r.asignacion+=fam;
+  });
+  if(malo||r.duenos.monto<0||r.trabajadores.monto<0||r.duenos.monto+r.trabajadores.monto!==Number(total))return null;
+  return r;
+}
+function _cuantos(n,uno,varios){return n+' '+(n===1?uno:varios);}
+// Texto de la tarjeta «Cotizaciones previsionales». n = trabajadores del reporte (respaldo si el libro no cuadra).
+function detalleCotizaciones(k,n){
+  var fin=' · se pagan en Previred (AFP, salud, cesantía y mutual)';
+  if(!k||!k.separable||!k.duenos.n)return _cuantos(Number(n)||0,'trabajador','trabajadores')+fin;
+  return _cuantos(k.duenos.n,'dueño','dueños')+' '+$(k.duenos.monto)+(k.trabajadores.n?' · '+_cuantos(k.trabajadores.n,'trabajador','trabajadores')+' '+$(k.trabajadores.monto):'')+fin;
+}
+// Filas del detalle de Previred: líneas + (−) asignación familiar + total + reparto. Las líneas menos la asignación suman el total.
+function filasCotizaciones(lineas,total,k){
+  var f=lineas.slice();
+  if(k&&k.asignacion>0)f.push({c:'Asignación familiar (se descuenta del pago)',v:'-'+$(k.asignacion)});
+  f.push({c:'Total a pagar en Previred',v:total,total:true});
+  if(k&&k.separable&&k.duenos.n){
+    f.push({c:'De ese total, '+_cuantos(k.duenos.n,'dueño','dueños'),v:k.duenos.monto});
+    if(k.trabajadores.n)f.push({c:'De ese total, '+_cuantos(k.trabajadores.n,'trabajador','trabajadores'),v:k.trabajadores.monto});
+  }
+  return f;
+}
+// ── R7: si la factura del período YA está emitida, «Nuestros servicios» es la FACTURA (monto y folio), nunca un recálculo ──
+// serviciosFactura(foto.servicios) → null (sin factura emitida) | {error} | {monto, detalle, filas}
+function serviciosFactura(s){
+  if(!s||s.estado!=='emitida')return null;
+  var ent=function(v){return typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;};
+  if(!ent(s.monto)||s.monto===0)return {error:'monto'};
+  if(!Array.isArray(s.folios)||!s.folios.length||!s.folios.every(function(x){return typeof x==='string'&&/^[0-9]{1,12}$/.test(x);}))return {error:'folios'};
+  var n=s.folios.length, doc=(n===1?'Factura exenta N° ':'Facturas exentas N° ')+s.folios.join(', '), d=s.detalle, filas=[], txt='';
+  if(d!=null){
+    if(typeof d!=='object'||!ent(d.plan)||!ent(d.trabajadores)||!ent(d.n_trabajadores)||!ent(d.adicionales)||!ent(d.descuento)||d.plan+d.trabajadores+d.adicionales-d.descuento!==s.monto)return {error:'detalle'};
+    filas.push({c:'Plan base',v:d.plan});
+    txt='Plan base '+$(d.plan);
+    if(d.trabajadores>0){filas.push({c:'Trabajadores cobrados: '+d.n_trabajadores,v:d.trabajadores});txt+=' + '+_cuantos(d.n_trabajadores,'trabajador','trabajadores')+' '+$(d.trabajadores);}
+    if(d.adicionales>0){filas.push({c:'Servicios adicionales',v:d.adicionales});txt+=' + adicionales '+$(d.adicionales);}
+    if(d.descuento>0){filas.push({c:'Descuento',v:'-'+$(d.descuento)});txt+=' - descuento '+$(d.descuento);}
+  }
+  filas.push({c:doc,v:s.monto,total:true});
+  return {monto:s.monto,detalle:(txt?txt+' · ':'')+doc,filas:filas};
 }
 // d.remuneraciones = resultado de separarSocios. Bloque sobrio: socios uno a uno (y su total si son 2 o más), luego trabajadores en una línea.
 function bloqueRemuneraciones(d){
@@ -514,10 +569,10 @@ function bloqueRemuneraciones(d){
   var cab='<tr><td style="'+TH+';padding-left:16px"></td><td align="right" style="'+TH+'">Imponible</td><td align="right" style="'+TH+'">Cotizaciones</td><td align="right" style="'+TH+';padding-right:16px">Líquido</td></tr>';
   var h='<tr><td style="padding:14px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.panel+'" style="'+CARD+';border-radius:14px;border-left:4px solid '+C.acento+'">';
   h+='<tr><td colspan="4" style="padding:12px 16px 2px;font:900 15px/1.3 '+F_T+';color:#fff">'+kw('Tus *remuneraciones* del mes')+'</td></tr>';
-  h+='<tr><td colspan="4" style="padding:0 16px 2px;font:400 11px/1.5 '+F_B+';color:'+C.tinta2+'">El sueldo empresarial '+(r.socios.length>1?'de los socios':'del socio')+' se informa aparte del de tus trabajadores.</td></tr>';
-  h+=seccion(r.socios.length>1?'Socios · sueldo empresarial':'Socio · sueldo empresarial')+cab;
+  h+='<tr><td colspan="4" style="padding:0 16px 2px;font:400 11px/1.5 '+F_B+';color:'+C.tinta2+'">El sueldo empresarial '+(r.socios.length>1?'de los dueños':'del dueño')+' se informa aparte del de tus trabajadores.</td></tr>';
+  h+=seccion(r.socios.length>1?'Dueños · sueldo empresarial':'Dueño · sueldo empresarial')+cab;
   r.socios.forEach(function(s,k){h+=fila(esc(s.nombre),'',s,{sep:k>0});});
-  if(r.socios.length>1)h+=fila('Total socios','',r.totSocios,{fuerte:true,sep:true});
+  if(r.socios.length>1)h+=fila('Total dueños','',r.totSocios,{fuerte:true,sep:true});
   var t=r.trabajadores;
   if(t&&t.n>0){
     h+=seccion('Trabajadores');
@@ -581,5 +636,5 @@ function persona(nombre,cargoRespaldo,email){
   return {nombre:nombre,cargo:e.cargo||cargoRespaldo||'Asesor(a) Contadoor',iniciales:ini,email:email||'',foto:e.slug?BASE+'assets/equipo/'+e.slug+'.jpg':''};
 }
 
-window.GestoorReporte={separarSocios:separarSocios,validarPendientes:validarPendientes,validarConvenios:validarConvenios,conveniosFoto:conveniosFoto,render:render,renderCompleto:renderReporteEmail,renderCumplimiento:renderCumplimiento,esCumplimiento:esCumplimiento,plantilla:plantilla,persona:persona,lineasPendientes:lineasPendientes,totalPendientes:totalPendientes};
+window.GestoorReporte={separarSocios:separarSocios,cotizacionesDe:cotizacionesDe,detalleCotizaciones:detalleCotizaciones,filasCotizaciones:filasCotizaciones,serviciosFactura:serviciosFactura,validarPendientes:validarPendientes,validarConvenios:validarConvenios,conveniosFoto:conveniosFoto,render:render,renderCompleto:renderReporteEmail,renderCumplimiento:renderCumplimiento,esCumplimiento:esCumplimiento,plantilla:plantilla,persona:persona,lineasPendientes:lineasPendientes,totalPendientes:totalPendientes};
 })();
