@@ -164,7 +164,7 @@ for (const [master, pend, esperado] of [[true, 2, ''], [true, 0, 'none'], [false
 // R5 · nómina: columna CONVENIOS y TOTAL de la fila = total del correo (F29 + cotizaciones + servicios + convenios [+ atrasados]).
 { const fn = (n: string) => { const i = panel.indexOf('function ' + n + '('); if (i < 0) throw new Error('no está ' + n); let k = panel.indexOf('{', i), d = 0;
     for (; k < panel.length; k++) { if (panel[k] === '{') d++; else if (panel[k] === '}' && --d === 0) break; } return panel.slice(i, k + 1); };
-  const src = ['var _rpConvNomina={per:\'\',estado:\'\',mapa:{},bloques:{}};', ...['_rpPerDash', '_rpMesSig', '_rpNum', '_rpCuotaDelMes', '_rpCargarConveniosNomina', '_rpBloquesDe', '_rpAtrasosTotal', '_rpPendDe', '_rpConvDe', '_totalReporteInfo'].map(fn)].join('\n');
+  const src = ['var _rpConvNomina={per:\'\',estado:\'\',mapa:{},bloques:{}};', ...['_rpPerDash', '_rpMesSig', '_rpNum', '_rpCuotaDelMes', '_rpCargarConveniosNomina', '_rpBloquesDe', '_rpAtrasosTotal', '_rpPendDe', '_rpServDe', '_rpConvDe', '_totalReporteInfo'].map(fn)].join('\n');
   const wG: any = {}; new Function('window', 'location', new TextDecoder().decode(Deno.readFileSync(new URL('reporte-email.js', RAIZ))))(wG, { hostname: 'gestoor.contadoor.cl', origin: 'https://gestoor.contadoor.cl' });
   const CONV = [ // ficticios: cliente A con 2 convenios; cliente B con cuotas pasadas/pagadas y la siguiente en enero
     { cliente_rut: '11.111.111-1', tipo: 'TGR', cuotas_detalle: [{ numero: 10, monto: 9013, estado: 'pagada', vencimiento: '2026-11-02' }, { numero: 11, monto: 9013, estado: 'pendiente', vencimiento: '2026-12-01' }, { numero: 12, monto: 9013, estado: 'pendiente', vencimiento: '2027-01-04' }] },
@@ -175,6 +175,12 @@ for (const [master, pend, esperado] of [[true, 2, ''], [true, 0, 'none'], [false
       sbFetch: (u: string) => { urls.push(u); return resp === 'red' ? Promise.reject(new Error('red')) : Promise.resolve(new Response(JSON.stringify(u.startsWith('reportes_cierres?') ? cierres : resp))); } };
     return { api: new Function(...Object.keys(g), src + '\nreturn {_rpCargarConveniosNomina,_rpConvDe,_totalReporteInfo,_rpCuotaDelMes};')(...Object.values(g)), urls }; };
   const rA = { rut: '11.111.111-1', periodo: '2026-11', totalCot: 0, atrasos: [] }, rB = { rut: '22.222.222-2', periodo: '2026-11', totalCot: 120000, atrasos: [] }, rC = { rut: '33.333.333-3', periodo: '2026-11', totalCot: 0, atrasos: [] };
+  { const mkS = (servicios: any) => mk([], [{ reporte_id: 77, version: 2, convenios: { estado: 'ok', items: [], total: 0 }, pendientes: { estado: 'ok', servicios: null, atrasos: [], total: 0, corte: '2026-12-01' }, servicios }]);
+    const rS = { ...rA, id: 77, cierreVigente: { version: 2 } };
+    const e1 = mkS({ estado: 'emitida', folios: ['17001'], monto: 219272 }); e1.api._rpCargarConveniosNomina('2026-11', () => {}); await espera();
+    res('R7 nómina: factura congelada en el cierre → servicios = factura', e1.api._totalReporteInfo(rS).total === 60799 + 219272, String(e1.api._totalReporteInfo(rS).total));
+    const e2 = mkS({ estado: 'sin_factura' }); e2.api._rpCargarConveniosNomina('2026-11', () => {}); await espera();
+    res('R7 nómina: sin factura emitida → cálculo de la ficha', e2.api._totalReporteInfo(rS).total === 60799); }
   { const e = mk(CONV); let n = 0; e.api._rpCargarConveniosNomina('2026-11', () => n++);
     res('R5 nómina: mientras se leen los convenios, la fila no los da por cero (estado «cargando»)', e.api._rpConvDe(rA).estado === 'cargando');
     await espera();
@@ -183,7 +189,7 @@ for (const [master, pend, esperado] of [[true, 2, ''], [true, 0, 'none'], [false
     res('R5 nómina: cuota vencida o pagada no cuenta; si no hay cuota en el mes de pago, la siguiente pendiente (misma regla del correo)', b.conv.monto === 7000 && b.total === 120000 + 60799 + 7000);
     res('R5 nómina: sin convenios → monto 0 y n 0 (chip «—»)', c.conv.estado === 'ok' && c.conv.n === 0 && c.total === 60799);
     res('R5 nómina: una sola lectura de convenios (y de bloques congelados) por período y repinta al terminar', e.urls.length === 2 && e.urls.some((u) => /^convenios\?estado=eq\.activo&select=cliente_rut,tipo,cuotas_detalle&order=id\.asc$/.test(u))
-      && e.urls.some((u) => u === 'reportes_cierres?select=reporte_id,version,convenios:datos->convenios,pendientes:datos->pendientes&estado=eq.VIGENTE&periodo=eq.2026-11') && n === 1);
+      && e.urls.some((u) => u === 'reportes_cierres?select=reporte_id,version,convenios:datos->convenios,pendientes:datos->pendientes,servicios:datos->servicios&estado=eq.VIGENTE&periodo=eq.2026-11') && n === 1);
     e.api._rpCargarConveniosNomina('2026-11', () => n++); res('R5 nómina: no relee el mismo período', e.urls.length === 2);
     res('R5 nómina: un reporte de otro período no usa estos convenios', e.api._rpConvDe({ rut: rA.rut, periodo: '2026-10' }).estado === 'cargando'); }
   { const e = mk('red'); e.api._rpCargarConveniosNomina('2026-11'); await espera(); const a = e.api._totalReporteInfo(rA);
@@ -290,7 +296,7 @@ res('R6 vencimiento: el principal solo toma plazos ≥ hoy y los vencidos se avi
 // Si cambia reporte-email.js, hay que regenerar esa copia (generar_fuente.ts) y actualizar este md5 en el mismo cambio.
 { const { createHash } = await import('node:crypto');
   const md5 = createHash('md5').update(Deno.readFileSync(new URL('reporte-email.js', RAIZ))).digest('hex');
-  res('reporte-email.js = copia versionada del backend (md5 791a2648…)', md5 === '791a26481eaf10a8bb1a9e5a94b60ead', md5); }
+  res('reporte-email.js = copia versionada del backend (md5 d5a3ecdb…)', md5 === 'd5a3ecdbb8e030a48dbdb02c45a2bf32', md5); }
 res('El panel ya no manda HTML a la Edge', !/reporte_id:Number\(reporteId\),tipo:tipo,html:html/.test(panel));
 res('Botones de envío ya no dicen «Se activa con el servicio seguro de correos»', !/Se activa con el servicio seguro de correos/.test(panel));
 

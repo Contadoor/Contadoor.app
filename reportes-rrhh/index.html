@@ -1394,6 +1394,9 @@ function mostrarKpisLibro(data){
     +'<div><div class="k">Líquido a pagar</div><div class="v">'+ff(data.nomina)+'</div><div class="s">a los trabajadores</div></div>'
     +'<div><div class="k">A pagar en Previred</div><div class="v">'+ff(data.totalCotizaciones)+'</div><div class="s">'+(data.asignacionFamiliar>0?'ya descontada la asig. familiar':'cotizaciones + aportes')+'</div></div>'
     +'</div>';
+  // R7 (26-12): sin tipo de contrato no se puede separar a los dueños en el reporte del cliente → se avisa a RR. HH. al cargar.
+  var sinCon=(data.trabajadores||[]).filter(function(t){return !String(t.contrato||'').trim();}).length;
+  if(sinCon) h+='<div class="lb-alerta">⚠️ '+sinCon+' de '+data.trabajadores.length+' personas vienen sin tipo de contrato: el reporte no podrá separar a los dueños de los trabajadores. Carga el libro con la columna CONTRATO («EMPRESARIAL» = dueño).</div>';
   // 17-12 RRHH-DUENOS: dueños con sueldo empresarial, aparte y primero (así lo verá el cliente en el aviso).
   var sep=rrhhSepararDuenos(data.trabajadores);
   if(sep){
