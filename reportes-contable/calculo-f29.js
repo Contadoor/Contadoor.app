@@ -134,7 +134,7 @@
     if ((raw.avisos || []).indexOf('cobertura_incompleta') >= 0) out.notas.push('El SII aún no entrega completo este mes en Cartapra: los montos pueden cambiar.');
     return out;
   }
-  // 27-12 (Luciano): IVA postergado (art. 36 bis). Solo hay algo que postergar si queda IVA a pagar.
+  // 27-12 (Luciano): IVA postergado (art. 64 DL 825). Solo hay algo que postergar si queda IVA a pagar.
   // on = lo guardado en el reporte. ahora = total del F29 menos el IVA postergado (null si falta un dato: no se inventa).
   function postergacion(ivaPagar, f29, total) {
     if (!(ivaPagar > 0)) return null;
