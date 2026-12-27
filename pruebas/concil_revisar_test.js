@@ -12,7 +12,7 @@ async function montar(lista, { falla = null, acepta = true, motivo = 'Trabajo ap
 }
 test('agrupa por sugerencia, escapa y no aplica nada solo', async () => {
   const x = await montar([T(1, 'PREVIRED_11.2026', 60000, C), T(2, 'PREVIRED_11.2026', 40000, C), T(3, 'Certificado', 900, null)]);
-  assert.equal(x.ll.length, 1); assert.equal((x.cont.innerHTML.match(/>Vincular</g) || []).length, 2); assert.ok(!x.cont.innerHTML.includes('Ficticia <b>'));
+  assert.equal(x.ll.length, 1); assert.equal((x.cont.innerHTML.match(/>Vincular<\/button>/g) || []).length, 2); assert.ok(!x.cont.innerHTML.includes('Ficticia <b>'));
   assert.match(x.cont.innerHTML, /vincular\(1\)" disabled/, 'sin sugerencia hay que elegir');
   await x.R.vincular(1); assert.equal(x.ll.length, 1, 'sin elegir no hace nada');
   await x.R.vincular(0); assert.match(x.conf[0], /Queda pagado completo/);
