@@ -552,9 +552,13 @@ function avisoCotizaciones(agregados,total,k){
   if(k)return LIN_COT.every(function(l){return (Number(agregados&&agregados[l[0]])||0)===(k.componentes[l[0]]||0);})?'':'los totales de Previred guardados no coinciden con el libro: el detalle del correo sale del libro';
   return s===Number(total)?'':'el detalle de Previred no suma el total: el correo muestra solo el total (RR. HH. debe volver a cargar el libro)';
 }
-function filasCotizaciones(agregados,total,k){
+// 27-12: la tabla parte con la cantidad de personas informadas en Previred (n = trabajadores del reporte, respaldo si no hay libro validado).
+function filasCotizaciones(agregados,total,k,n){
   var de=k?k.componentes:(_sumaAgregados(agregados)===Number(total)?agregados:{});
   var f=LIN_COT.map(function(l){return {c:l[1],v:Number(de[l[0]])||0};}).filter(function(x){return x.v>0;});
+  var np=k?k.n:Number(n), sep=!!(k&&k.separable&&k.duenos.n);
+  if(Number.isSafeInteger(np)&&np>0)f.unshift({c:sep?'Personas informadas':'Trabajadores informados',
+    v:sep?_cuantos(k.duenos.n,'dueño','dueños')+(k.trabajadores.n?' y '+_cuantos(k.trabajadores.n,'trabajador','trabajadores'):''):String(np)});
   if(k&&k.asignacion>0)f.push({c:'Asignación familiar (se descuenta del pago)',v:'-'+$(k.asignacion)});
   f.push({c:'Total a pagar en Previred',v:total,total:true});
   if(k&&k.separable&&k.duenos.n){
