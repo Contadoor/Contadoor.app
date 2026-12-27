@@ -126,10 +126,20 @@
       netoVentas: p.netoVentas || 0, netoCompras: p.netoCompras || 0, porTipoVentas: p.porTipoVentas || {}, porTipoCompras: p.porTipoCompras || {},
       ivaPagar: R.ivaPagar, f29IvaPpm: R.total };
     out.bloqueosValidar = V ? V.bloqueosValidar(out, RV, { estadoContable: o.estadoContable, conectada: o.conectada }) : [];
+    // 27-12: los mismos bloqueos sin «ya está validado», para validar de nuevo a propósito (PPM editado, postergar IVA)
+    out.bloqueosRevalidar = V ? V.bloqueosValidar(out, RV, { estadoContable: null, conectada: o.conectada }) : [];
+    out.postergacion = postergacion(ivaOk ? R.ivaPagar : null, o.repF29, out.total);
     if (hz.esMesActual) out.notas.push('Mes en curso: débito, crédito y base del PPM proyectados a fin de mes (igual que el Pre-IVA).');
     if (p.f29) out.notas.push('Este mes ya tiene F29 presentado en el SII (folio ' + p.f29.folio + ').');
     if ((raw.avisos || []).indexOf('cobertura_incompleta') >= 0) out.notas.push('El SII aún no entrega completo este mes en Cartapra: los montos pueden cambiar.');
     return out;
+  }
+  // 27-12 (Luciano): IVA postergado (art. 36 bis). Solo hay algo que postergar si queda IVA a pagar.
+  // on = lo guardado en el reporte. ahora = total del F29 menos el IVA postergado (null si falta un dato: no se inventa).
+  function postergacion(ivaPagar, f29, total) {
+    if (!(ivaPagar > 0)) return null;
+    var on = !!(f29 && f29.postergado), iva = Math.round(ivaPagar);
+    return { on: on, monto: iva, vence: on && f29.ivaFechaVenc ? fechaCorta(String(f29.ivaFechaVenc).slice(0, 10) + 'T12:00:00') : null, ahora: total == null ? null : total - iva };
   }
   // Estado de validación del IVA (19-11): manda reportes_mensuales.estado_contable ('completado' = IVA validado en Contable).
   // Quién y cuándo: sii_detalle.validacion_iva (lo escribe «Validar IVA») o, si no, fecha_envio/enviado_por del preiva_historial.
@@ -193,6 +203,8 @@
       '.cf29-fin td{border-top:2px solid #924893;border-bottom:0;padding-top:10px}.cf29-fin .l{font:800 13px var(--g-titulo,Montserrat,sans-serif)}.cf29-fin td.v{font-size:16px;color:#F3E9F4}',
       '.cf29-faltas{margin:8px 0 0;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,200,90,.45);background:rgba(255,200,90,.10);color:#FFC85A;font-size:11.5px;line-height:1.5}',
       '.cf29-faltas ul{margin:4px 0 0;padding-left:18px}',
+      '.cf29-post{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:10px 0 0;padding:10px 12px;border-radius:10px;border:1px solid #6B4672;font-size:12px}.cf29-post .t{flex:1;min-width:180px}.cf29-post small{display:block;color:#C9A8CC;font-size:11px;margin-top:2px;line-height:1.4}',
+      '.cf29-post.on{border-color:rgba(255,200,90,.5);background:rgba(255,200,90,.10)}.cf29-post.on b{color:#FFC85A}',
       '.cf29-nota{font-size:11px;color:#C9A8CC;margin-top:6px}',
       '.cf29-pie{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid rgba(74,43,80,.8)}',
       '.cf29-est{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600}.cf29-est .cf29-ic{width:24px;height:24px;flex-basis:24px}.cf29-est .cf29-ic .g-ic{width:13px;height:13px}',
@@ -250,6 +262,7 @@
       fin.appendChild(tl);
       var tv = el('td', 'v'); if (a.total == null) tv.appendChild(el('span', 'cf29-falta', 'Falta completar')); else tv.textContent = pesos(a.total);
       fin.appendChild(tv); body.appendChild(fin); tb.appendChild(body); box.appendChild(tb);
+      if (a.postergacion) box.appendChild(pintarPostergacion(a, acc));
       if (a.cobertura && COB) { var cs = el('div', 'ppmc-slot'); COB.pintarCobertura(cs, a.cobertura); box.appendChild(cs); }
       if (a.faltas.length) {
         var fb = el('div', 'cf29-faltas'); fb.appendChild(el('b', null, 'Para el total falta:'));
@@ -282,6 +295,23 @@
       var ul2 = el('ul'); a.bloqueosValidar.forEach(function (t) { ul2.appendChild(el('li', null, t)); }); nb.appendChild(ul2); box.appendChild(nb);
     }
     slot.appendChild(box);
+  }
+  // «Postergar IVA»: un botón marca (o quita) la postergación y valida el IVA en el mismo paso.
+  function pintarPostergacion(a, acc) {
+    var P = a.postergacion, w = el('div', 'cf29-post' + (P.on ? ' on' : '')), t = el('div', 't');
+    t.appendChild(el('b', null, P.on ? 'IVA postergado: ' + pesos(P.monto) : '¿El cliente posterga el IVA?'));
+    t.appendChild(el('small', null, P.on
+      ? (P.vence ? 'Vence el ' + P.vence + '. ' : '') + (P.ahora == null ? 'No se cobra en este reporte.' : 'A pagar ahora: ' + pesos(P.ahora) + '.')
+      : 'Se dejan ' + pesos(P.monto) + ' para dos meses más' + (P.ahora == null ? '.' : ' y ahora se pagan ' + pesos(P.ahora) + '.')));
+    w.appendChild(t);
+    if (acc.postergar) {
+      var bloq = a.bloqueosRevalidar || [], b = el('button', 'cf29-btn' + (P.on ? ' sec' : ''), P.on ? 'Quitar postergación' : 'Postergar IVA');
+      b.type = 'button'; b.setAttribute('data-cf29', 'postergar'); b.disabled = !!bloq.length;
+      b.title = bloq.length ? 'No se puede: ' + bloq.join(' · ') : (P.on ? 'El IVA vuelve a cobrarse ahora' : 'Marca la postergación') + ' y valida el IVA en el mismo paso';
+      b.onclick = function () { if (!b.disabled) acc.postergar(a, b, !P.on); };
+      w.appendChild(b);
+    }
+    return w;
   }
   // 19-12 (Luciano): editar directo en la línea (lápiz) — solo PPM e impuesto único. Sin motivo obligatorio:
   // queda registrado quién y cuándo (PPM: sii_detalle.ppm_editado; IU: RPC actualizar_iu_contable «· manual Contable»).
@@ -334,8 +364,9 @@
       if (slot.getAttribute('data-seq') !== String(n) || !slot.isConnected) return;
       var sii = x[0], pv = x[1], c = op.cliente || {}, rep = op.rep || {};
       var a = sii.estado === 'ok' && sii.raw ? armar({ raw: sii.raw, remContable: op.remContable, fila: pv.fila, hist: pv.hist, fichaTasa: c.ppmTasaDefault,
-        tieneRrhh: c.tieneRrhh, iuSii: rep.iuSii, iuAt: rep.iuSiiActualizadoAt, iuPor: rep.iuSiiActualizadoPor, periodo: op.periodo, hoy: new Date(), estadoContable: rep.estadoContable, ppm: x[2], conectada: op.conectada }) : null;
+        tieneRrhh: c.tieneRrhh, iuSii: rep.iuSii, iuAt: rep.iuSiiActualizadoAt, iuPor: rep.iuSiiActualizadoPor, periodo: op.periodo, hoy: new Date(), estadoContable: rep.estadoContable, ppm: x[2], conectada: op.conectada, repF29: rep.f29 }) : null;
       if (a) { a.fila = pv.fila; a.filaLeida = pv.estado === 'ok'; a.clienteRut = op.rut; }
+      if (a && pv.estado !== 'ok' && a.bloqueosRevalidar) a.bloqueosRevalidar.push('No se pudo leer el Pre-IVA guardado del período: recarga la página.');
       if (a && pv.estado !== 'ok' && a.bloqueosValidar) a.bloqueosValidar.push('No se pudo leer el Pre-IVA guardado del período (PPM editado): recarga la página.');
       if (a && pv.estado !== 'ok') a.notas.push('No se pudo leer el Pre-IVA guardado: la tasa PPM sale de la ficha del cliente y no se ve si el PPM fue editado.');
       pintar(slot, a, op, estadoValidacion(pv.fila, rep.estadoContable));
