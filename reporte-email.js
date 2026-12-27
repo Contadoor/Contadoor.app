@@ -315,13 +315,13 @@ function renderReporteEmail(d){
     h+='<td width="44" style="padding:14px 0 14px 14px;vertical-align:top">'+icono(t)+'</td>';
     h+='<td style="padding:14px 12px;vertical-align:top"><div style="font:800 14px '+F_T+';color:#fff">'+ent(i.titulo)+'</div>';
     h+='<div style="font:400 12px/1.5 '+F_B+';color:'+C.tinta2+';margin:2px 0 6px">'+ent(i.detalle)+'</div>';
-    if(i.tipo!=='serv')h+=quienPagaPill(i.paga)+' ';
+    if(i.tipo!=='serv'&&!(i.cubierto&&i.paga==='cliente'))h+=quienPagaPill(i.paga)+' ';
     if(i.vence)h+=pill('⏰ '+esc(i.vence),C.tinta2,'rgba(255,255,255,.07)');
     h+=lineaPago(i);
     if(i.postergable&&emailAsesorValido(d))h+='<div style="margin-top:10px"><a href="'+linkPostergar(d,i.tipo==='imp'?'el IVA':i.titulo)+'" style="display:inline-block;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid '+C.borde+';font:600 12px '+F_B+';line-height:42px;color:'+C.tinta+';text-decoration:none;background:rgba(199,123,201,.10)">⏸ '+(i.tipo==='imp'?'Quiero postergar el IVA':'Quiero postergar')+'</a></div>';
-    if(i.progreso){var p=Math.round(i.progreso.pagadas/i.progreso.total*100);
+    if(i.progreso){var pg=i.progreso.pagadas+(i.ejecutado?1:0), p=Math.round(pg/i.progreso.total*100);   // la foto del cierre no cuenta esta cuota
       h+='<table role="presentation" width="100%" style="margin-top:10px"><tr><td style="background:'+C.borde+';border-radius:999px;height:8px;font-size:0;line-height:0"><div style="width:'+p+'%;height:8px;background:'+C.verde+';background-image:linear-gradient(90deg,#3FAF7E,'+C.verde+');border-radius:999px"></div></td></tr></table>';
-      h+='<div style="font:600 11px '+F_B+';color:'+C.verde+';margin-top:4px">✅ '+i.progreso.pagadas+' de '+i.progreso.total+' cuotas pagadas · te quedan '+(i.progreso.total-i.progreso.pagadas)+'</div>';}
+      h+='<div style="font:600 11px '+F_B+';color:'+C.verde+';margin-top:4px">✅ '+pg+' de '+i.progreso.total+' cuotas pagadas · te quedan '+(i.progreso.total-pg)+'</div>';}
     h+='</td><td align="right" style="padding:14px 14px 14px 0;vertical-align:top;white-space:nowrap"><div style="font:800 16px '+F_T+';color:'+C.cifra+';font-variant-numeric:tabular-nums">'+$(i.monto)+'</div>'+(i.delta!=null?'<div style="margin-top:4px">'+delta(i.delta)+'</div>':'')+'</td>';
     h+='</tr></table></td></tr>';
   });
@@ -445,7 +445,7 @@ function renderCumplimiento(d){
     h+='<td width="44" style="padding:14px 0 14px 14px;vertical-align:top">'+icono(t)+'</td>';
     h+='<td style="padding:14px 12px;vertical-align:top"><div style="font:800 14px '+F_T+';color:#fff">'+ent(i.titulo)+'</div>';
     h+='<div style="font:400 12px/1.5 '+F_B+';color:'+C.tinta2+';margin:2px 0 6px">'+ent(i.detalle)+'</div>';
-    if(i.tipo!=='serv')h+=quienPagaPill(i.paga)+' ';
+    if(i.tipo!=='serv'&&!(i.cubierto&&i.paga==='cliente'))h+=quienPagaPill(i.paga)+' ';
     if(i.vence)h+=pill('⏰ '+esc(i.vence),C.tinta2,'rgba(255,255,255,.07)');
     h+=lineaPago(i);
     h+='</td><td align="right" style="padding:14px 14px 14px 0;vertical-align:top;white-space:nowrap"><div style="font:800 16px '+F_T+';color:'+C.cifra+';font-variant-numeric:tabular-nums">'+$(i.monto)+'</div></td>';
