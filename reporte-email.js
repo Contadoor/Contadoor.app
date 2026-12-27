@@ -77,6 +77,8 @@ function mailAnalista(d,asunto,cuerpo){
     +'&body='+encodeURIComponent('Hola '+String(d.analista.nombre||'').split(' ')[0]+',\n\n'+cuerpo+'\n\n'+d.empresa);
 }
 function sinContacto(d){return emailAsesorValido(d)?'':'<p style="margin:6px 0 0;font:400 13px/1.5 '+F_B+';color:'+C.tinta2+'">Para consultas o comprobantes, contacta a tu asesor(a) de Contadoor.</p>';}
+// «Al día» solo si nada de lo informado está vencido (tampoco el IVA postergado, sin evidencia de pago) ni pendiente de meses anteriores.
+function conVencidos(d){return (d.items||[]).some(function(i){return i.monto>0&&(i.vencida||i.atrasado);})||!!d.deuda||totalPendientes(d.pendientes)>0||!!(d.iva&&d.iva.ivaPostergadoVencido);}
 function linkPostergar(d,que){return mailAnalista(d,'Solicitud de postergación','Quiero postergar '+que+' de '+d.periodo+'. ¿Me confirmas cómo seguimos?');}
 // «Tus últimos meses» (19-12; 21-12: la usan los DOS correos, completo y simple): tabla por concepto + Estado.
 function tablaHistorial(d,pad){
@@ -252,7 +254,7 @@ function renderReporteEmail(d){
     h+='<div style="font:400 12px/1.5 '+F_B+';color:'+C.tinta2+';margin:2px 0 6px">'+ent(i.detalle)+'</div>';
     if(i.tipo!=='serv')h+=quienPagaPill(i.paga)+' ';
     if(i.vence)h+=pill('⏰ '+esc(i.vence),C.tinta2,'rgba(255,255,255,.07)');
-    if(i.postergable&&emailAsesorValido(d))h+='<div style="margin-top:10px"><a href="'+linkPostergar(d,i.titulo)+'" style="display:inline-block;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid '+C.borde+';font:600 12px '+F_B+';line-height:42px;color:'+C.tinta+';text-decoration:none;background:rgba(199,123,201,.10)">⏸ Quiero postergar</a></div>';
+    if(i.postergable&&emailAsesorValido(d))h+='<div style="margin-top:10px"><a href="'+linkPostergar(d,i.tipo==='imp'?'el IVA':i.titulo)+'" style="display:inline-block;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid '+C.borde+';font:600 12px '+F_B+';line-height:42px;color:'+C.tinta+';text-decoration:none;background:rgba(199,123,201,.10)">⏸ '+(i.tipo==='imp'?'Quiero postergar el IVA':'Quiero postergar')+'</a></div>';
     if(i.progreso){var p=Math.round(i.progreso.pagadas/i.progreso.total*100);
       h+='<table role="presentation" width="100%" style="margin-top:10px"><tr><td style="background:'+C.borde+';border-radius:999px;height:8px;font-size:0;line-height:0"><div style="width:'+p+'%;height:8px;background:'+C.verde+';background-image:linear-gradient(90deg,#3FAF7E,'+C.verde+');border-radius:999px"></div></td></tr></table>';
       h+='<div style="font:600 11px '+F_B+';color:'+C.verde+';margin-top:4px">✅ '+i.progreso.pagadas+' de '+i.progreso.total+' cuotas pagadas · te quedan '+(i.progreso.total-i.progreso.pagadas)+'</div>';}
@@ -290,8 +292,8 @@ function renderReporteEmail(d){
   // ── POSTERGAR ──
   if(items.some(function(i){return i.postergable;})){
     h+='<tr><td style="padding:16px 28px 0"><table role="presentation" width="100%" bgcolor="'+C.panel+'" style="'+CARD+';border-radius:14px"><tr><td style="padding:14px 16px;font:400 13px/1.55 '+F_B+';color:'+C.tinta+'">';
-    h+='<b>⏸ ¿Necesitas postergar algo?</b><br><span style="color:'+C.tinta2+'">Algunas obligaciones se pueden postergar. Cuéntanos cuál y revisamos contigo la mejor opción antes del vencimiento.</span>';
-    if(emailAsesorValido(d))h+='<div style="margin-top:10px"><a href="'+linkPostergar(d,'mis obligaciones')+'" style="display:inline-block;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid '+C.acento+';font:700 13px '+F_B+';line-height:42px;color:'+C.tinta+';text-decoration:none;background:rgba(199,123,201,.10)">Solicitar postergación</a></div>';
+    h+='<b>⏸ ¿Necesitas postergar algo?</b><br><span style="color:'+C.tinta2+'">Este mes puedes pedir postergar '+items.filter(function(i){return i.postergable;}).map(function(i){return i.tipo==='imp'?'el <b>IVA</b> (el resto del F29 se paga igual)':'las <b>cotizaciones</b>';}).join(' y ')+'. Revisamos contigo si cumples los requisitos antes del vencimiento.</span>';
+    if(emailAsesorValido(d))h+='<div style="margin-top:10px"><a href="'+linkPostergar(d,items.filter(function(i){return i.postergable;}).map(function(i){return i.tipo==='imp'?'el IVA':'las cotizaciones';}).join(' y '))+'" style="display:inline-block;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid '+C.acento+';font:700 13px '+F_B+';line-height:42px;color:'+C.tinta+';text-decoration:none;background:rgba(199,123,201,.10)">Solicitar postergación</a></div>';
     h+='</td></tr></table></td></tr>';
   }
 
@@ -447,6 +449,9 @@ function render(d){
 // ── DESGLOSE DEL IMPUESTO (F29): cómo llegamos al monto + PPM acumulado del año (pedido de Luciano, 29-sep-2026) ──
 // d.iva = {ventasNeto, ventasExento, debito, comprasNeto, credito, remAnterior, ivaPagar, remSiguiente,
 //          ppm, ppmTasa, ppmBase, retHon, iu, otros, total, conLibros}; d.ppmAcumulado = {anio, desde, hasta, monto}
+function fechaLarga(iso){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso||''));
+  if(!_fechaP(iso))throw new Error('Fecha del IVA postergado no válida.');
+  return (+m[3])+' de '+['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][+m[2]-1]+' de '+m[1];}
 function bloqueIva(d){
   var v=d.iva; if(!v||!(v.total>0||v.debito>0||v.credito>0))return '';
   var h='<tr><td style="padding:14px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.panel+'" style="'+CARD+';border-radius:14px;border-left:4px solid '+C.sii+'">';
@@ -462,7 +467,13 @@ function bloqueIva(d){
   if(v.conLibros&&v.comprasNeto)fila('🧾 Tus compras del mes (neto)',v.comprasNeto);
   if(v.credito)fila('IVA de tus compras (crédito fiscal)',v.credito,{resta:true});
   if(v.remAnterior)fila('Remanente de crédito del mes anterior',v.remAnterior,{resta:true});
+  // 27-12: el IVA postergado SIEMPRE se muestra: cuánto era, que no se paga ahora y cuándo vence.
+  if(v.ivaPostergado>0){
+    fila('IVA del mes',v.ivaPagar+v.ivaPostergado,{fuerte:true,sep:true});
+    fila('⏸ IVA postergado (no lo pagas ahora)',v.ivaPostergado,{resta:true,nota:v.ivaPostergadoVencido?'Venció el '+fechaLarga(v.ivaPostergadoVence)+': confirma si se pagó':'Lo pagas a más tardar el '+fechaLarga(v.ivaPostergadoVence)});
+  }
   if(v.ivaPagar>0)fila('IVA a pagar',v.ivaPagar,{fuerte:true,sep:true});
+  else if(v.ivaPostergado>0)fila('IVA a pagar ahora',0,{fuerte:true,sep:true});
   else if(v.remSiguiente>0)fila('IVA a pagar',0,{fuerte:true,sep:true,nota:'Te queda un remanente de '+$(v.remSiguiente)+' a favor para el próximo mes'});
   if(v.ppm)fila('PPM (pago provisional mensual)',v.ppm,{nota:(v.ppmTasa?String(v.ppmTasa).replace('.',',')+'% ':'')+(v.ppmBase?'sobre '+$(v.ppmBase):'')});
   if(v.retHon)fila('Retención de boletas de honorarios',v.retHon);
@@ -635,7 +646,7 @@ function bloqueFirma(d){
     h+='<td style="padding:8px 12px;vertical-align:middle;font:400 12px/1.6 '+F_B+';color:'+C.tinta2+'">'+pill('✔ Revisado y respaldado',C.verde,C.verdeG)+' <b style="color:#fff;font-size:13px">'+esc(d.revisor.nombre)+'</b> · '+esc(d.revisor.cargo)+'</td>';
     h+='</tr></table>';
   }
-  h+='<p style="margin:14px 0 0;font:400 11px/1.5 '+F_B+';color:'+C.tinta2+';opacity:.75">Montos calculados con la información disponible al cierre del período contable. <span style="color:'+C.verde+'">● Al día</span> · @contadoor.cl</p></td></tr>';
+  h+='<p style="margin:14px 0 0;font:400 11px/1.5 '+F_B+';color:'+C.tinta2+';opacity:.75">Montos calculados con la información disponible al cierre del período contable. '+(conVencidos(d)?'':'<span style="color:'+C.verde+'">● Al día</span> · ')+'@contadoor.cl</p></td></tr>';
 
   return h;
 }
@@ -663,5 +674,5 @@ function persona(nombre,cargoRespaldo,email){
   return {nombre:nombre,cargo:e.cargo||cargoRespaldo||'Asesor(a) Contadoor',iniciales:ini,email:email||'',foto:e.slug?BASE+'assets/equipo/'+e.slug+'.jpg':''};
 }
 
-window.GestoorReporte={separarSocios:separarSocios,cotizacionesDe:cotizacionesDe,detalleCotizaciones:detalleCotizaciones,filasCotizaciones:filasCotizaciones,avisoCotizaciones:avisoCotizaciones,serviciosMes:serviciosMes,serviciosFactura:serviciosFactura,validarPendientes:validarPendientes,validarConvenios:validarConvenios,conveniosFoto:conveniosFoto,render:render,renderCompleto:renderReporteEmail,renderCumplimiento:renderCumplimiento,esCumplimiento:esCumplimiento,plantilla:plantilla,persona:persona,lineasPendientes:lineasPendientes,totalPendientes:totalPendientes};
+window.GestoorReporte={fechaExiste:_fechaP,separarSocios:separarSocios,cotizacionesDe:cotizacionesDe,detalleCotizaciones:detalleCotizaciones,filasCotizaciones:filasCotizaciones,avisoCotizaciones:avisoCotizaciones,serviciosMes:serviciosMes,serviciosFactura:serviciosFactura,validarPendientes:validarPendientes,validarConvenios:validarConvenios,conveniosFoto:conveniosFoto,render:render,renderCompleto:renderReporteEmail,renderCumplimiento:renderCumplimiento,esCumplimiento:esCumplimiento,plantilla:plantilla,persona:persona,lineasPendientes:lineasPendientes,totalPendientes:totalPendientes};
 })();

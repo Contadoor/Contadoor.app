@@ -329,7 +329,7 @@ test('Postergar IVA: con el IVA pendiente o ya validado, valida con p_postergar=
     assert.equal(await E.ctx.postergarIvaDesdeTarjeta(RUT, a, null, true), true, est);
     const b = E.peticiones[0].body;
     assert.deepEqual([b.p_postergar, b.p_debito, b.p_credito, b.p_ppm, b.p_ret_hon], [true, 1900000, 760000, 157500, 68750]);
-    assert.match(E.dialogos[0], /IVA POSTERGADO \(art\. 36 bis\): \$1\.039\.000 no se cobra ahora/);
+    assert.match(E.dialogos[0], /IVA POSTERGADO \(art\. 64 DL 825\): \$1\.039\.000 no se cobra ahora/);
   }
 });
 test('Quitar la postergación manda p_postergar=false y lo avisa; cancelar no escribe', async () => {

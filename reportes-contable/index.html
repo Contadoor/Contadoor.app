@@ -323,7 +323,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);display:flex;m
     <!-- POSTERGACIÓN IVA -->
     <div class="iva-toggle" id="ivaToggleWrap" style="display:none">
       <input type="checkbox" id="f-postergar-iva" onchange="togglePostergacion()"/>
-      <label for="f-postergar-iva">Postergar IVA — Art. 36 bis (vence +60 días desde día 20)</label>
+      <label for="f-postergar-iva">Postergar IVA — art. 64 DL 825 (vence dos meses después)</label>
     </div>
     <div class="iva-detalle" id="iva-detalle-box">
       <div style="font-size:11px;color:#78350f;font-weight:600;margin-bottom:6px;">IVA postergado — detalles</div>
@@ -4466,7 +4466,7 @@ function validarIvaDesdeTarjeta(rut, a, btn, op){
   if(!op.sinConfirmar&&!confirm('Validar el IVA de '+x.mes+' · '+(x.c.razonSocial||x.c.razon||rut)+'\n\n'
     +'Débito '+ff(d.debito)+' − crédito '+ff(d.credito)+' − remanente '+ff(d.remanenteAnterior)+' = IVA a pagar '+ff(ivaPagar)
     +(patch.iva_remanente_sig>0?' (queda remanente '+ff(patch.iva_remanente_sig)+')':'')+'\nPPM '+ff(d.ppm)+' · retención honorarios '+ff(d.retHon)
-    +(postergar?'\n\nIVA POSTERGADO (art. 36 bis): '+ff(ivaPagar)+' no se cobra ahora; vence cerca del '+fechaPostergacionIva(x.periodo).toLocaleDateString('es-CL')+'.':'')
+    +(postergar?'\n\nIVA POSTERGADO (art. 64 DL 825): '+ff(ivaPagar)+' no se cobra ahora; vence cerca del '+fechaPostergacionIva(x.periodo).toLocaleDateString('es-CL')+'.':'')
     +(op.postergar===false?'\n\nSe QUITA la postergación: el IVA de '+ff(ivaPagar)+' se cobra ahora.':'')
     +'\n\nQueda validado con tu nombre y el flujo pasa a «Reporte».')) return Promise.resolve(false);
   var txt=btn?btn.textContent:''; if(btn){btn.disabled=true;btn.textContent='Validando…';}
