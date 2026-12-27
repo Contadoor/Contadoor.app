@@ -753,7 +753,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
 <script src="../assets/remanente-anterior.js"></script>
 <script src="../supabase.js"></script>
 <script src="../assets/vencimientos.js?v=20261219"></script>   <!-- 19-12: fechas reales (feriados) en el reporte -->
-<script src="../reporte-email.js?v=2026122701"></script>   <!-- 22-12 R6.1: pendientes y convenios congelados validados estricto · tarjeta «atrasado» sin vencimiento -->
+<script src="../reporte-email.js?v=2026122702"></script>   <!-- 22-12 R6.1: pendientes y convenios congelados validados estricto · tarjeta «atrasado» sin vencimiento -->
 <script src="../assets/reporte-pdf.js?v=2026121901"></script>
 <script src="envio-manual.js"></script>
 <!-- REPORTE-AUTO R3: el cierre se hace en Contable; el Panel solo lee reportes_cierres para mostrar «🔒 Publicado» -->
@@ -2062,11 +2062,13 @@ function _construirDatosReporte(r,antPer){
     // Desglose del impuesto (F29) y PPM acumulado del año (valores GUARDADOS mes a mes en reportes_mensuales)
     var libs=res[2]||[], libV=libs.find(function(l){return l.tipo==='ventas';}), libC=libs.find(function(l){return l.tipo==='compras';});
     var ivaInfo=null;
+    var postVence=f29.estado==='ok'&&f29.ivaPostergado>0?String(r.ivaFechaVenc||'').slice(0,10):'';
+    if(f29.estado==='ok'&&f29.ivaPostergado>0&&!GestoorReporte.fechaExiste(postVence))throw new Error('El vencimiento del IVA postergado falta o no es una fecha real. Vuelve a validar el IVA en Reporte Contable.');
     if(f29.estado==='ok'&&(f29.totalTributario>0||f29.debito>0||f29.credito>0)){
       ivaInfo={conLibros:!!(libV||libC),ventasNeto:libV?_rpNum(libV.total_neto):0,ventasExento:libV?_rpNum(libV.total_exento):0,comprasNeto:libC?_rpNum(libC.total_neto):0,
         debito:f29.debito,credito:f29.credito,remAnterior:f29.remanenteAnterior,
         ivaPagar:f29.impuestoDeterminado-f29.ivaPostergado,remSiguiente:f29.remanenteSiguiente,
-        ivaPostergado:f29.ivaPostergado,ivaPostergadoVence:f29.ivaPostergado>0?String(r.ivaFechaVenc||'').slice(0,10):'',
+        ivaPostergado:f29.ivaPostergado,ivaPostergadoVence:postVence,ivaPostergadoVencido:!!postVence&&+postVence.replace(/-/g,'')<hoyK,
         ppm:f29.ppm,ppmTasa:_rpNum(r.ppmTasa),ppmBase:_rpNum(r.ppmBase),retHon:f29.retHon,iu:f29.iu,otros:f29.otros,total:f29.aPagarAhora};
       anexo=anexo.filter(function(a){return a.titulo!=='Impuestos · F29 del SII';}); // el desglose ya va en la primera parte
     }

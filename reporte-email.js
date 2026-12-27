@@ -77,8 +77,8 @@ function mailAnalista(d,asunto,cuerpo){
     +'&body='+encodeURIComponent('Hola '+String(d.analista.nombre||'').split(' ')[0]+',\n\n'+cuerpo+'\n\n'+d.empresa);
 }
 function sinContacto(d){return emailAsesorValido(d)?'':'<p style="margin:6px 0 0;font:400 13px/1.5 '+F_B+';color:'+C.tinta2+'">Para consultas o comprobantes, contacta a tu asesor(a) de Contadoor.</p>';}
-// «Al día» solo si nada de lo informado está vencido ni pendiente de meses anteriores.
-function conVencidos(d){return (d.items||[]).some(function(i){return i.monto>0&&(i.vencida||i.atrasado);})||!!d.deuda||totalPendientes(d.pendientes)>0;}
+// «Al día» solo si nada de lo informado está vencido (tampoco el IVA postergado, sin evidencia de pago) ni pendiente de meses anteriores.
+function conVencidos(d){return (d.items||[]).some(function(i){return i.monto>0&&(i.vencida||i.atrasado);})||!!d.deuda||totalPendientes(d.pendientes)>0||!!(d.iva&&d.iva.ivaPostergadoVencido);}
 function linkPostergar(d,que){return mailAnalista(d,'Solicitud de postergación','Quiero postergar '+que+' de '+d.periodo+'. ¿Me confirmas cómo seguimos?');}
 // «Tus últimos meses» (19-12; 21-12: la usan los DOS correos, completo y simple): tabla por concepto + Estado.
 function tablaHistorial(d,pad){
@@ -450,7 +450,7 @@ function render(d){
 // d.iva = {ventasNeto, ventasExento, debito, comprasNeto, credito, remAnterior, ivaPagar, remSiguiente,
 //          ppm, ppmTasa, ppmBase, retHon, iu, otros, total, conLibros}; d.ppmAcumulado = {anio, desde, hasta, monto}
 function fechaLarga(iso){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso||''));
-  if(!m||+m[2]<1||+m[2]>12)throw new Error('Fecha del IVA postergado no válida.');
+  if(!_fechaP(iso))throw new Error('Fecha del IVA postergado no válida.');
   return (+m[3])+' de '+['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][+m[2]-1]+' de '+m[1];}
 function bloqueIva(d){
   var v=d.iva; if(!v||!(v.total>0||v.debito>0||v.credito>0))return '';
@@ -470,7 +470,7 @@ function bloqueIva(d){
   // 27-12: el IVA postergado SIEMPRE se muestra: cuánto era, que no se paga ahora y cuándo vence.
   if(v.ivaPostergado>0){
     fila('IVA del mes',v.ivaPagar+v.ivaPostergado,{fuerte:true,sep:true});
-    fila('⏸ IVA postergado (no lo pagas ahora)',v.ivaPostergado,{resta:true,nota:v.ivaPostergadoVence?'Lo pagas a más tardar el '+fechaLarga(v.ivaPostergadoVence):''});
+    fila('⏸ IVA postergado (no lo pagas ahora)',v.ivaPostergado,{resta:true,nota:v.ivaPostergadoVencido?'Venció el '+fechaLarga(v.ivaPostergadoVence)+': confirma si se pagó':'Lo pagas a más tardar el '+fechaLarga(v.ivaPostergadoVence)});
   }
   if(v.ivaPagar>0)fila('IVA a pagar',v.ivaPagar,{fuerte:true,sep:true});
   else if(v.ivaPostergado>0)fila('IVA a pagar ahora',0,{fuerte:true,sep:true});
@@ -674,5 +674,5 @@ function persona(nombre,cargoRespaldo,email){
   return {nombre:nombre,cargo:e.cargo||cargoRespaldo||'Asesor(a) Contadoor',iniciales:ini,email:email||'',foto:e.slug?BASE+'assets/equipo/'+e.slug+'.jpg':''};
 }
 
-window.GestoorReporte={separarSocios:separarSocios,cotizacionesDe:cotizacionesDe,detalleCotizaciones:detalleCotizaciones,filasCotizaciones:filasCotizaciones,avisoCotizaciones:avisoCotizaciones,serviciosMes:serviciosMes,serviciosFactura:serviciosFactura,validarPendientes:validarPendientes,validarConvenios:validarConvenios,conveniosFoto:conveniosFoto,render:render,renderCompleto:renderReporteEmail,renderCumplimiento:renderCumplimiento,esCumplimiento:esCumplimiento,plantilla:plantilla,persona:persona,lineasPendientes:lineasPendientes,totalPendientes:totalPendientes};
+window.GestoorReporte={fechaExiste:_fechaP,separarSocios:separarSocios,cotizacionesDe:cotizacionesDe,detalleCotizaciones:detalleCotizaciones,filasCotizaciones:filasCotizaciones,avisoCotizaciones:avisoCotizaciones,serviciosMes:serviciosMes,serviciosFactura:serviciosFactura,validarPendientes:validarPendientes,validarConvenios:validarConvenios,conveniosFoto:conveniosFoto,render:render,renderCompleto:renderReporteEmail,renderCumplimiento:renderCumplimiento,esCumplimiento:esCumplimiento,plantilla:plantilla,persona:persona,lineasPendientes:lineasPendientes,totalPendientes:totalPendientes};
 })();
