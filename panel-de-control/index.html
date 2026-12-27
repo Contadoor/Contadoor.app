@@ -1990,12 +1990,12 @@ function _construirDatosReporte(r,antPer){
     var totalAct=items.reduce(function(s,i){return s+i.monto;},0);
     var historial=filaH.slice().reverse();
     var ma=+per.split('-')[1];
-    // Lo ya pagado: la tarjeta queda «Pagado», sale de las fechas clave y no suma al total por pagar.
+    // Lo ya pagado: la tarjeta queda «Pagado» o «Fondos recibidos», sale de las fechas clave y no suma al total por pagar.
     var listo=pagos?GestoorReporte.aplicarPagos(items,pagos):{};
     fechas=fechas.filter(function(f){return !listo[f._k];});
     historial.push({estado:GestoorReporte.estadoActual(items.filter(function(i){return i.monto>0;})),mes:MESES_CORTOS_R[ma-1]+' '+per.slice(2,4),actual:true,cot:cot,imp:imp,serv:(sv.ok?sv.total:0),otros:Math.max(0,totalAct-cot-imp-(sv.ok?sv.total:0)),total:totalAct});
     // Fechas clave y vencimiento principal
-    var aPagar=items.filter(function(i){return i.tipo!=='serv'&&!i.pagado;});
+    var aPagar=items.filter(function(i){return i.tipo!=='serv'&&!i.cubierto;});
     var diaVence, fVence=null;
     // 19-12: fechas reales (Date). Transferir a Contadoor = el primer plazo de gestión del mes; para Previred y convenios,
     // el día hábil anterior a su vencimiento. El F29 entra SOLO con su día de gestión configurado (f29GOk).
@@ -2028,7 +2028,7 @@ function _construirDatosReporte(r,antPer){
     var sinFecha=!fVence;
     // Fechas clave en orden de calendario (la de transferir va primero).
     if(fechas.length>1){var f0=modalidad==='contadoor'&&fVence?fechas.shift():null;fechas.sort(function(a,b){return (a._t||0)-(b._t||0);});if(f0)fechas.unshift(f0);}
-    if(items.some(function(i){return i.atrasado&&!i.pagado;}))fechas.unshift({dia:'Hoy',mes:'urgente',que:'Obligación atrasada'});
+    if(items.some(function(i){return i.atrasado&&!i.cubierto;}))fechas.unshift({dia:'Hoy',mes:'urgente',que:'Obligación atrasada'});
     var venc=items.filter(function(i){return i.vencida;});
     if(venc.length)fechas.unshift({dia:'Hoy',mes:'urgente',que:venc.every(function(i){return i.tipo==='conv';})?'Cuota vencida: confirma si se pagó':'Pago vencido: confirma si se pagó'});
     var vistos={};fechas=fechas.filter(function(f){var k=f.dia+f.que;if(vistos[k])return false;vistos[k]=1;return true;}).slice(0,4);
@@ -2076,7 +2076,7 @@ function _construirDatosReporte(r,antPer){
         var txt=function(d){return d.getDate()+' de '+MESES[d.getMonth()].toLowerCase();};
         return {diaPostergar:fPost.getDate(),diaCot:fCot.getDate(),horaCot:'13:40',fechaIva:cfg.f29Ok?txt(fI):'',fechaPostergar:txt(fPost),fechaCot:txt(fCot)};
       })(),f29Ok:cfg.f29Ok,f29Estado:f29.estado,f29Motivo:f29.motivo,_completo:(f29.estado==='ok'||f29.estado==='no_aplica'),
-      items:items.filter(function(i){return i.monto>0;}),deuda:null,pendientes:pend,tip:tip,anexo:anexo,historial:historial,remuneraciones:remu,_avisoSocios:avisoSocios,_pagosSinRevisar:pagos?pagos.sin_vincular:0,
+      items:items.filter(function(i){return i.monto>0;}),deuda:null,pendientes:pend,tip:tip,anexo:anexo,historial:historial,remuneraciones:remu,_avisoSocios:avisoSocios,_pagosSinRevisar:pagos?pagos.sin_vincular:0,_pagosPorAclarar:pagos?pagos.por_aclarar.map(function(x){return (x.tipo==='f29'?'F29':'cotizaciones')+' (obligaciones '+x.obligaciones.map(function(n){return '#'+n;}).join(', ')+')';}).join(' · '):'',
       analista:analista,asesores:asesores,revisor:revisor,
       _email:c.email||r.clienteEmail||'',_emailAsesor:emailAsesor,_total:totalAct};
   });
@@ -2130,7 +2130,7 @@ function verReporte(id){
       +'<label style="font-size:12px;font-weight:600;color:var(--p)">💡 Tip del mes</label>'
       +'<input id="rp-tip" value="'+hesc(d.tip)+'" placeholder="Opcional: un consejo breve para todos los clientes de '+hesc(d.periodo)+'" style="flex:1;min-width:220px;font-size:12px;padding:8px 10px;border:1px solid var(--bdr);border-radius:7px">'
       +'<button class="btn-s btn-sm" id="rp-tip-ok">Aplicar</button>'
-      +'<span style="font-size:11px;color:var(--tm)">Para: '+hesc(d._email||'sin email')+' · '+({cumplimiento:'📋 Correo Cumplimiento (simple)',completa:'📊 Reporte mensual completo'}[GestoorReporte.plantilla(d.plan)]||'⛔ Plan sin plantilla definida')+(d.f29Estado==='pendiente'?' · ⏳ F29 no incluido: '+hesc(d.f29Motivo):d.f29Estado==='inconsistente'?' · ⚠️ el F29 no cuadra, revisar el Reporte Contable: '+hesc(d.f29Motivo):'')+(d.f29Ok?'':' · ⚠️ vencimiento F29 del período no configurado')+(d._avisoSocios?' · ⚠️ '+hesc(d._avisoSocios):'')+(d._pagosSinRevisar?' · ⛔ '+d._pagosSinRevisar+' pago(s) anotado(s) como texto sin revisar en Conciliación: no se puede enviar':'')+(d.remuneraciones?' · 👤 '+d.remuneraciones.socios.length+' socio(s) aparte':'')+(d.analista&&/@/.test(d.analista.email||'')?'':' · ⚠️ asesor sin email: botones de contacto ocultos')+'</span></div>'
+      +'<span style="font-size:11px;color:var(--tm)">Para: '+hesc(d._email||'sin email')+' · '+({cumplimiento:'📋 Correo Cumplimiento (simple)',completa:'📊 Reporte mensual completo'}[GestoorReporte.plantilla(d.plan)]||'⛔ Plan sin plantilla definida')+(d.f29Estado==='pendiente'?' · ⏳ F29 no incluido: '+hesc(d.f29Motivo):d.f29Estado==='inconsistente'?' · ⚠️ el F29 no cuadra, revisar el Reporte Contable: '+hesc(d.f29Motivo):'')+(d.f29Ok?'':' · ⚠️ vencimiento F29 del período no configurado')+(d._avisoSocios?' · ⚠️ '+hesc(d._avisoSocios):'')+(d._pagosPorAclarar?' · ⛔ hay dinero del cliente en una obligación que no calza con este reporte: '+hesc(d._pagosPorAclarar)+'. Revísala en Pagos y anula la duplicada':'')+(d._pagosSinRevisar?' · ⛔ '+d._pagosSinRevisar+' pago(s) anotado(s) como texto sin revisar en Conciliación: no se puede enviar':'')+(d.remuneraciones?' · 👤 '+d.remuneraciones.socios.length+' socio(s) aparte':'')+(d.analista&&/@/.test(d.analista.email||'')?'':' · ⚠️ asesor sin email: botones de contacto ocultos')+'</span></div>'
       +'<iframe id="rp-frame" title="Vista previa del reporte" style="width:100%;height:70vh;border:0;background:#0C070E"></iframe>';
     if(!d._completo){document.getElementById('rp-frame').outerHTML='<div style="padding:24px;color:var(--amber)">'+(d.f29Estado==='inconsistente'?'⚠️ El F29 no cuadra':'⏳ El F29 está pendiente')+': '+hesc(d.f29Motivo)+'.<br><br>El reporte no se genera mientras falte el F29, para no mostrar un «Total de tus obligaciones» parcial. Revisa el Reporte Contable.</div>';return;}
     if(!GestoorReporte.plantilla(d.plan)){document.getElementById('rp-frame').outerHTML='<div style="padding:24px;color:var(--red)">⛔ No hay plantilla para el plan «'+hesc(d.plan||'sin plan')+'». Revisa el plan en la ficha del cliente (Cumplimiento, Contadoor PRO o Estratégico).</div>';return;}

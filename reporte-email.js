@@ -78,7 +78,7 @@ function mailAnalista(d,asunto,cuerpo){
 }
 function sinContacto(d){return emailAsesorValido(d)?'':'<p style="margin:6px 0 0;font:400 13px/1.5 '+F_B+';color:'+C.tinta2+'">Para consultas o comprobantes, contacta a tu asesor(a) de Contadoor.</p>';}
 // «Al día» solo si nada de lo informado está vencido (tampoco el IVA postergado, sin evidencia de pago) ni pendiente de meses anteriores.
-function conVencidos(d){return (d.items||[]).some(function(i){return i.monto>0&&!i.pagado&&(i.vencida||i.atrasado);})||!!d.deuda||totalPendientes(d.pendientes)>0||!!(d.iva&&d.iva.ivaPostergadoVencido);}
+function conVencidos(d){return (d.items||[]).some(function(i){return i.monto>0&&!i.cubierto&&(i.vencida||i.atrasado);})||!!d.deuda||totalPendientes(d.pendientes)>0||!!(d.iva&&d.iva.ivaPostergadoVencido);}
 function linkPostergar(d,que){return mailAnalista(d,'Solicitud de postergación','Quiero postergar '+que+' de '+d.periodo+'. ¿Me confirmas cómo seguimos?');}
 // «Tus últimos meses» (19-12; 21-12: la usan los DOS correos, completo y simple): tabla por concepto + Estado.
 function tablaHistorial(d,pad){
@@ -106,7 +106,7 @@ function tablaHistorial(d,pad){
     if(conEst)h+='<td align="right" style="padding:7px 16px 7px 6px;'+bt+'">'+chipEst(m.estado)+'</td>';
     h+='</tr>';
   });
-  if(conEst)h+='<tr><td colspan="'+nH+'" style="padding:8px 16px 0;font:400 10.5px/1.5 '+F_B+';color:'+C.tinta2+'">«Declarado»: el formulario está presentado en el SII; el pago se confirma cuando queda registrado.</td></tr>';
+  if(conEst)h+='<tr><td colspan="'+nH+'" style="padding:8px 16px 0;font:400 10.5px/1.5 '+F_B+';color:'+C.tinta2+'">«Declarado»: el formulario está presentado en el SII; el pago se confirma cuando queda registrado.'+(d.historial.some(function(m){return m.estado&&m.estado.t==='Recibido';})?' «Recibido»: ya tenemos tu dinero y el pago está en gestión.':'')+'</td></tr>';
   if(d.historial.some(function(m){return m.sin&&m.total>0;}))h+='<tr><td colspan="'+nH+'" style="padding:4px 16px 0;font:400 10.5px/1.5 '+F_B+';color:'+C.tinta2+'">* Suma solo lo que tenemos registrado de ese mes.</td></tr>';
   if(d.historial.some(function(m){return m.servRef;}))h+='<tr><td colspan="'+nH+'" style="padding:4px 16px 0;font:400 10.5px/1.5 '+F_B+';color:'+C.tinta2+'">≈ Valor referencial según tu plan actual: ese mes no tiene factura registrada en el sistema.</td></tr>';
   h+='<tr><td colspan="'+nH+'" style="height:8px;font-size:0;line-height:0">&nbsp;</td></tr></table></td></tr>';
@@ -200,20 +200,23 @@ function bloquePendientes(d){
   return h;
 }
 // PAGOS-VINC-1 (27-12): lo YA PAGADO del reporte, leído en vivo de public.reporte_pagos. Estas funciones las usan el Panel y el servidor.
-// pagosInvalidos: '' si la respuesta tiene la forma esperada. aplicarPagos: marca cada tarjeta (abonado / pagado) y devuelve las pagadas.
+// pagosInvalidos: '' si la respuesta tiene la forma esperada. aplicarPagos: marca cada tarjeta y devuelve las que no hay que volver a pedir.
+// Dos hechos DISTINTOS: recibido = el cliente ya transfirió (no se le pide otra vez) · ejecutado = además se pagó en Previred / SII / TGR.
+function _recP(x){return !!x&&typeof x==='object'&&_entP(x.recibido)&&_entP(x.ejecutado)&&x.ejecutado<=x.recibido;}
 function pagosInvalidos(p){
-  if(!p||typeof p!=='object'||Array.isArray(p)||!_entP(p.cot)||!_entP(p.imp)||!_entP(p.sin_vincular)||!Array.isArray(p.conv)||!p.meses||typeof p.meses!=='object')return 'forma';
+  if(!p||typeof p!=='object'||Array.isArray(p)||!_recP(p.cot)||!_recP(p.imp)||!_entP(p.sin_vincular)||!Array.isArray(p.por_aclarar)||!Array.isArray(p.conv)||!p.meses||typeof p.meses!=='object')return 'forma';
   if(p.serv!==null&&!(p.serv&&_entP(p.serv.pagado)&&Array.isArray(p.serv.folios)))return 'servicios';
-  if(p.conv.some(function(c){return !c||!_entP(c.id)||!_entP(c.numero)||!_entP(c.pagado);}))return 'convenios';
+  if(p.conv.some(function(c){return !c||!_entP(c.id)||!_entP(c.numero)||!_recP(c);}))return 'convenios';
   return Object.keys(p.meses).some(function(k){var m=p.meses[k];return !m||(m.cot!==null&&!(m.cot&&_entP(m.cot.total)&&(m.cot.estado==='pagada'||m.cot.estado==='sin_pago')))
     ||(m.conv!==null&&!(m.conv&&_entP(m.conv.total)&&typeof m.conv.pagado==='boolean'));})?'meses':'';
 }
+// abonado = lo recibido (tope: el monto) · cubierto = no falta transferir nada · ejecutado = consta el pago. Nuestros servicios: recibir ES pagar.
 function aplicarPagos(items,p){
-  var pag={cot:p.cot,imp:p.imp,serv:p.serv?p.serv.pagado:0}, listo={};
-  p.conv.forEach(function(c){pag['conv:'+c.id+':'+c.numero]=c.pagado;});
-  items.forEach(function(i){var k=i.tipo==='conv'?i._k:i.tipo, a=Math.min(i.monto,(k&&pag[k])||0);
+  var sv=p.serv?p.serv.pagado:0, pag={cot:p.cot,imp:p.imp,serv:{recibido:sv,ejecutado:sv}}, listo={};
+  p.conv.forEach(function(c){pag['conv:'+c.id+':'+c.numero]=c;});
+  items.forEach(function(i){var k=i.tipo==='conv'?i._k:i.tipo, g=k&&pag[k], a=g?Math.min(i.monto,g.recibido):0;
     if(!(a>0))return;
-    i.abonado=a;if(a===i.monto){i.pagado=true;delete i.vence;listo[k]=1;}});
+    i.abonado=a;if(a===i.monto){i.cubierto=true;if(g.ejecutado>=i.monto)i.ejecutado=true;delete i.vence;listo[k]=1;}});
   return listo;
 }
 function porPagar(i){return i.monto-(i.abonado||0);}
@@ -235,9 +238,28 @@ function mesHistorial(x){
   if(sin.length&&f.conDatos)f.sin=sin;
   return f;
 }
-function estadoActual(items){return items.length&&items.every(function(i){return i.pagado;})?{t:'Pagado',c:'ver'}:{t:'Por pagar',c:'mor'};}
-function lineaPago(i){return i.pagado?pill('✓ Pagado',C.verde,'rgba(95,207,156,.14)'):i.abonado?'<div style="font:600 12px/1.5 '+F_B+';color:'+C.verde+';margin-top:6px">Abonaste '+$(i.abonado)+' · te falta '+$(porPagar(i))+'</div>':'';}
-var TODO_PAGADO='<table role="presentation" width="100%" bgcolor="'+C.panel+'" style="'+CARD+';border-left:4px solid '+C.verde+';border-radius:14px"><tr><td style="padding:14px 16px;font:400 13px/1.7 '+F_B+';color:'+C.tinta+'"><b style="color:'+C.verde+'">✓ Las obligaciones de este mes ya están pagadas.</b><br>No tienes que transferir nada más por este mes. 🙌</td></tr></table>';
+function _todos(items,k){return items.length>0&&items.every(function(i){return i[k];});}
+function estadoActual(items){return _todos(items,'ejecutado')?{t:'Pagado',c:'ver'}:_todos(items,'cubierto')?{t:'Recibido',c:'mor'}:{t:'Por pagar',c:'mor'};}
+function lineaPago(i){return i.ejecutado?pill('✓ Pagado',C.verde,'rgba(95,207,156,.14)'):i.cubierto?pill('Fondos recibidos · pago en gestión',C.cifra,'rgba(227,155,229,.14)')
+  :i.abonado?'<div style="font:600 12px/1.5 '+F_B+';color:'+C.verde+';margin-top:6px">Abonaste '+$(i.abonado)+' · te falta '+$(porPagar(i))+'</div>':'';}
+// «No tienes que transferir nada más» exige que NADA de lo que muestra el correo esté pendiente: ni el mes ni los meses anteriores.
+function nadaPendiente(d){return totalPendientes(d.pendientes)===0&&!d.deuda&&!(d.iva&&d.iva.ivaPostergadoVencido);}
+function pillMes(d,items){return _todos(items,'ejecutado')?pill('✓ '+(nadaPendiente(d)?'Mes pagado':'Este mes está pagado'),C.verde,'rgba(95,207,156,.14)'):pill('Fondos de este mes recibidos',C.cifra,'rgba(227,155,229,.14)');}
+function cajaMes(d,items){
+  var eje=_todos(items,'ejecutado'), col=eje?C.verde:C.acento, ant=totalPendientes(d.pendientes);
+  return '<table role="presentation" width="100%" bgcolor="'+C.panel+'" style="'+CARD+';border-left:4px solid '+col+';border-radius:14px;margin-bottom:8px"><tr><td style="padding:14px 16px;font:400 13px/1.7 '+F_B+';color:'+C.tinta+'">'
+    +(eje?'<b style="color:'+C.verde+'">✓ Las obligaciones de este mes ya están pagadas.</b>'
+         :'<b style="color:'+C.cifra+'">Ya recibimos los fondos de este mes.</b><br>Está en gestión el pago de: '+items.filter(function(i){return !i.ejecutado;}).map(function(i){return esc(i.titulo);}).join(', ')+'.')
+    +'<br>'+(nadaPendiente(d)?'No tienes que transferir nada más por este mes. 🙌':ant>0?'De este mes no falta transferir nada, pero aún quedan <b>'+$(ant)+'</b> de meses anteriores.':'De este mes no falta transferir nada.')+'</td></tr></table>';
+}
+// Lo de meses anteriores está en el total del correo: también debe decir CÓMO pagarlo. Facturas → Contadoor; obligaciones → según la modalidad.
+function pendienteAContadoor(d){var p=d.pendientes;return totalPendientes(p)===0?0:d.modalidad==='contadoor'?totalPendientes(p):(p.servicios?p.servicios.monto:0);}
+function cajaPendientes(d){
+  var ant=totalPendientes(d.pendientes), c=pendienteAContadoor(d), t=ant-c;if(!(ant>0))return '';
+  return '<table role="presentation" width="100%" bgcolor="'+C.panel+'" style="'+CARD+';border-left:4px solid '+C.rojo+';border-radius:14px;margin:8px 0"><tr><td style="padding:14px 16px;font:400 13px/1.7 '+F_B+';color:'+C.tinta+'"><b style="color:'+C.rojo+'">⚠️ Pendiente de meses anteriores: '+$(ant)+'</b>'
+    +(c>0?'<br>• Transfiere <b>'+$(c)+'</b> a Asesorías Contadoor Ltda. · RUT 77.166.269-2 · Banco Itaú · Cuenta corriente 0220729517':'')
+    +(t>0?'<br>• <b>'+$(t)+'</b> los pagas tú directamente (ver el detalle más arriba).':'')+'</td></tr></table>';
+}
 function renderReporteEmail(d){
   var items=d.items.filter(function(i){return i.monto>0;});
   var total=items.reduce(function(s,i){return s+porPagar(i);},0);   // solo lo que falta pagar
@@ -257,7 +279,7 @@ function renderReporteEmail(d){
   h+='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.panel+'" style="background-color:'+C.panel+';background-image:'+VIDRIO_BRILLO+',linear-gradient(135deg,rgba(164,89,156,.42) 0%,rgba(128,56,137,.18) 45%,'+C.panel2+' 100%);border:1px solid rgba(255,255,255,.16);border-radius:16px;overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.14)"><tr><td height="4" bgcolor="'+C.morado+'" style="height:4px;font-size:0;line-height:0;background:'+C.morado+';background-image:'+GRAD_BTN+'">&nbsp;</td></tr><tr><td style="padding:16px 20px 18px">';
   h+='<div style="font:700 11px '+F_B+';color:'+C.cifra+';text-transform:uppercase;letter-spacing:1.4px">'+etiqueta+'</div>';
   h+='<div style="font:900 42px '+F_T+';color:'+C.cifra+';margin:2px 0 10px;font-variant-numeric:tabular-nums">'+$(total+totalPendientes(d.pendientes))+'</div>'+notaAtrasados(d);
-  h+=todo?pill('✓ Mes pagado',C.verde,'rgba(95,207,156,.14)'):pillVencimiento(d);
+  h+=todo?pillMes(d,items):pillVencimiento(d);
   h+='</td></tr></table>';
   if(d.modalidad!=='contadoor'){
     h+='<table role="presentation" width="100%" style="margin-top:16px"><tr>';
@@ -318,10 +340,10 @@ function renderReporteEmail(d){
   }
 
   // ── CÓMO PAGAR ──
-  h+='<tr><td style="padding:20px 28px 0">'+tituloSec('Cómo *pagar* 💳',8)+(todo?TODO_PAGADO:'');
+  h+='<tr><td style="padding:20px 28px 0">'+tituloSec('Cómo *pagar* 💳',8)+(todo?cajaMes(d,items):'');
   if(directo>0){
     h+='<table role="presentation" width="100%" bgcolor="'+C.panel+'" style="'+CARD+';border-left:4px solid '+C.ambarG+';border-radius:14px;margin-bottom:8px"><tr><td style="padding:14px 16px;font:400 13px/1.7 '+F_B+';color:'+C.tinta+'"><b style="color:'+C.ambarG+'">🏦 Lo pagas tú directamente</b><br>';
-    items.filter(function(i){return i.paga==='cliente'&&!i.pagado;}).forEach(function(i){h+='• '+esc(i.titulo)+' en <b>'+esc(i.donde)+'</b>'+(i.vence?' antes del '+esc(i.vence.replace('Vence ','')):i.atrasado?' lo antes posible':'')+'<br>';});
+    items.filter(function(i){return i.paga==='cliente'&&!i.cubierto;}).forEach(function(i){h+='• '+esc(i.titulo)+' en <b>'+esc(i.donde)+'</b>'+(i.vence?' antes del '+esc(i.vence.replace('Vence ','')):i.atrasado?' lo antes posible':'')+'<br>';});
     h+='<span style="color:'+C.tinta2+';font-size:12px">Envíanos los comprobantes con el botón de abajo o respondiendo este correo.</span></td></tr></table>';
   }
   if(aContadoor>0){
@@ -329,7 +351,7 @@ function renderReporteEmail(d){
     if(d.modalidad==='contadoor')h+='<br><span style="color:'+C.tinta2+';font-size:12px">'+(items.some(function(i){return i.abonado;})?'Con eso queda pagado lo que falta de este mes. 🙌':'Con eso pagamos por ti tus cotizaciones, impuestos y convenio. 🙌')+'</span>';
     h+='</td></tr></table>';
   }
-  h+='</td></tr>';
+  h+=cajaPendientes(d)+'</td></tr>';
 
   // ── POSTERGAR ──
   if(items.some(function(i){return i.postergable;})){
@@ -341,7 +363,7 @@ function renderReporteEmail(d){
 
   // ── BOTONES ──
   h+='<tr><td align="center" style="padding:20px 28px 4px">'
-    +(todo?'':d.modalidad==='contadoor'?boton('✅ Ya transferí',true,mailAnalista(d,'Transferencia realizada','Ya transferí '+$(aContadoor)+' para las obligaciones de '+d.periodo+'. Adjunto el comprobante.'))
+    +(todo&&nadaPendiente(d)?'':d.modalidad==='contadoor'?boton('✅ Ya transferí',true,mailAnalista(d,'Transferencia realizada',todo?'Ya transferí lo pendiente de meses anteriores. Adjunto el comprobante.':'Ya transferí '+$(aContadoor)+' para las obligaciones de '+d.periodo+'. Adjunto el comprobante.'))
                                :boton('📎 Enviar comprobantes',true,mailAnalista(d,'Comprobantes de pago','Adjunto los comprobantes de pago de '+d.periodo+'.')))
     +boton('✉️ Escribir a mi asesor',false,mailAnalista(d,'Consulta','Tengo una consulta sobre mi reporte de '+d.periodo+':'))+sinContacto(d)+'</td></tr>';
 
@@ -410,7 +432,7 @@ function renderCumplimiento(d){
   h+='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+C.panel+'" style="background-color:'+C.panel+';background-image:'+VIDRIO_BRILLO+',linear-gradient(135deg,rgba(164,89,156,.42) 0%,rgba(128,56,137,.18) 45%,'+C.panel2+' 100%);border:1px solid rgba(255,255,255,.16);border-radius:16px;overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.14)"><tr><td height="4" bgcolor="'+C.morado+'" style="height:4px;font-size:0;line-height:0;background:'+C.morado+';background-image:'+GRAD_BTN+'">&nbsp;</td></tr><tr><td style="padding:16px 20px 18px">';
   h+='<div style="font:700 11px '+F_B+';color:'+C.cifra+';text-transform:uppercase;letter-spacing:1.4px">Total a pagar este mes</div>';
   h+='<div style="font:900 42px '+F_T+';color:'+C.cifra+';margin:2px 0 10px;font-variant-numeric:tabular-nums">'+$(total+totalPendientes(d.pendientes))+'</div>'+notaAtrasados(d);
-  h+=todo?pill('✓ Mes pagado',C.verde,'rgba(95,207,156,.14)'):pillVencimiento(d);
+  h+=todo?pillMes(d,items):pillVencimiento(d);
   if(d.f29Presentado)h+=' '+pill('✔ F29 presentado',C.verde,C.verdeG);
   h+='</td></tr></table></td></tr>';
   h+=bloquePendientes(d);
@@ -434,23 +456,23 @@ function renderCumplimiento(d){
   h+=bloqueIva(d);
 
   // ── CÓMO PAGAR ──
-  h+='<tr><td style="padding:20px 28px 0">'+tituloSec('Cómo *pagar* 💳',8)+(todo?TODO_PAGADO:'');
+  h+='<tr><td style="padding:20px 28px 0">'+tituloSec('Cómo *pagar* 💳',8)+(todo?cajaMes(d,items):'');
   if(directo>0){
     h+='<table role="presentation" width="100%" bgcolor="'+C.panel+'" style="'+CARD+';border-left:4px solid '+C.ambarG+';border-radius:14px;margin-bottom:8px"><tr><td style="padding:14px 16px;font:400 13px/1.7 '+F_B+';color:'+C.tinta+'"><b style="color:'+C.ambarG+'">🏦 Lo pagas tú directamente</b><br>';
-    items.filter(function(i){return i.paga==='cliente'&&!i.pagado;}).forEach(function(i){h+='• '+esc(i.titulo)+' en <b>'+ent(i.donde||'')+'</b>'+(i.vence?' antes del '+esc(i.vence.replace('Vence ','')):i.atrasado?' lo antes posible':'')+'<br>';});
+    items.filter(function(i){return i.paga==='cliente'&&!i.cubierto;}).forEach(function(i){h+='• '+esc(i.titulo)+' en <b>'+ent(i.donde||'')+'</b>'+(i.vence?' antes del '+esc(i.vence.replace('Vence ','')):i.atrasado?' lo antes posible':'')+'<br>';});
     h+='</td></tr></table>';
   }
   if(aContadoor>0){
     h+='<table role="presentation" width="100%" bgcolor="#2E1534" style="background-color:#2E1534;background-image:'+VIDRIO_BRILLO+',linear-gradient(135deg,rgba(164,89,156,.40),rgba(128,56,137,.14));box-shadow:0 10px 28px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.12);border:1px solid rgba(227,155,229,.45);border-left:4px solid '+C.acento+';border-radius:14px"><tr><td style="padding:14px 16px;font:400 13px/1.7 '+F_B+';color:'+C.tinta+'"><b style="color:#fff">💳 Transfiere <span style="color:'+C.cifra+'">'+$(aContadoor)+'</span> a</b><br>Asesorías Contadoor Ltda. · RUT 77.166.269-2<br>Banco Itaú · Cuenta corriente 0220729517</td></tr></table>';
   }
-  h+='</td></tr>';
+  h+=cajaPendientes(d)+'</td></tr>';
 
   // ── HISTORIAL DE PAGOS (siempre, aunque sea un plan básico) · 21-12: misma tabla que el completo (Cotizaciones + Estado) ──
   h+=tablaHistorial(d,'20px 28px 0');
 
   // ── BOTONES ──
   h+='<tr><td align="center" style="padding:20px 28px 4px">'
-    +boton('📎 Enviar comprobante',true,todo?null:mailAnalista(d,'Comprobante de pago','Adjunto el comprobante de pago de '+d.periodo+'.'))
+    +boton('📎 Enviar comprobante',true,todo&&nadaPendiente(d)?null:mailAnalista(d,'Comprobante de pago','Adjunto el comprobante de pago de '+d.periodo+'.'))
     +boton('✉️ Escribir a mi asesor',false,mailAnalista(d,'Consulta','Tengo una consulta sobre mis pagos de '+d.periodo+':'))+sinContacto(d)+'</td></tr>';
 
   // ── CONTADOOR PRO: lo que podrías recibir (venta sutil; solo prestaciones del plan PRO) ──
