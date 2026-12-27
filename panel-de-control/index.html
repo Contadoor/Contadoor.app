@@ -753,7 +753,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
 <script src="../assets/remanente-anterior.js"></script>
 <script src="../supabase.js"></script>
 <script src="../assets/vencimientos.js?v=20261219"></script>   <!-- 19-12: fechas reales (feriados) en el reporte -->
-<script src="../reporte-email.js?v=2026122703"></script>   <!-- 22-12 R6.1: pendientes y convenios congelados validados estricto · tarjeta «atrasado» sin vencimiento -->
+<script src="../reporte-email.js?v=2026122704"></script>   <!-- 22-12 R6.1: pendientes y convenios congelados validados estricto · tarjeta «atrasado» sin vencimiento -->
 <script src="../assets/reporte-pdf.js?v=2026121901"></script>
 <script src="envio-manual.js"></script>
 <!-- REPORTE-AUTO R3: el cierre se hace en Contable; el Panel solo lee reportes_cierres para mostrar «🔒 Publicado» -->
@@ -1810,29 +1810,18 @@ function _rpDonde(txt){var t=String(txt||'').toLowerCase();if(/previred|cotiz|af
 //  · Postergado→ IVA postergado (Gestoor o señal del F29).
 //  · Declarado → el F29 está declarado en el SII pero no hay registro del pago (Cartapra no informa pagos).
 //  · —         → sin información.
-function _rpPreviredPagos(c,periodos){ return Promise.resolve({}); } // se conecta cuando Previred quede guardado por empresa
 // Nuestros servicios por mes desde Cobranza (RPC de solo lectura reporte_servicios_estado). Si no está o falla → {} (no se afirma nada).
 function _rpServiciosEstado(c,periodos){
   if(!(c&&c.id)||!periodos.length)return Promise.resolve({});
   return sbFetch('rpc/reporte_servicios_estado',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_cliente_id:Number(c.id),p_periodos:periodos})})
     .then(function(x){return x.ok?x.json():{};}).then(function(j){var m={};Object.keys(j||{}).forEach(function(k){m[k]=j[k]&&j[k].estado;});return m;}).catch(function(){return {};});
 }
-// Estado compacto: un chip y, solo si falta algo, qué falta (d). Nunca afirma un pago que no consta.
-function _rpEstadoMes(sii,cot,serv,h){
-  var p=sii&&sii.pago, f=sii&&sii.f29, falta=[];
-  // R6.1 (solo lo confirmado): 'girado' se INFIERE de un convenio TGR (no acredita pago ni deuda) → ni «Pendiente · IVA» ni «Pagado».
-  if(p==='pendiente')falta.push('IVA');
-  if(cot==='pendiente')falta.push('Cotizaciones');
-  if(serv==='pendiente')falta.push('Servicios');
-  if(falta.length) return {t:'Pendiente',c:'roj',d:falta.join(' · ')};
-  if(p==='postergado') return {t:'Postergado',c:'amb',d:'IVA'};
-  var impOk=p==='pagado'||p==='nada_que_pagar';
-  var cotOk=cot==='pagado'||cot==='sin_monto'||(!(h&&h.cot>0)&&cot==null);
-  var servOk=serv==='pagado'||(!(h&&h.serv>0)&&serv==null);
-  if(p==='nada_que_pagar'&&!(h&&(h.cot>0||h.serv>0||h.imp>0))) return {t:'Sin monto',c:'gris'};
-  if(impOk&&cotOk&&servOk) return {t:'Pagado',c:'ver'};
-  if(f==='declarado'||(sii&&sii.total!=null)) return {t:'Declarado',c:'gris'};
-  return null;
+// PAGOS-VINC-1: lo ya pagado (en vivo) y los convenios / Previred de los 3 meses anteriores. Si no se puede leer, se detiene: nunca se pide pagar de nuevo.
+function _rpPagos(r){
+  if(!r.id)return Promise.resolve(null);
+  return sbFetch('rpc/reporte_pagos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_reporte_id:Number(r.id)})})
+    .then(function(x){if(!x.ok)throw new Error('No se pudo leer lo que el cliente ya pagó (HTTP '+x.status+'). Vuelve a intentar.');return x.json();})
+    .then(function(p){var e=GestoorReporte.pagosInvalidos(p);if(e)throw new Error('Los pagos del cliente llegaron con datos inválidos ('+e+'): avisa a soporte.');return p;});
 }
 function construirDatosReporte(r){
   // 19-12: fechas reales (fines de semana y feriados de public.feriados) para «Tus fechas clave».
@@ -1845,7 +1834,7 @@ function construirDatosReporte(r){
 function _rpFechaAnt(y,m,d){var GV=window.GestoorVencimientos;return GV?GV.habilAnterior(y,m,d):new Date(y,m-1,d,12);}
 function _rpFechaSig(y,m,d){var GV=window.GestoorVencimientos;return GV?GV.habilSiguiente(y,m,d):new Date(y,m-1,d,12);}
 function _rpAntesDe(f){var GV=window.GestoorVencimientos;if(GV)return GV.habilAntesDe(f);var d=new Date(f.getFullYear(),f.getMonth(),f.getDate()-1,12);return d;}
-function _rpF(d,que){return{dia:d.getDate(),mes:MESES_CORTOS_R[d.getMonth()],que:que,_t:d.getTime()};}
+function _rpF(d,que,k){return{_k:k,dia:d.getDate(),mes:MESES_CORTOS_R[d.getMonth()],que:que,_t:d.getTime()};}
 // R7-01: totales de Previred guardados en el reporte, con los nombres de la base (los mismos que recibe la Edge).
 function _rpAgregadosCot(r){return {afp:r.afp,salud:r.salud,ces_trab:r.cesTrab,ces_emp:r.cesEmp,sis:r.sis,mutual:r.mutual,apv:r.apv,cap_ind:r.capInd,exp_vida:r.expVida,rent_prot:r.rentProt};}
 // R7-02: factura congelada o emitida de los meses anteriores. Si la lectura falla → se detiene el armado (no se recalcula en silencio).
@@ -1864,7 +1853,7 @@ function _construirDatosReporte(r,antPer){
   if(cot>0){
     var fPrev=_rpFechaAnt(sig.y,sig.m,cfg.prevL);
     items.push({tipo:'cot',titulo:'Cotizaciones previsionales',detalle:GestoorReporte.detalleCotizaciones(null,r.nTrab),monto:cot,vence:'Vence '+fPrev.getDate()+' '+MESES_CORTOS_R[fPrev.getMonth()],paga:paga,donde:'Previred',_dia:fPrev.getDate(),_fecha:fPrev});
-    fechas.push(_rpF(fPrev,'Cotizaciones en Previred'));
+    fechas.push(_rpF(fPrev,'Cotizaciones en Previred','cot'));
     anexo.push({icono:'👥',titulo:'Cotizaciones · Previred',color:'#FFD24D',filas:GestoorReporte.filasCotizaciones(_rpAgregadosCot(r),cot,null,r.nTrab)});
   }
   // Impuestos F29 (Contable)
@@ -1879,7 +1868,7 @@ function _construirDatosReporte(r,antPer){
     if(f29.ivaPostergado>0)partes.push('IVA postergado: '+ff(f29.ivaPostergado)+' (no se paga ahora)');
     // Fecha del F29 solo si el calendario del período la define; si no, sin día (no se ordena ni se lista como fecha clave).
     items.push({tipo:'imp',titulo:'Impuestos del mes (F29)',detalle:'Formulario 29 del SII · '+partes.join(' · '),monto:imp,vence:cfg.f29Ok?'Vence '+diaIva+' '+mcIva:'Vence según calendario del SII',paga:paga,donde:'sii.cl',_dia:cfg.f29Ok?diaIva:null,_fecha:cfg.f29Ok?fIva:null});
-    if(cfg.f29Ok)fechas.push(_rpF(fIva,'Impuestos F29 en SII'));
+    if(cfg.f29Ok)fechas.push(_rpF(fIva,'Impuestos F29 en SII','imp'));
     var fi=[{c:'IVA débito (ventas)',v:_rpNum(r.ivaDebito)},{c:'IVA crédito (compras)',v:_rpNum(r.ivaCredito)},{c:'IVA a pagar',v:iva},{c:'PPM',v:ppm},{c:'Retención boletas de honorarios',v:ret},{c:'Impuesto único trabajadores',v:iu},{c:'Otros impuestos',v:otros},{c:'Remanente de crédito para el mes siguiente',v:f29.remanenteSiguiente}].filter(function(f){return f.v>0;});
     if(f29.ivaPostergado>0)fi.push({c:'IVA postergado'+(r.ivaFechaVenc?' (vence '+r.ivaFechaVenc+')':''),v:f29.ivaPostergado});
     fi.push({c:'Total a pagar en el SII',v:imp,total:true});
@@ -1935,7 +1924,7 @@ function _construirDatosReporte(r,antPer){
     :Promise.resolve({});
   // Estado de pago de las cotizaciones por mes (Previred vía Cartapra). 19-12 Luciano: «haz como que si estuvieran».
   // Forma esperada: {'AAAA-MM': 'pagado'|'pendiente'|'sin_monto'}. Hoy Previred no queda guardado en la base → {} (no se inventa nada).
-  var pCotEst=_rpPreviredPagos(c,pAnt);
+  var pPagos=_rpPagos(r);
   var pServEst=_rpServiciosEstado(c,pAnt);
   // R6: «Pendiente de meses anteriores» CONGELADO en el cierre (o el que quedaría al cerrar, si aún está abierto): mismo bloque que usa la
   // Edge (foto.pendientes). Si no se puede leer → null (sin bloque); la Edge detecta la diferencia y no envía (fail-closed).
@@ -1946,12 +1935,11 @@ function _construirDatosReporte(r,antPer){
       // generador los valida estricto y, si algo no cuadra, la vista previa muestra el error (no se dibuja un bloque inválido).
       return dd&&typeof dd==='object'?{pendientes:dd.pendientes!=null?dd.pendientes:null,convenios:dd.convenios!=null?dd.convenios:null,servicios:dd.servicios!=null?dd.servicios:null}:null;})
     .catch(function(){return null;}):Promise.resolve(null);
-  return Promise.all([pConv,pHist,pLib,pYear,pHistRem,pSocios,pSii,pCotEst,pServEst,pPend,_rpServiciosHistorial(c,pAnt)]).then(function(res){
+  return Promise.all([pConv,pHist,pLib,pYear,pHistRem,pSocios,pSii,pPagos,pServEst,pPend,_rpServiciosHistorial(c,pAnt)]).then(function(res){
     var vb=res[9]||null, pend=vb&&vb.pendientes!=null?vb.pendientes:null, convFoto=vb&&vb.convenios!=null?vb.convenios:null;
     // Con el bloque congelado, los atrasos van en «Pendiente de meses anteriores» (no como tarjeta del mes ni en la barra).
     if(pend)items=items.filter(function(i){return i.tipo!=='deuda';});
-    var siiInfo=res[6]||{}, cotEst=res[7]||{}, servEst=res[8]||{}, siiF29={};
-    Object.keys(siiInfo).forEach(function(k){if(siiInfo[k].total!=null)siiF29[k]=siiInfo[k].total;});
+    var siiInfo=res[6]||{}, pagos=res[7], servEst=res[8]||{};
     // 17-12 · Socios (sueldo empresarial) aparte en el reporte al cliente. null → el reporte queda igual que antes.
     var remu=res[5]&&res[5].sep||null, avisoSocios=res[5]&&res[5].aviso||'';
     // R7: con el libro cuadrado al peso, cantidad y monto de dueños y trabajadores, y la asignación familiar en el detalle (= Edge).
@@ -1971,8 +1959,8 @@ function _construirDatosReporte(r,antPer){
     // Convenios. R6.1: con el bloque congelado en el cierre, TODO desde la foto (cuota, importe, vencimiento, concepto, progreso) = Edge.
     if(convFoto!=null){GestoorReporte.conveniosFoto(convFoto).forEach(function(x){
       var fv=x.vencimiento.split('-'), fq=new Date(+fv[0],+fv[1]-1,+fv[2],12), dia=fq.getDate(), mes=MESES_CORTOS_R[fq.getMonth()];
-      items.push({tipo:'conv',titulo:x.titulo,detalle:x.detalle,monto:x.monto,vence:'Vence '+dia+' '+mes,paga:paga,donde:_rpDonde(x.tipo),progreso:x.progreso,_dia:dia,_fecha:fq});
-      fechas.push(_rpF(fq,'Cuota convenio '+(x.tipo||'')));
+      items.push({tipo:'conv',titulo:x.titulo,detalle:x.detalle,monto:x.monto,vence:'Vence '+dia+' '+mes,paga:paga,donde:_rpDonde(x.tipo),progreso:x.progreso,_dia:dia,_fecha:fq,_k:x.k});
+      fechas.push(_rpF(fq,'Cuota convenio '+(x.tipo||''),x.k));
     });}
     // Sin bloque (cierres anteriores a R6): próxima cuota pendiente desde la tabla viva.
     if(convFoto==null)(res[0]||[]).forEach(function(cv){
@@ -1989,28 +1977,25 @@ function _construirDatosReporte(r,antPer){
     // F29 histórico: derivado de las piezas GUARDADAS de ese mismo período (+ remanente de su mes previo), nunca de la ficha actual.
     // Mes con F29 pendiente/inconsistente o lectura fallida → el mes queda "sin datos" (no se muestra un total incompleto).
     var histRows=res[1];
-    var hist=(histRows||[]).filter(function(h){return pAnt.indexOf(_rpPerDash(h.periodo))>=0;}).map(function(h){
-      var hp=_rpPerDash(h.periodo);
-      var fh=_rpF29(h,_rpAntInfo((res[4]||[])[pAnt.indexOf(hp)]));
-      var sm=GestoorReporte.serviciosMes((res[10]||{})[hp],_rpNum(h.honTotal),function(){var s=calcularServicios(h);return s.ok?s.total:0;});
+    var meses=pagos?pagos.meses:{};
+    var filaH=pAnt.map(function(hp){
+      var h=(histRows||[]).find(function(x){return _rpPerDash(x.periodo)===hp;}), fh=h?_rpF29(h,_rpAntInfo((res[4]||[])[pAnt.indexOf(hp)])):{}, plan0=false;
+      var sm=GestoorReporte.serviciosMes((res[10]||{})[hp],h?_rpNum(h.honTotal):0,function(){if(!h)return 0;var s=calcularServicios(h);plan0=s.ok&&s.total===0;return s.ok?s.total:0;});
       if(sm.error)throw new Error('La factura de '+hp+' tiene datos inválidos ('+sm.error+'): avisa a soporte.');
-      var okH=fh.estado==='ok'||fh.estado==='no_aplica';
-      var servH=sm.monto;
-      if(okH)return{per:hp,cot:_rpNum(h.totalCot),imp:fh.estado==='ok'?fh.aPagarAhora:0,serv:servH,ref:sm.ref};
-      // F29 incompleto en Gestoor → el declarado en el SII (si Cartapra lo trae); si no, «sin datos» como antes.
-      if(siiF29[hp]!=null)return{per:hp,cot:_rpNum(h.totalCot),imp:siiF29[hp],serv:servH,ref:sm.ref,sii:true};
-      return{per:hp,cot:0,imp:0,serv:0,incompleto:true};
+      return GestoorReporte.mesHistorial({mes:MESES_CORTOS_R[+hp.split('-')[1]-1]+' '+hp.slice(2,4),cot:h?_rpNum(h.totalCot):0,cotOk:!!h&&(_rpNum(h.totalCot)>0||_rrhhListo(h)),
+        imp:fh.estado==='ok'?fh.aPagarAhora:0,impOk:fh.estado==='ok'||fh.estado==='no_aplica',serv:sm.monto,servOk:sm.monto>0||plan0,ref:sm.ref,sii:siiInfo[hp],servEst:servEst[hp],m:meses[hp]});
     });
-    // Meses sin reporte en Gestoor: solo el F29 del SII.
-    pAnt.forEach(function(hp){if(!hist.some(function(x){return x.per===hp;})&&siiF29[hp]!=null)hist.push({per:hp,cot:0,imp:siiF29[hp],serv:0,sii:true});});
-    var ant=hist.find(function(h){return h.per===pAnt[0]&&!h.incompleto;});
+    var ant=filaH[0];
     if(ant)items.forEach(function(i){var b=i.tipo==='cot'?ant.cot:i.tipo==='imp'?ant.imp:null;if(b)i.delta=(i.monto-b)/b;});
     var totalAct=items.reduce(function(s,i){return s+i.monto;},0);
-    var historial=pAnt.slice().reverse().map(function(p){var h=hist.find(function(x){return x.per===p;})||{cot:0,imp:0,serv:0};var m=+p.split('-')[1];var fila={conDatos:!!(h.per&&!h.incompleto),estado:_rpEstadoMes(siiInfo[p],cotEst[p],servEst[p],h),mes:MESES_CORTOS_R[m-1]+' '+p.slice(2,4),cot:h.cot,imp:h.imp,serv:h.serv,otros:0,total:h.cot+h.imp+h.serv};if(h.ref)fila.servRef=true;return fila;});
+    var historial=filaH.slice().reverse();
     var ma=+per.split('-')[1];
-    historial.push({estado:{t:'Por pagar',c:'mor'},mes:MESES_CORTOS_R[ma-1]+' '+per.slice(2,4),actual:true,cot:cot,imp:imp,serv:(sv.ok?sv.total:0),otros:Math.max(0,totalAct-cot-imp-(sv.ok?sv.total:0)),total:totalAct});
+    // Lo ya pagado: la tarjeta queda «Pagado» o «Fondos recibidos», sale de las fechas clave y no suma al total por pagar.
+    var listo=pagos?GestoorReporte.aplicarPagos(items,pagos):{};
+    fechas=fechas.filter(function(f){return !listo[f._k];});
+    historial.push({estado:GestoorReporte.estadoActual(items.filter(function(i){return i.monto>0;})),mes:MESES_CORTOS_R[ma-1]+' '+per.slice(2,4),actual:true,cot:cot,imp:imp,serv:(sv.ok?sv.total:0),otros:Math.max(0,totalAct-cot-imp-(sv.ok?sv.total:0)),total:totalAct});
     // Fechas clave y vencimiento principal
-    var aPagar=items.filter(function(i){return i.tipo!=='serv';});
+    var aPagar=items.filter(function(i){return i.tipo!=='serv'&&!i.cubierto;});
     var diaVence, fVence=null;
     // 19-12: fechas reales (Date). Transferir a Contadoor = el primer plazo de gestión del mes; para Previred y convenios,
     // el día hábil anterior a su vencimiento. El F29 entra SOLO con su día de gestión configurado (f29GOk).
@@ -2022,7 +2007,7 @@ function _construirDatosReporte(r,antPer){
     // 27-12: qué se puede postergar HOY. IVA: solo si hay IVA a pagar, no se postergó ya y el F29 no venció (PPM y retenciones no se
     // postergan). Cotizaciones: hasta el día 10 (o hábil anterior). Mismo criterio que la Edge (armar.ts).
     aPagar.forEach(function(i){
-      if(i.vencida)return;
+      if(i.vencida||i.abonado)return;
       if(i.tipo==='imp'&&f29.ivaPostergado===0&&f29.impuestoDeterminado>0)i.postergable=true;
       if(i.tipo==='cot'&&_k(_rpFechaAnt(sig.y,sig.m,10))>=hoyK)i.postergable=true;
     });
@@ -2030,8 +2015,8 @@ function _construirDatosReporte(r,antPer){
     var _cand=function(g,lim){if(lim&&_k(lim)<hoyK)return;if(g&&_k(g)>=hoyK)candidatos.push(g);else if(lim)candidatos.push(new Date(hoyD.getTime()));};
     var _itm=function(t){return aPagar.find(function(i){return i.tipo===t;})||{};};
     if(modalidad==='contadoor'){
-      if(cot>0)_cand(_rpFechaAnt(sig.y,sig.m,cfg.prevG),_itm('cot')._fecha);
-      if(imp>0&&cfg.f29GOk)_cand(_rpFechaAnt(sig.y,sig.m,cfg.f29G),_itm('imp')._fecha);
+      if(cot>0&&!listo.cot)_cand(_rpFechaAnt(sig.y,sig.m,cfg.prevG),_itm('cot')._fecha);
+      if(imp>0&&!listo.imp&&cfg.f29GOk)_cand(_rpFechaAnt(sig.y,sig.m,cfg.f29G),_itm('imp')._fecha);
       aPagar.forEach(function(i){if(i.tipo!=='imp'&&i.tipo!=='cot'&&i._fecha)_cand(_rpAntesDe(i._fecha),i._fecha);});
     }else aPagar.forEach(function(i){if(i._fecha)_cand(i._fecha,i._fecha);});
     candidatos=candidatos.filter(function(d){return d&&!isNaN(d.getTime());}).sort(function(a,b){return a-b;});
@@ -2043,7 +2028,7 @@ function _construirDatosReporte(r,antPer){
     var sinFecha=!fVence;
     // Fechas clave en orden de calendario (la de transferir va primero).
     if(fechas.length>1){var f0=modalidad==='contadoor'&&fVence?fechas.shift():null;fechas.sort(function(a,b){return (a._t||0)-(b._t||0);});if(f0)fechas.unshift(f0);}
-    if(items.some(function(i){return i.atrasado;}))fechas.unshift({dia:'Hoy',mes:'urgente',que:'Obligación atrasada'});
+    if(items.some(function(i){return i.atrasado&&!i.cubierto;}))fechas.unshift({dia:'Hoy',mes:'urgente',que:'Obligación atrasada'});
     var venc=items.filter(function(i){return i.vencida;});
     if(venc.length)fechas.unshift({dia:'Hoy',mes:'urgente',que:venc.every(function(i){return i.tipo==='conv';})?'Cuota vencida: confirma si se pagó':'Pago vencido: confirma si se pagó'});
     var vistos={};fechas=fechas.filter(function(f){var k=f.dia+f.que;if(vistos[k])return false;vistos[k]=1;return true;}).slice(0,4);
@@ -2091,7 +2076,7 @@ function _construirDatosReporte(r,antPer){
         var txt=function(d){return d.getDate()+' de '+MESES[d.getMonth()].toLowerCase();};
         return {diaPostergar:fPost.getDate(),diaCot:fCot.getDate(),horaCot:'13:40',fechaIva:cfg.f29Ok?txt(fI):'',fechaPostergar:txt(fPost),fechaCot:txt(fCot)};
       })(),f29Ok:cfg.f29Ok,f29Estado:f29.estado,f29Motivo:f29.motivo,_completo:(f29.estado==='ok'||f29.estado==='no_aplica'),
-      items:items.filter(function(i){return i.monto>0;}),deuda:null,pendientes:pend,tip:tip,anexo:anexo,historial:historial,remuneraciones:remu,_avisoSocios:avisoSocios,
+      items:items.filter(function(i){return i.monto>0;}),deuda:null,pendientes:pend,tip:tip,anexo:anexo,historial:historial,remuneraciones:remu,_avisoSocios:avisoSocios,_pagosSinRevisar:pagos?pagos.sin_vincular:0,_pagosPorAclarar:pagos?pagos.por_aclarar.map(function(x){return (x.tipo==='f29'?'F29':'cotizaciones')+' (obligaciones '+x.obligaciones.map(function(n){return '#'+n;}).join(', ')+')';}).join(' · '):'',
       analista:analista,asesores:asesores,revisor:revisor,
       _email:c.email||r.clienteEmail||'',_emailAsesor:emailAsesor,_total:totalAct};
   });
@@ -2145,7 +2130,7 @@ function verReporte(id){
       +'<label style="font-size:12px;font-weight:600;color:var(--p)">💡 Tip del mes</label>'
       +'<input id="rp-tip" value="'+hesc(d.tip)+'" placeholder="Opcional: un consejo breve para todos los clientes de '+hesc(d.periodo)+'" style="flex:1;min-width:220px;font-size:12px;padding:8px 10px;border:1px solid var(--bdr);border-radius:7px">'
       +'<button class="btn-s btn-sm" id="rp-tip-ok">Aplicar</button>'
-      +'<span style="font-size:11px;color:var(--tm)">Para: '+hesc(d._email||'sin email')+' · '+({cumplimiento:'📋 Correo Cumplimiento (simple)',completa:'📊 Reporte mensual completo'}[GestoorReporte.plantilla(d.plan)]||'⛔ Plan sin plantilla definida')+(d.f29Estado==='pendiente'?' · ⏳ F29 no incluido: '+hesc(d.f29Motivo):d.f29Estado==='inconsistente'?' · ⚠️ el F29 no cuadra, revisar el Reporte Contable: '+hesc(d.f29Motivo):'')+(d.f29Ok?'':' · ⚠️ vencimiento F29 del período no configurado')+(d._avisoSocios?' · ⚠️ '+hesc(d._avisoSocios):'')+(d.remuneraciones?' · 👤 '+d.remuneraciones.socios.length+' socio(s) aparte':'')+(d.analista&&/@/.test(d.analista.email||'')?'':' · ⚠️ asesor sin email: botones de contacto ocultos')+'</span></div>'
+      +'<span style="font-size:11px;color:var(--tm)">Para: '+hesc(d._email||'sin email')+' · '+({cumplimiento:'📋 Correo Cumplimiento (simple)',completa:'📊 Reporte mensual completo'}[GestoorReporte.plantilla(d.plan)]||'⛔ Plan sin plantilla definida')+(d.f29Estado==='pendiente'?' · ⏳ F29 no incluido: '+hesc(d.f29Motivo):d.f29Estado==='inconsistente'?' · ⚠️ el F29 no cuadra, revisar el Reporte Contable: '+hesc(d.f29Motivo):'')+(d.f29Ok?'':' · ⚠️ vencimiento F29 del período no configurado')+(d._avisoSocios?' · ⚠️ '+hesc(d._avisoSocios):'')+(d._pagosPorAclarar?' · ⛔ hay dinero del cliente en una obligación que no calza con este reporte: '+hesc(d._pagosPorAclarar)+'. Revísala en Pagos y anula la duplicada':'')+(d._pagosSinRevisar?' · ⛔ '+d._pagosSinRevisar+' pago(s) anotado(s) como texto sin revisar en Conciliación: no se puede enviar':'')+(d.remuneraciones?' · 👤 '+d.remuneraciones.socios.length+' socio(s) aparte':'')+(d.analista&&/@/.test(d.analista.email||'')?'':' · ⚠️ asesor sin email: botones de contacto ocultos')+'</span></div>'
       +'<iframe id="rp-frame" title="Vista previa del reporte" style="width:100%;height:70vh;border:0;background:#0C070E"></iframe>';
     if(!d._completo){document.getElementById('rp-frame').outerHTML='<div style="padding:24px;color:var(--amber)">'+(d.f29Estado==='inconsistente'?'⚠️ El F29 no cuadra':'⏳ El F29 está pendiente')+': '+hesc(d.f29Motivo)+'.<br><br>El reporte no se genera mientras falte el F29, para no mostrar un «Total de tus obligaciones» parcial. Revisa el Reporte Contable.</div>';return;}
     if(!GestoorReporte.plantilla(d.plan)){document.getElementById('rp-frame').outerHTML='<div style="padding:24px;color:var(--red)">⛔ No hay plantilla para el plan «'+hesc(d.plan||'sin plan')+'». Revisa el plan en la ficha del cliente (Cumplimiento, Contadoor PRO o Estratégico).</div>';return;}

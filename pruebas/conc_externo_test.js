@@ -6,7 +6,7 @@ const HTML = fs.readFileSync(path.join(__dirname, '..', 'conciliacion/index.html
 const SCRIPT = [...HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n');
 
 function montar({ extFalla = false, rol = 'pagos' } = {}) {
-  const els = {}; const el = (id) => els[id] || (els[id] = { id, value: '', textContent: '', innerHTML: '', disabled: false, style: {}, classList: { _s: new Set(), add(c) { this._s.add(c); }, remove(c) { this._s.delete(c); }, contains(c) { return this._s.has(c); }, toggle() {} }, addEventListener() {}, getAttribute() { return null; } });
+  const els = {}; const el = (id) => els[id] || (els[id] = { id, value: '', textContent: '', innerHTML: '', disabled: false, style: {}, setAttribute() {}, removeAttribute() {}, classList: { _s: new Set(), add(c) { this._s.add(c); }, remove(c) { this._s.delete(c); }, contains(c) { return this._s.has(c); }, toggle() {} }, addEventListener() {}, getAttribute() { return null; } });
   const llamadas = [];
   const MOVS = [
     { id: 205, codigo: '900205', fecha_hora: '2026-11-23T10:00:00', rut_origen: '99000001-1', nombre_origen: 'Asesorias Ejemplo Eirl', banco_origen: 'BCI', monto: 89990, saldo: 89990, monto_aplicado: 0, estado: 'por_conciliar', cliente_rut: null },
@@ -15,7 +15,7 @@ function montar({ extFalla = false, rol = 'pagos' } = {}) {
   const EXT = [{ id: 9, movimiento_id: 206, concepto: 'Servicio adicional · renta', monto: 5000, externo_nombre: 'Otro', externo_rut: '99000002-2' }];
   const resp = (body, status = 200) => Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body), text: () => Promise.resolve(JSON.stringify(body)) });
   const ctx = {
-    console, setTimeout, clearTimeout, URLSearchParams, Promise, JSON, Math, Number, String, Array, Object, Date, isNaN, Uint8Array, alert() {}, confirm: () => true, prompt: () => 'Motivo de prueba largo',
+    console, setTimeout, clearTimeout, setInterval() {}, ConcilRevisar: { olvidar() {}, pintar() {}, pareceDeLista: () => false }, URLSearchParams, Promise, JSON, Math, Number, String, Array, Object, Date, isNaN, Uint8Array, alert() {}, confirm: () => true, prompt: () => 'Motivo de prueba largo',
     location: { search: '' }, crypto: require('crypto').webcrypto,
     document: { getElementById: el, querySelectorAll: () => [], querySelector: () => null, addEventListener() {}, createElement: () => el('x' + Math.random()) },
     getUsuario: () => ({ rol, esMaster: false }), sbGetClientes(cb) { cb([{ rut: '99000003-3', razon: 'CLIENTE ACTIVO DEMO' }]); },

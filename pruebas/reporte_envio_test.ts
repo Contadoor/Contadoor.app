@@ -285,18 +285,20 @@ res('R6 Panel: pendientes desde reporte_cierre_vista (congelado o el que quedar�
 res('R6.1 Panel: con convenios congelados la tarjeta sale de la foto (GestoorReporte.conveniosFoto) y la tabla viva solo sin bloque',
   panel.includes('if(convFoto!=null){GestoorReporte.conveniosFoto(convFoto).forEach(') && panel.includes('if(convFoto==null)(res[0]||[]).forEach(function(cv){'));
 // R6.1 · «solo lo confirmado»: 'girado' (inferido de un convenio) no es «Pendiente · IVA» ni «Pagado».
-{ const i = panel.indexOf('function _rpEstadoMes('); let k = panel.indexOf('{', i), dd = 0; for (; k < panel.length; k++) { if (panel[k] === '{') dd++; else if (panel[k] === '}' && --dd === 0) break; }
-  const em = new Function(panel.slice(i, k + 1) + '; return _rpEstadoMes;')();
-  const g1 = em({ pago: 'girado', f29: 'declarado' }, 'pagado', 'pagado', { cot: 1, serv: 1, imp: 1 }), g2 = em({ pago: 'pendiente', f29: 'declarado' }, 'pagado', 'pagado', { imp: 1 });
+{ const w: any = {}; new Function('window', 'location', Deno.readTextFileSync(new URL('../reporte-email.js', import.meta.url)))(w, undefined);
+  const em = (pago: string) => w.GestoorReporte.mesHistorial({ mes: 'sep 26', cot: 1, cotOk: true, imp: 1, impOk: true, serv: 1, servOk: true, sii: { pago, f29: 'declarado', total: 1 }, servEst: 'pagado', m: { cot: { estado: 'pagada', total: 1 }, conv: null } }).estado;
+  const g1 = em('girado'), g2 = em('pendiente');
   res('R6.1 historial: IVA «girado» → «Declarado» (no «Pendiente · IVA» ni «Pagado»); «pendiente» sigue siendo Pendiente · IVA',
     g1.t === 'Declarado' && g2.t === 'Pendiente' && g2.d === 'IVA', JSON.stringify([g1, g2])); }
+res('PAGOS-VINC-1 Panel: lee rpc/reporte_pagos (si falla se detiene) y marca lo pagado con la función compartida con el servidor',
+  panel.includes("sbFetch('rpc/reporte_pagos'") && panel.includes("throw new Error('No se pudo leer lo que el cliente ya pagó") && panel.includes('GestoorReporte.aplicarPagos(items,pagos)') && !panel.includes('_rpPreviredPagos') && !panel.includes('_rpEstadoMes'));
 res('R6 vencimiento: el principal solo toma plazos ≥ hoy y los vencidos se avisan aparte',
   /if\(lim&&_k\(lim\)<hoyK\)return;/.test(panel) && panel.includes("i.vencida=true;i.vence='Venció '") && panel.includes("'Cuota vencida: confirma si se pagó'"));
 // La copia versionada del generador en el backend (supabase/functions/_shared/reporte/reporte_email_fuente.ts) se generó desde ESTE archivo.
 // Si cambia reporte-email.js, hay que regenerar esa copia (generar_fuente.ts) y actualizar este md5 en el mismo cambio.
 { const { createHash } = await import('node:crypto');
   const md5 = createHash('md5').update(Deno.readFileSync(new URL('reporte-email.js', RAIZ))).digest('hex');
-  res('reporte-email.js = copia versionada del backend (md5 ee1936d8…)', md5 === 'ee1936d8ff11503d27b96ed81d1e0bf8', md5); }
+  res('reporte-email.js = copia versionada del backend (md5 baf17ba8…)', md5 === 'baf17ba8420330d0b8ca076808552ad4', md5); }
 res('El panel ya no manda HTML a la Edge', !/reporte_id:Number\(reporteId\),tipo:tipo,html:html/.test(panel));
 res('Botones de envío ya no dicen «Se activa con el servicio seguro de correos»', !/Se activa con el servicio seguro de correos/.test(panel));
 

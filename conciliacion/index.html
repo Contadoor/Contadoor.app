@@ -251,6 +251,7 @@ tr:hover td{background:#f0fdff;}
       <button class="fb on" data-v="pend" onclick="setVista('pend')">🔄 Por conciliar</button>
       <button class="fb" data-v="obl" onclick="setVista('obl')">📋 Obligaciones abiertas</button>
       <button class="fb" data-v="conc" onclick="setVista('conc')">✅ Conciliados</button>
+      <button class="fb" data-v="rev" onclick="setVista('rev')" title="Pagos anotados como texto que no quedaron unidos a lo que se pagó">🔎 Pagos por revisar</button>
       <button class="fb" data-v="desc" onclick="setVista('desc')">🚫 Descartados</button>
       <button class="fb" data-v="cargas" onclick="setVista('cargas')">🗂️ Cargas</button>
       <button class="fb" data-v="mem" onclick="setVista('mem')">🧠 RUT recordados</button>
@@ -351,6 +352,7 @@ tr:hover td{background:#f0fdff;}
 </div></div>
 
 <script src="../supabase.js"></script>
+<script src="../assets/concil-revisar.js?v=2026122701"></script><!-- PAGOS-VINC-1 (27-12): pagos anotados como texto por revisar -->
 <script src="../assets/concil-detalle.js?v=2026122201"></script><!-- CONC-VER-1 (21-12): detalle de cada ingreso conciliado (solo lectura) -->
 <script>
 // ═══ PAG-3a · Conciliación de Tesorería ═════════════════════════════════════
@@ -359,7 +361,7 @@ tr:hover td{background:#f0fdff;}
 // revertir_descarte, anular_conciliacion. Nada se guarda en el navegador.
 // CONC-A (13-11): también lee cobranza_documentos / cobranza_pagos (facturas de nuestros servicios) y las aplica con
 // cobranza_pago_registrar(p_movimiento_id) y las anula con cobranza_pago_anular (RPC existentes de Cobranza).
-var _movs=[], _ops=[], _cargas=[], _obs=[], _clientes=[], _mem=[], _docs=[], _cobPagos=[], _vista=((/(?:^|[?&])vista=(pend|obl|conc|desc|cargas|mem)(?:&|$)/.exec(location.search.slice(1))||[])[1]||'pend'), _seq=0, _ocupado=false;
+var _movs=[], _ops=[], _cargas=[], _obs=[], _clientes=[], _mem=[], _docs=[], _cobPagos=[], _vista=((/(?:^|[?&])vista=(pend|obl|conc|rev|desc|cargas|mem)(?:&|$)/.exec(location.search.slice(1))||[])[1]||'pend'), _seq=0, _ocupado=false;
 var _filasCarga=null, _archivo=null, _sha=null;
 var _mov=null, _cands=[], _criterio='manual', _clave=null, _claveCob=null, _movDesc=null, _movAsig=null;
 var _manuales=[], _manualActivo=false, _claveMan=null; // CONC-UX: imputaciones manuales (requiere SQL CONC-MAN-1)
@@ -409,7 +411,7 @@ function cargar(listo){
     // R2.1: el aviso «listo» llega DESPUÉS de tener los datos frescos (antes llegaba con los anteriores); listo(false) = no refrescó.
     if(seq!==_seq||r.indexOf(null)>=0){if(typeof listo==='function')listo(false);return;}
     if(r[7]===false){_extOk=false;_ext=[];}else{_extOk=true;_ext=r[7];}
-    _movs=r[0];_ops=r[1];_cargas=r[2];_obs=r[3];_mem=r[4];_docs=r[5];_cobPagos=r[6];_cacheSug={};
+    _movs=r[0];_ops=r[1];_cargas=r[2];_obs=r[3];_mem=r[4];_docs=r[5];_cobPagos=r[6];_cacheSug={};ConcilRevisar.olvidar();
     _obs.forEach(function(o){_obsTipo[o.id]=o.tipo_obligacion;});_detCache={};stats();render();refrescarDet();
     if(typeof listo==='function')listo(true);
     // R2 (UX-03/04): el detalle de cada ingreso (Cobranza + obligaciones + manuales) se carga FRESCO al abrirlo.
@@ -461,7 +463,7 @@ function setVista(v){_vista=v;document.querySelectorAll('.filtros .fb').forEach(
 function coincide(m,q){return !q||(m.rut_origen+' '+(m.nombre_origen||'')+' '+cliNombre(m.cliente_rut)+' '+m.codigo+extDe(m.id).map(function(x){return ' cliente externo '+x.concepto;}).join('')).toLowerCase().indexOf(q)>=0;}
 function render(){
   var q=sv('searchQ').toLowerCase(), cont=document.getElementById('tablaBody'), h='';
-  var T={obl:'Obligaciones y facturas abiertas (lo que los clientes nos deben transferir)',pend:'Ingresos por conciliar',conc:'Ingresos conciliados',desc:'Ingresos descartados',cargas:'Cartolas cargadas',mem:'RUT recordados (quién transfiere por cada cliente)'};
+  var T={rev:'Pagos por revisar (anotados como texto)',obl:'Obligaciones y facturas abiertas (lo que los clientes nos deben transferir)',pend:'Ingresos por conciliar',conc:'Ingresos conciliados',desc:'Ingresos descartados',cargas:'Cartolas cargadas',mem:'RUT recordados (quién transfiere por cada cliente)'};
   if(_vista==='mem'){
     var lm=_mem.filter(function(x){return !q||(x.rut_origen+' '+cliNombre(x.cliente_rut)).toLowerCase().indexOf(q)>=0;});
     document.getElementById('titulo').textContent=T.mem;document.getElementById('meta').textContent=lm.length+' asociación(es)';
@@ -471,6 +473,7 @@ function render(){
   }
   document.getElementById('titulo').textContent=T[_vista];
   if(_vista==='obl'){renderObligaciones(q,cont);return;}
+  if(_vista==='rev'){ConcilRevisar.pintar(cont,q,{rpc:rpc,hesc:hesc,ff:ff,nuevaClave:nuevaClave,render:render,recargar:function(){cargar();},meta:function(t){document.getElementById('meta').textContent=t;}});return;}
   if(_vista==='cargas'){
     document.getElementById('meta').textContent=_cargas.length+' carga(s)';
     cont.innerHTML=_cargas.length?'<table><thead><tr><th>Fecha</th><th>Archivo</th><th>Filas</th><th>Nuevos</th><th>Duplicados</th><th>Rechazados</th></tr></thead><tbody>'+_cargas.map(function(c){return '<tr><td>'+hesc(fechaTz(c.created_at))+'</td><td>'+hesc(c.archivo)+'</td><td>'+c.filas+'</td><td>'+c.insertados+'</td><td>'+c.duplicados+'</td><td>'+c.rechazados+'</td></tr>';}).join('')+'</tbody></table>':'<div style="padding:30px;text-align:center;color:var(--tm)">Aún no se carga ninguna cartola.</div>';
@@ -976,6 +979,9 @@ function aplicar(){
   // CONC-OTRA: las facturas del propio cliente siguen por cobranza_pago_registrar; las de otras empresas, por concil_pagar_otra_empresa
   var docs=todosDocs.filter(function(c){return c.o.cliente_rut===_mov.cliente_rut;}),ters=todosDocs.filter(function(c){return c.o.cliente_rut!==_mov.cliente_rut;});
   var mans=_manuales.filter(function(x){return x.monto>0;});
+  // PAGOS-VINC-1: si se escribe como texto algo que está en la lista, el sistema lo seguiría cobrando.
+  var abiertas=_cands.filter(function(c){return !(c.monto>0)&&c.o.cliente_rut===_mov.cliente_rut;});
+  if(abiertas.length&&mans.some(function(x){return ConcilRevisar.pareceDeLista(x.concepto);})&&!confirm('Vas a anotar como texto un pago que parece estar en la lista de pendientes. Si lo anotas así, el sistema lo seguirá viendo como deuda y lo puede volver a cobrar.\n\nLo correcto es ponerle el monto en la lista de arriba.\n\n¿Anotarlo como texto de todos modos?'))return;
   var tot=todosDocs.concat(obs).reduce(function(s,c){return s+c.monto;},0)+mans.reduce(function(s,x){return s+x.monto;},0);
   if(tot<=0)return;
   if(ters.length&&!terceroDisponible()){err('kErr','No se pueden aplicar facturas de otra empresa (función no disponible o sin permiso). Quítalas de la lista.');return;}
