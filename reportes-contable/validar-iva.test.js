@@ -77,7 +77,7 @@ function entorno(o = {}) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'assets', 'remanente-anterior.js'), 'utf8'), ctx);
   for (const f of ['f29-formula.js', 'sii-cartapra.js', 'iva-validacion.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'pre-iva', f), 'utf8'), ctx);
   vm.runInContext(['ff', 'siiConectado', 'librosListos', 'periodoAnterior', 'normalizarRutContable', 'buildBorradorF29', 'infoRemanenteAnterior', 'remMensajeError', 'ivaMensajeError', 'validarIvaServidor', 'validarCierrePreF29', 'sbPatchReporteDetallado',
-    'guardarFilaReporteLocal', '_cf29Ctx', '_cf29Refrescar', 'pendientesValidarIva', 'validarIvaDesdeTarjeta', 'guardarPPMDesdeTarjeta', 'remanenteManualDesdeTarjeta'].map(extraer).join('\n'), ctx);
+    'guardarFilaReporteLocal', '_cf29Ctx', '_cf29Refrescar', 'pendientesValidarIva', 'validarIvaDesdeTarjeta', 'postergarIvaDesdeTarjeta', 'fechaVencimientoF29', 'fechaPostergacionIva', 'guardarPPMDesdeTarjeta', 'remanenteManualDesdeTarjeta'].map(extraer).join('\n'), ctx);
   return { ctx, peticiones, dialogos, notifs };
 }
 // La tarjeta tal como la arma calculo-f29.js con el remanente de Contable (lo que hace _cargarSiiDe)
@@ -86,7 +86,7 @@ function tarjeta(ctx, o = {}) {
   const remC = !RI.bloquea ? { valor: RI.monto, fuente: RI.fuente === 'manual' ? 'manual' : 'contable', info: RI } : { valor: 0, fuente: 'sin', info: RI };
   const fila = o.fila === undefined ? null : o.fila;
   const a = C.armar({ raw: o.raw || RAW, remContable: remC, fila, hist: [{ periodo: '2026-09', tasa_ppm: 1.5 }], tieneRrhh: true, iuSii: 45000, periodo: '2026-10',
-    hoy: new Date(2026, 10, 19), estadoContable: o.estadoContable || 'pendiente' });
+    hoy: new Date(2026, 10, 19), estadoContable: o.estadoContable || 'pendiente', repF29: o.repF29 });
   a.fila = fila; a.filaLeida = true;
   return a;
 }
@@ -318,4 +318,40 @@ test('R4 · RA-H2: ningún archivo del front escribe estado_contable «completad
   assert.doesNotMatch(HTML, /sbPatchReporteDetallado\([^)]*patch(Contable)?\)/);
   assert.match(extraer('guardarF29'), /validarIvaServidor\(cuerpoVal\)/);
   assert.match(extraer('validarIvaDesdeTarjeta'), /validarIvaServidor\(cuerpoVal\)/);
+});
+
+// ── 27-12 · «Postergar IVA» desde la tarjeta (empresas conectadas al SII) ──
+const POST = { postergado: true, ivaPostergado: 1039000, ivaFechaVenc: '2027-01-19' };
+test('Postergar IVA: con el IVA pendiente o ya validado, valida con p_postergar=true y los mismos montos', async () => {
+  for (const est of ['pendiente', 'completado']) {
+    const E = entorno({ rep: { estadoContable: est } }), a = tarjeta(E.ctx, { estadoContable: est });
+    assert.deepEqual([a.postergacion.on, a.postergacion.monto, a.total - a.postergacion.ahora], [false, 1039000, 1039000]);
+    assert.equal(await E.ctx.postergarIvaDesdeTarjeta(RUT, a, null, true), true, est);
+    const b = E.peticiones[0].body;
+    assert.deepEqual([b.p_postergar, b.p_debito, b.p_credito, b.p_ppm, b.p_ret_hon], [true, 1900000, 760000, 157500, 68750]);
+    assert.match(E.dialogos[0], /IVA POSTERGADO \(art\. 36 bis\): \$1\.039\.000 no se cobra ahora/);
+  }
+});
+test('Quitar la postergación manda p_postergar=false y lo avisa; cancelar no escribe', async () => {
+  let E = entorno({ rep: { estadoContable: 'completado', f29: POST } }), a = tarjeta(E.ctx, { estadoContable: 'completado', repF29: POST });
+  assert.equal(a.postergacion.on, true); assert.equal(a.postergacion.vence, '19-01-2027');
+  assert.equal(await E.ctx.postergarIvaDesdeTarjeta(RUT, a, null, false), true);
+  assert.equal(E.peticiones[0].body.p_postergar, false); assert.match(E.dialogos[0], /Se QUITA la postergación/);
+  E = entorno({ confirmar: false, rep: { f29: POST } }); a = tarjeta(E.ctx, { repF29: POST });
+  assert.equal(await E.ctx.postergarIvaDesdeTarjeta(RUT, a, null, false), false); assert.equal(E.peticiones.length, 0);
+});
+test('Validar de nuevo o editar el PPM CONSERVA la postergación (antes se perdía)', async () => {
+  let E = entorno({ rep: { f29: POST } }), a = tarjeta(E.ctx, { repF29: POST });
+  assert.equal(await E.ctx.validarIvaDesdeTarjeta(RUT, a, null), true); assert.equal(E.peticiones[0].body.p_postergar, true);
+  E = entorno({ rep: { estadoContable: 'completado', f29: POST } }); a = tarjeta(E.ctx, { estadoContable: 'completado', repF29: POST });
+  assert.equal(await E.ctx.guardarPPMDesdeTarjeta(RUT, { tasa: '1', motivo: 'Otra tasa distinta' }, a, null, (t) => { throw new Error(t); }), true);
+  assert.deepEqual([E.peticiones[0].body.p_postergar, E.peticiones[0].body.p_ppm], [true, 105000]);
+});
+test('Sin IVA a pagar no se ofrece postergar, y los demás bloqueos siguen vigentes', async () => {
+  const raw = JSON.parse(JSON.stringify(RAW)); raw.compras.registro.iva = 3000000;
+  let E = entorno({ rep: { f29: POST } }), a = tarjeta(E.ctx, { raw });
+  assert.equal(a.postergacion, null);
+  await E.ctx.validarIvaDesdeTarjeta(RUT, a, null); assert.equal(E.peticiones[0].body.p_postergar, false);
+  E = entorno({ rep: { estadoContable: 'completado', listoPanelControl: true } }); a = tarjeta(E.ctx, { estadoContable: 'completado' });
+  assert.equal(await E.ctx.postergarIvaDesdeTarjeta(RUT, a, null, true), false); assert.equal(E.peticiones.length, 0);
 });
