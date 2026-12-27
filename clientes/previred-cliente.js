@@ -127,12 +127,23 @@
     return llamar({ accion: 'previred_cliente', cliente_id: mio.clienteId }).then(function (j) {
       if (actual !== mio) return;
       mio.ultimo = j; pintar(j, aviso, tono);
+      guardarMeses(mio.clienteId, j);
     }, function (e) {
       if (actual !== mio) return;
       if (e && (e.status === 403 || e.status === 401)) { mio.box.textContent = ''; return; }   // sin permiso: no se muestra
       if (e && e.error === 'EMPRESA_NO_CONECTADA') { pintarMsg('Para conectar Previred, primero conecta la empresa con el SII («Datos del SII»).'); return; }
       pintarMsg(textoError(e), 'roj');
     });
+  }
+  // PAGOS-VINC-1: los totales por mes quedan guardados para «Tus últimos meses» del reporte. En el servidor, sin datos de trabajadores.
+  // Una vez por ficha y visita; en los primeros meses del año también el año anterior. Si falla, la tarjeta sigue igual.
+  var guardados = {};
+  function guardarMeses(id, j) {
+    if (!j || !j.previred || j.previred.estado !== 'conectada' || guardados[id]) return;
+    if ((j.cargas || []).some(function (c) { return c.estado === 'en_cola' || c.estado === 'leyendo'; })) return;
+    guardados[id] = true;
+    var a = Number(j.anio_max) || new Date().getFullYear(), anios = new Date().getMonth() < 5 ? [a, a - 1] : [a];
+    anios.forEach(function (y) { llamar({ accion: 'previred_meses', cliente_id: id, anio: y }).catch(function (e) { console.warn('Previred: totales por mes no guardados', e && e.error); }); });
   }
   function pintarMsg(t, tono) {
     if (!actual) return;
