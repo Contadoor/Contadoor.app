@@ -118,7 +118,7 @@ body{margin:0}
     <h1 class="tb-title">Pros<span>pectos</span></h1>
     <span class="g-chip-per">Agenda · agenda.contadoor.cl</span>
     <a class="g-chip-per" href="reuniones.html" style="text-decoration:none">📅 Reuniones y bitácoras</a>
-    <a class="g-chip-per" href="simple.html" style="text-decoration:none">⚡ Vista simple</a>
+    <a class="g-chip-per" href="crm.html" style="text-decoration:none">⚡ Ir al CRM</a>
     <div class="g-espacio"></div>
     <span class="tb-analista" id="tb-analista-nombre"></span>
   </div>
@@ -310,25 +310,10 @@ function abrir(id){
         +'<div class="pasos">'+Object.keys(PASOS).map(function(k){var ok=s[k]&&s[k]!=='error';return '<span class="paso'+(ok?' ok':'')+'">'+(ok?'✓ ':'')+esc(PASOS[k])+'</span>';}).join('')+'</div></div>';});
     h+='</div>';
     var px=p.proxima||{},rid=p.responsable?p.responsable.id:'';
-    h+='<div class="f-sec"><h3>'+ic('objetivo')+' Seguimiento comercial</h3><form class="form-et" id="f-seg">'
-      +'<div><label for="et">Etapa</label><select id="et">'+Object.keys(ETAPAS).map(function(k){return '<option value="'+k+'"'+(k===p.etapa?' selected':'')+'>'+esc(ETAPAS[k])+'</option>';}).join('')+'</select></div>'
-      +'<div><label for="rs">Responsable</label><select id="rs"><option value="">Sin asignar</option>'+RESP.map(function(u){return '<option value="'+Number(u.id)+'"'+(String(u.id)===String(rid)?' selected':'')+'>'+esc(u.nombre)+'</option>';}).join('')+'</select></div>'
-      +'<div class="full"><label>Temperatura</label><div class="temp" id="tp">'+Object.keys(TEMP).map(function(k){return '<button type="button" class="'+k+(p.temperatura===k?' on':'')+'" data-t="'+k+'">'+esc(TEMP[k])+'</button>';}).join('')+'</div></div>'
-      +'<div><label for="pa">Próxima acción</label><input id="pa" maxlength="200" placeholder="Ej.: enviar propuesta PRO" value="'+esc(px.accion||'')+'"></div>'
-      +'<div><label for="pf">Fecha</label><input id="pf" type="date" value="'+esc(px.fecha||'')+'"></div>'
-      +'<div class="full"><label for="obs">Nota interna</label><textarea id="obs" placeholder="Ej.: interesado en PRO, decide con su socio">'+esc(p.obs||'')+'</textarea></div>'
-      +'<div class="full"><button class="btn-p" type="submit" id="gd">'+ic('check')+' Guardar</button><div class="msg" id="msg" role="status"></div>'
-      +'<p class="pr-vacio" style="margin-top:6px">Marcar "No asistió" detiene el correo de agradecimiento.</p></div></form></div>';
+    // CRM-V2 (27-12): esta vista ya no guarda. Etapa, resultado, próximo paso y responsable se registran SOLO en el CRM (cierre único).
+    h+='<div class="f-sec"><h3>'+ic('objetivo')+' Seguimiento comercial</h3><p class="pr-vacio">Etapa: <b>'+esc(ETAPAS[p.etapa]||p.etapa||'—')+'</b>. Para cerrar una reunión, cambiar la etapa o el próximo paso usa el CRM (allí se piden los datos obligatorios).</p>'
+      +'<a class="btn-p" style="display:inline-flex;text-decoration:none;margin-top:8px" href="crm.html?lead='+Number(id)+'">Abrir en el CRM</a></div>';
     f.innerHTML=h;
-    var temp=p.temperatura||null;
-    f.querySelectorAll('#tp button').forEach(function(b){b.onclick=function(){temp=(temp===b.dataset.t)?null:b.dataset.t;f.querySelectorAll('#tp button').forEach(function(x){x.classList.toggle('on',x.dataset.t===temp);});};});
-    document.getElementById('f-seg').onsubmit=function(ev){ev.preventDefault();var b=document.getElementById('gd'),m=document.getElementById('msg');b.disabled=true;m.style.color='#C9A8CC';m.textContent='Guardando…';
-      var rsv=document.getElementById('rs').value;
-      // Una sola llamada atómica: etapa + nota + seguimiento (si falla, no queda nada guardado a medias).
-      rpc('guardar_seguimiento_prospecto',{p_id:id,p_etapa:document.getElementById('et').value,p_obs:document.getElementById('obs').value,
-          p_temperatura:temp,p_responsable:rsv?Number(rsv):null,p_proxima_accion:document.getElementById('pa').value,p_proxima_fecha:document.getElementById('pf').value||null})
-        .then(function(){m.style.color='#5FE3AE';m.textContent='Guardado';b.disabled=false;cargarSilencioso();})
-        .catch(function(e){m.style.color='#FF8A8A';m.textContent=/RESPONSABLE_INVALIDO/.test(e.message)?'Ese responsable no tiene acceso a Prospectos. No se guardó ningún cambio.':'No se pudo guardar. No se guardó ningún cambio; intenta de nuevo.';b.disabled=false;});};
     f.querySelector('.f-cer').focus();
   }).catch(function(){f.innerHTML='<div class="f-sec"><button class="f-cer" type="button" onclick="cerrar()" style="position:static;background:#2A1430">✕</button><p>No se pudo abrir la ficha.</p></div>';});
 }

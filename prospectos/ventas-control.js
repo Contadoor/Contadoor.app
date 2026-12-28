@@ -4,7 +4,7 @@
      · Próxima acción (obligatoria) · «Registrar contacto» (tacha la tarea) · tareas del camino fijo con el texto sugerido para copiar
      · aviso «ya se contactó hoy» (manual o automático: agenda / asistente) · línea de tiempo ÚNICA · sugerencia «Perdido · no responde».
    Datos: SOLO RPC con el JWT (ComDatos.rpc): com_vc_ficha, com_proxima_guardar, com_contacto_registrar, com_tarea_omitir.
-   Nada se envía al prospecto desde aquí: los textos se COPIAN y Benedicta los manda por su WhatsApp / correo.
+   Nada se envía al prospecto desde aquí: los textos se COPIAN y el responsable los manda por su WhatsApp / correo.
    Todo texto de la base pasa por esc().
    ============================================================ */
 (function(root){

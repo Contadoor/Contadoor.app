@@ -7,7 +7,8 @@
 (function(){
 'use strict';
 var h=location.hostname;if(!(h==='localhost'||h==='127.0.0.1'||h==='[::1]'))return;
-var KEY='gestoor.com.demo.v5';   // v5 (VENTAS-CONTROL 23-11): + tareas, contactos y mensajes automáticos ficticios
+var KEY='gestoor.com.demo.v6';   // v6 (CRM-V2 27-12): etapas finales, datos comerciales, cierre único de reunión
+  //   // v5 (VENTAS-CONTROL 23-11): + tareas, contactos y mensajes automáticos ficticios
   //   // v4 (CRM 19-11): + 5 prospectos ficticios en las etapas que faltaban (hecha, seguimiento, no asistió, no calificado, otros)   // v3 (COM-SIMPLE-1): + correos ficticios, situación, plan y 3 prospectos cerrados
 // Teléfonos ficticios por prospecto (formatos que debe aceptar o rechazar el botón WhatsApp).
 var TEL={101:'+56 9 1234 5678',102:'912345678',103:'12345678',104:'',105:'abc',106:'(9) 1234-5678',107:'+56 9 8765 4321',108:'987654321',109:'+56 9 1111 2222',110:'922223333'};
@@ -43,8 +44,8 @@ function semilla(){
      respuestas:{ventas:'mas50',trabajadores:'mas20',contabilidad:'interno',sociedades:'si',historicos:'nose',rubro:'construcción',dolor:'Pagar lo justo de impuestos.'}},
     {id:116,nombre:'Nicolás Araya',empresa:'Lagos Diseño Demo',semaforo:'verde',etapa:'no_asistio',origen:'instagram',campana:'ig · reel',resp:null,
      respuestas:{ventas:'hasta5',trabajadores:'ninguno',contabilidad:'yo',sociedades:'no',historicos:'no',rubro:'diseño',dolor:'Ordenar mis impuestos.'}},
-    {id:117,nombre:'Pía Contreras',empresa:'Kiosco Prueba',semaforo:'rojo',etapa:'no_calificado',origen:'whatsapp',campana:null,resp:null,respuestas:{ventas:'hasta5',rubro:'kiosco'}},
-    {id:118,nombre:'Benjamín Rivas',empresa:'Emprende Demo E.I.R.L.',semaforo:'verde',etapa:'emprendedor_solicitado',origen:'agenda',campana:null,resp:null,respuestas:{ventas:'hasta5',rubro:'servicios'}}
+    {id:117,nombre:'Pía Contreras',empresa:'Kiosco Prueba',semaforo:'rojo',etapa:'descartado',motivo:'no_calza',origen:'whatsapp',campana:null,resp:null,respuestas:{ventas:'hasta5',rubro:'kiosco'}},
+    {id:118,nombre:'Benjamín Rivas',empresa:'Emprende Demo E.I.R.L.',semaforo:'verde',etapa:'cumplimiento',origen:'agenda',campana:null,resp:null,respuestas:{ventas:'hasta5',rubro:'servicios'}}
   ];
   var RS=[
     {id:201,lead:101,inicio:ahoraMin(9),dur:30,estado:'confirmada'},
@@ -223,8 +224,8 @@ var PLANT=[['prop_d1_whatsapp',1,'whatsapp','Día 1 · WhatsApp: ¿pudiste revis
   ['prop_d3_llamada',3,'llamada','Día 3 · Llamada de seguimiento de la propuesta','Guion: saludar · ¿qué te pareció la propuesta? · ¿hay algo que quieras ajustar (plan, alcance, fecha de inicio)? · si está listo, acordar la fecha de inicio.'],
   ['prop_d7_correo',7,'correo','Día 7 · Correo con un beneficio de su diagnóstico','Asunto: {empresa}: lo que vimos en tu diagnóstico\n\nHola {nombre}:\n\nTe escribo para retomar la propuesta. En la reunión nos contaste que {dato}. Con Contadoor eso queda ordenado desde el primer mes.\n\n¿Te parece si lo dejamos andando esta semana?\n\nSaludos,\n{yo}\nAsesorías Contadoor'],
   ['prop_d14_ultimo',14,'whatsapp','Día 14 · Último contacto','Hola {nombre}, te escribo por última vez por la propuesta de Contadoor, para no ser insistentes 🙂. Si más adelante quieres retomarla, me escribes y la vemos.'],
-  ['reagendar_24h',1,'whatsapp','Reagendar la reunión (antes de 24 h)','Hola {nombre} 👋, te escribe {yo} de Contadoor. Hoy no alcanzamos a conectarnos para la reunión de diagnóstico. ¿Te acomoda que la reagendemos?']];
-var ABIERTAS=['nuevo','agendado','no_asistio','reunion_realizada','propuesta','seguimiento'];
+  ['reagendar_24h',1,'whatsapp','Reagendar la reunión (día hábil siguiente)','Hola {nombre} 👋, te escribe {yo} de Contadoor. Hoy no alcanzamos a conectarnos para la reunión de diagnóstico. ¿Te acomoda que la reagendemos?']];
+var ABIERTAS=['nuevo','agendado','no_asistio','reunion_realizada','propuesta','seguimiento','cumplimiento','formalizacion','regularizacion','reactivar'];
 if(!DB.T){DB.T=[];DB.K=[];DB.tseq=900;
   var h0=HOY(), base=sumarD(h0,-4);
   PLANT.slice(0,4).forEach(function(x){DB.T.push({id:++DB.tseq,lead:111,tipo:x[0],origen:'auto',canal:x[2],titulo:x[3],texto:x[4],vence:habil(sumarD(base,x[1])),estado:'pendiente',creada:new Date(Date.now()-4*864e5).toISOString()});});
@@ -350,6 +351,150 @@ F.com_tablero_ventas=function(a){
       ganado_sin_fecha:{n:0,items:[]},
       perdido_incompleto:{n:DB.L.filter(function(l){return l.etapa==='descartado'&&!l.motivo;}).length,items:DB.L.filter(function(l){return l.etapa==='descartado'&&!l.motivo;}).map(function(l){return {lead_id:l.id,nombre:l.nombre,empresa:l.empresa,detalle:'Perdido sin motivo'};})}}},
     abiertos_por_etapa:{}});
+};
+
+// ── CRM-V2 (27-12) · mismas reglas que com_reunion_cerrar / com_crm_ficha / com_crm_editar / com_crm_control / com_crm_revision / com_crm_duplicados ──
+var NOMBRES={nuevo:'Nuevo prospecto',agendado:'Reunión agendada',no_asistio:'No asistió',reunion_realizada:'Reunión realizada',propuesta:'Propuesta presentada',
+  seguimiento:'Seguimiento',cliente:'Ganado',descartado:'Perdido',cumplimiento:'Cumplimiento',formalizacion:'Formalización',regularizacion:'Regularización',reactivar:'Reactivar en fecha'};
+if(!DB.c2){DB.c2=true;   // datos comerciales ficticios para ver la ficha completa
+  Object.assign(lead(111),{valor_presentado_uf:3,objecion:'Lo encuentra caro frente a su contador actual',decide_nombre:'Ella con su socio',propuesta_enviada_el:sumarD(HOY(),-6),propuesta_vigencia:sumarD(HOY(),-1),
+    problema:'No sabe cuánto pagará de renta',frase:'Mi contador nunca me contesta',recibe_hoy:'solo_declara',comenzar:'este_mes',decide:'con_socio'});
+  Object.assign(lead(112),{valor_vendido_uf:3,fecha_cierre:sumarD(HOY(),-7),renta_uf:4});
+  lead(113).fecha_cierre=sumarD(HOY(),-9);
+  DB.T.push({id:++DB.tseq,lead:115,tipo:'manual',origen:'manual',canal:null,titulo:'Llamar a su socio',texto:null,vence:sumarD(HOY(),-3),estado:'pendiente',creada:new Date(Date.now()-9*864e5).toISOString()});
+  persistir();}
+var CAMP={'meta · iva-a-tiempo':['c4','anuncio-iva'],'meta · renta':['c4','anuncio-renta'],'google · contador-pyme':['contador-pyme',null],'ig · historias':['ig-historias',null],'ig · reel':['ig-reel','reel-engranaje']};
+function fichaC2(l){
+  return {id:l.id,actualizado:actualizado(l),etapa:l.etapa,etapa_nombre:NOMBRES[l.etapa]||l.etapa,creado:creado(l),whatsapp:TEL[l.id]||null,
+    trabajadores:l.respuestas&&l.respuestas.trabajadores||null,plan:l.plan||null,valor_presentado_uf:l.valor_presentado_uf==null?null:l.valor_presentado_uf,renta_uf:l.renta_uf==null?null:l.renta_uf,
+    adicionales:l.adicionales||null,problema:l.problema||null,frase:l.frase||null,objecion:l.objecion||null,decide_nombre:l.decide_nombre||null,
+    propuesta_enviada_el:l.propuesta_enviada_el||null,propuesta_vigencia:l.propuesta_vigencia||null,fecha_cierre:l.fecha_cierre||null,valor_vendido_uf:l.valor_vendido_uf==null?null:l.valor_vendido_uf,
+    motivo_perdida:l.motivo||null,temperatura:l.temperatura||null,semaforo:l.semaforo,recibe_hoy:l.recibe_hoy||null,comenzar:l.comenzar||null,decide:l.decide||null,
+    proxima_accion:l.proxima_accion||null,proxima_fecha:l.proxima_fecha||null,
+    campana:(CAMP[l.campana]||[])[0]||null,anuncio:(CAMP[l.campana]||[])[1]||null,fuente:l.campana?String(l.campana).split(' · ')[0]:null,
+    responsable:l.resp?R[l.resp]:null,
+    ultimo_cierre:(function(){var e=DB.E.filter(function(x){return x.lead===l.id&&x.tipo==='reunion_cerrada';}).slice(-1)[0];return e?Object.assign({t:e.t},e.detalle):null;})(),
+    reuniones_pasadas_sin_resultado:DB.RS.filter(function(r){return r.lead===l.id&&r.estado==='confirmada'&&new Date(fin(r)).getTime()<Date.now();}).map(function(r){return {id:r.id,inicio:r.inicio,fin:fin(r)};}),
+    responsables_posibles:[R[1],R[2],R[3]]};
+}
+F.com_crm_ficha=function(a){var l=lead(Number(a.p_id));return l?ok(fichaC2(l)):err('NO_EXISTE');};
+var TXT_CLAVE=/(clave|contrase(n|ñ)a|password|pwd|token)[^:=\n]{0,25}[:=]\s*(?=\S*\d)\S{6,}|eyJ[\w-]{8,}\.[\w-]{8,}/i;
+function ufOk(v,cero){return v==null||v===''||(typeof v==='number'&&isFinite(v)&&(cero?v>=0:v>0)&&v<1000);}
+F.com_crm_editar=function(a){
+  var l=lead(Number(a.p_id));if(!l)return err('NO_EXISTE');var e=verOk(l,a.p_actualizado);if(e)return err(e);var d=a.p_datos||{},k;
+  var OK=['responsable_id','plan','valor_presentado_uf','renta_uf','adicionales','problema','frase','objecion','decide_nombre','propuesta_enviada_el','propuesta_vigencia','fecha_cierre','valor_vendido_uf','temperatura','motivo','recibe_hoy','comenzar','decide'];
+  for(k in d)if(OK.indexOf(k)<0)return err('CAMPO_NO_EDITABLE:'+k);
+  if(TXT_CLAVE.test([d.adicionales,d.problema,d.frase,d.objecion,d.decide_nombre].join(' ')))return err('CLAVE_PROHIBIDA');
+  if('responsable_id' in d&&!d.responsable_id)return err('FALTA_RESPONSABLE');
+  if('responsable_id' in d&&!R[d.responsable_id])return err('RESPONSABLE_INVALIDO');
+  if(d.plan&&PLAN_OK.indexOf(d.plan)<0)return err('PLAN_INVALIDO');
+  if(!ufOk(d.valor_presentado_uf)||!ufOk(d.valor_vendido_uf)||!ufOk(d.renta_uf,true))return err('VALOR_INVALIDO');
+  if((d.recibe_hoy&&['solo_declara','reportes_ocasionales','balances_reuniones','info_insuficiente','lo_llevo_yo','sin_contador'].indexOf(d.recibe_hoy)<0)
+     ||(d.comenzar&&['este_mes','proximo_mes','tres_meses_mas','comparando'].indexOf(d.comenzar)<0)||(d.decide&&['yo','con_socio','otra_persona'].indexOf(d.decide)<0))return err('DATOS_INVALIDOS');
+  // B-02: un dato obligatorio de la etapa que ya tiene valor no se borra (igual que el disparador de la base)
+  var OBL={propuesta:['plan','valor_presentado_uf','objecion','decide_nombre','propuesta_enviada_el','propuesta_vigencia'],cliente:['plan','valor_vendido_uf','fecha_cierre'],descartado:['motivo','fecha_cierre']};
+  OBL.seguimiento=OBL.propuesta;
+  if((OBL[l.etapa]||[]).some(function(k){var cur=k==='plan'?l.plan:l[k];return (k in d)&&(d[k]===null||d[k]==='')&&cur!=null&&cur!=='';}))return err('DATO_OBLIGATORIO');
+  var cambios=[];for(k in d){cambios.push(k);if(k==='responsable_id')l.resp=d[k];else if(k==='plan')l.plan=d[k];else if(k==='motivo')l.motivo=d[k];else l[k]=d[k];}
+  if(cambios.length){tocar(l);ev(l.id,'datos_editados',{campos:cambios,origen:'crm'});}persistir();return ok(fichaC2(l));
+};
+F.com_reunion_cerrar=function(a){
+  var l=lead(Number(a.p_lead_id));if(!l)return err('NO_EXISTE');var e=verOk(l,a.p_actualizado);if(e)return err(e);
+  var R8=['sin_propuesta','propuesta','puntual','ganado','perdido','no_asistio','cancelo','reprogramo'],X=a.p_resultado,d=a.p_datos||{},hoy=HOY();
+  if(R8.indexOf(X)<0)return err('RESULTADO_INVALIDO');
+  var AVZ=['propuesta','seguimiento','cliente','cumplimiento','formalizacion','regularizacion'],mant=(X==='sin_propuesta'||X==='no_asistio')&&AVZ.indexOf(l.etapa)>=0;
+  var conRes=['no_asistio','cancelo','reprogramo'].indexOf(X)>=0,conProx=['sin_propuesta','propuesta','puntual','cancelo','reprogramo'].indexOf(X)>=0
+      ||(X==='no_asistio'&&(l.etapa==='propuesta'||l.etapa==='seguimiento'));
+  if(conRes&&!a.p_reserva_id)return err('FALTA_REUNION');
+  var notas=String(d.notas||'').trim();if(X!=='no_asistio'&&notas.length<5)return err('FALTAN_NOTAS');
+  if(TXT_CLAVE.test([notas,d.accion,d.objecion,d.decide_nombre,d.adicionales].join(' ')))return err('CLAVE_PROHIBIDA');
+  if(X==='propuesta'&&!(d.plan&&d.valor_presentado_uf&&d.objecion&&d.decide_nombre&&d.propuesta_enviada_el&&d.propuesta_vigencia))return err('FALTAN_DATOS_PROPUESTA');
+  if(X==='propuesta'&&(d.propuesta_enviada_el>hoy||d.propuesta_vigencia<d.propuesta_enviada_el||d.propuesta_vigencia>sumarD(hoy,120)))return err('FECHAS_PROPUESTA_INVALIDAS');
+  if(X==='ganado'&&!(d.plan&&d.valor_vendido_uf))return err('FALTAN_DATOS_GANADO');
+  if(X==='perdido'&&!d.motivo)return err('FALTA_MOTIVO_PERDIDA');if(d.motivo&&MOT_OK.indexOf(d.motivo)<0)return err('MOTIVO_INVALIDO');
+  if(X==='puntual'&&['formalizacion','regularizacion','cumplimiento'].indexOf(d.servicio)<0)return err('FALTA_SERVICIO');
+  if(d.plan&&PLAN_OK.indexOf(d.plan)<0)return err('PLAN_INVALIDO');
+  if(!ufOk(d.valor_presentado_uf)||!ufOk(d.valor_vendido_uf)||!ufOk(d.renta_uf,true))return err('VALOR_INVALIDO');
+  if(conProx&&(!String(d.accion||'').trim()||!d.fecha))return err('FALTA_PROXIMA_ACCION');
+  if(conProx&&d.fecha<hoy)return err('FECHA_INVALIDA');
+  if(d.fecha_cierre&&d.fecha_cierre>hoy)return err('FECHA_CIERRE_INVALIDA');
+  if(d.responsable_id&&!R[d.responsable_id])return err('RESPONSABLE_INVALIDO');
+  var snap=JSON.stringify(DB),antes=l.etapa,r=a.p_reserva_id?res(Number(a.p_reserva_id)):null;
+  if(a.p_reserva_id&&!r)return err('NO_EXISTE');
+  if(r){if(new Date(fin(r)).getTime()>=Date.now())return err('RESERVA_NO_TERMINADA');if(r.estado!=='confirmada')return err('RESERVA_YA_CERRADA');}
+  if(r&&(X==='cancelo'||X==='reprogramo')){r.estado='cancelada';ev(l.id,'reserva',{reserva_id:r.id,estado:'cancelada',motivo:X,origen:'crm'});}
+  else if(r){var c=cerrarReserva(r.id,X==='no_asistio'?'no_asistio':'realizada');if(typeof c==='string'){DB=JSON.parse(snap);return err(c);}l=lead(l.id);}
+  var antesTras=l.etapa,n=l.etapa;
+  if(mant)n=antes;   // no retroceder (igual que la base)
+  else if(X==='sin_propuesta')n='reunion_realizada';
+  else if(X==='propuesta')n='propuesta';else if(X==='puntual')n=d.servicio;else if(X==='ganado')n='cliente';else if(X==='perdido')n='descartado';
+  else if(X==='no_asistio')n='no_asistio';else if(l.etapa==='agendado'&&!reunFutura(l.id))n='nuevo';
+  ['plan','valor_presentado_uf','objecion','decide_nombre','propuesta_enviada_el','propuesta_vigencia','renta_uf','adicionales','valor_vendido_uf'].forEach(function(k){if(d[k]!=null&&d[k]!==''){if(k==='plan')l.plan=d[k];else l[k]=d[k];}});
+  if(X==='perdido')l.motivo=d.motivo;
+  if(d.responsable_id)l.resp=d.responsable_id;else if(!l.resp)l.resp=YO.id;
+  if(n!==l.etapa){ev(l.id,'etapa',{de:l.etapa,a:n,origen:'crm'});l.etapa=n;}
+  if(n==='cliente'||n==='descartado')l.fecha_cierre=l.fecha_cierre&&antes===n?l.fecha_cierre:(d.fecha_cierre||hoy);
+  if(X==='perdido')ev(l.id,'perdido',{motivo:d.motivo,origen:'crm'});
+  trasEtapa(l,antes);   // = disparador: en la base, el cambio de etapa de com_simple_cerrar_reserva también lo dispara
+  if(X==='cancelo'||X==='reprogramo'){omitirPend(l.id,'reemplazada',function(t){return t.tipo==='recuperar_cancelada';});
+    DB.T.push({id:++DB.tseq,lead:l.id,tipo:'recuperar_cancelada',origen:'auto',canal:null,titulo:String(d.accion).trim(),texto:'Reunión cancelada: decide si recuperarlo o cerrarlo.',vence:d.fecha,estado:'pendiente',creada:new Date().toISOString()});sincr(l);}
+  else if(conProx){var pe=proxManual(l,d.accion,d.fecha);if(pe){DB=JSON.parse(snap);return err(pe);}sincr(l);}
+  ev(l.id,'reunion_cerrada',{resultado:X,reserva_id:r?r.id:null,notas:notas||null,accion:d.accion||null,fecha:d.fecha||null,plan:d.plan||null,motivo:d.motivo||null,servicio:d.servicio||null,origen:'crm'});
+  if(ABIERTAS.indexOf(l.etapa)>=0&&!tieneProx(l)){DB=JSON.parse(snap);persistir();return err('FALTA_PROXIMA_ACCION');}
+  tocar(l);return salida(l).then(function(o){o.etapa_antes=antes;o.etapa=l.etapa;o.onboarding=l.etapa==='cliente'&&antes!=='cliente';return o;});
+};
+function mesIni(){return HOY().slice(0,8)+'01';}
+F.com_crm_control=function(){
+  var hoy=HOY(),ab=DB.L.filter(function(l){return ABIERTAS.indexOf(l.etapa||'nuevo')>=0;}),pend=DB.T.filter(function(t){return t.estado==='pendiente';});
+  var cierre=function(et){return DB.L.filter(function(l){return l.etapa===et&&l.fecha_cierre&&l.fecha_cierre>=mesIni();});};
+  function grupo(fn){var g={};DB.L.forEach(function(l){var k=fn(l);(g[k]=g[k]||[]).push(l);});return g;}
+  var gc=grupo(function(l){return (CAMP[l.campana]||[])[0]||'sin dato';}),ga=grupo(function(l){return ((CAMP[l.campana]||[])[1]||'sin dato')+'|'+((CAMP[l.campana]||[])[0]||'sin dato');});
+  function conR(l){return DB.RS.some(function(r){return r.lead===l.id;});}
+  return ok({hoy:hoy,
+    reuniones_hoy:DB.RS.filter(function(r){return r.estado!=='cancelada'&&new Date(r.inicio).toLocaleDateString('en-CA',{timeZone:'America/Santiago'})===hoy;}).length,
+    reuniones_sin_resultado:DB.RS.filter(function(r){return r.estado==='confirmada'&&new Date(fin(r)).getTime()<Date.now();}).length,
+    sin_responsable:DB.L.filter(function(l){return !l.resp;}).length,sin_proximo_paso:ab.filter(sinProx).length,
+    sin_tarea:ab.filter(function(l){return !pendDe(l.id).length;}).length,sin_fecha:ab.filter(function(l){return !l.proxima_fecha&&!reunFutura(l.id);}).length,
+    tareas_vencidas:pend.filter(function(t){return t.vence<hoy;}).length,seguimientos_hoy:pend.filter(function(t){return t.vence===hoy;}).length,
+    propuestas_abiertas:DB.L.filter(function(l){return l.etapa==='propuesta';}).length,
+    propuestas_vencidas:DB.L.filter(function(l){return l.etapa==='propuesta'&&l.propuesta_vigencia&&l.propuesta_vigencia<hoy;}).length,
+    propuestas_sin_vigencia:DB.L.filter(function(l){return l.etapa==='propuesta'&&!l.propuesta_vigencia;}).length,
+    ganadas_mes:cierre('cliente').length,perdidas_mes:cierre('descartado').length,
+    valor_vendido_mes_uf:cierre('cliente').reduce(function(s,l){return s+Number(l.valor_vendido_uf||0);},0),
+    ganados_sin_valor:DB.L.filter(function(l){return l.etapa==='cliente'&&(!l.plan||l.valor_vendido_uf==null);}).length,
+    por_campana:Object.keys(gc).map(function(k){var L=gc[k];return {campana:k,prospectos:L.length,con_reunion:L.filter(conR).length,
+      reunion_realizada:L.filter(function(l){return DB.RS.some(function(r){return r.lead===l.id&&r.estado==='realizada';});}).length,
+      propuesta:L.filter(function(l){return ['propuesta','seguimiento','cliente'].indexOf(l.etapa)>=0;}).length,ganados:L.filter(function(l){return l.etapa==='cliente';}).length,
+      valor_vendido_uf:L.filter(function(l){return l.etapa==='cliente';}).reduce(function(s,l){return s+Number(l.valor_vendido_uf||0);},0)};}).sort(function(a,b){return b.prospectos-a.prospectos;}),
+    por_anuncio:Object.keys(ga).map(function(k){var L=ga[k],p=k.split('|');return {anuncio:p[0],campana:p[1],prospectos:L.length,con_reunion:L.filter(conR).length,ganados:L.filter(function(l){return l.etapa==='cliente';}).length};}).sort(function(a,b){return b.prospectos-a.prospectos;})});
+};
+F.com_crm_revision=function(a){
+  var L=a.p_lista,hoy=HOY();
+  if(['reuniones_pasadas','sin_tarea','sin_responsable','propuestas','ganados_incompletos','duplicados','tareas_vencidas'].indexOf(L)<0)return err('LISTA_INVALIDA');
+  if(L==='duplicados'){var g={};DB.L.forEach(function(l){var k=l.email&&l.email.toLowerCase();if(k)(g[k]=g[k]||[]).push(l);});
+    return ok(Object.keys(g).filter(function(k){return g[k].length>1;}).map(function(k){return {por:'correo',prospectos:g[k].map(function(l){return {id:l.id,nombre:l.nombre,empresa:l.empresa,email:l.email,tel:TEL[l.id]||null,etapa:l.etapa,etapa_nombre:NOMBRES[l.etapa],creado:creado(l),responsable:l.resp?R[l.resp].nombre:null};})};}));}
+  var out=[];
+  DB.L.forEach(function(l){
+    var rp=DB.RS.filter(function(r){return r.lead===l.id&&r.estado==='confirmada'&&new Date(fin(r)).getTime()<Date.now();}).sort(function(x,y){return new Date(x.inicio)-new Date(y.inicio);})[0];
+    var tv=pendDe(l.id).filter(function(t){return t.vence<hoy;})[0];
+    var si=L==='reuniones_pasadas'?!!rp:L==='tareas_vencidas'?!!tv:L==='sin_tarea'?ABIERTAS.indexOf(l.etapa||'nuevo')>=0&&!pendDe(l.id).length:L==='sin_responsable'?!l.resp
+      :L==='propuestas'?l.etapa==='propuesta':(l.etapa==='cliente'&&(!l.plan||l.valor_vendido_uf==null||!l.fecha_cierre));
+    if(!si)return;
+    out.push({id:l.id,actualizado:actualizado(l),nombre:l.nombre,empresa:l.empresa,etapa:l.etapa,etapa_nombre:NOMBRES[l.etapa]||l.etapa,responsable:l.resp?R[l.resp]:null,
+      plan:l.plan||null,valor_presentado_uf:l.valor_presentado_uf==null?null:l.valor_presentado_uf,valor_vendido_uf:l.valor_vendido_uf==null?null:l.valor_vendido_uf,fecha_cierre:l.fecha_cierre||null,
+      propuesta_vigencia:l.propuesta_vigencia||null,motivo_perdida:l.motivo||null,proxima_accion:l.proxima_accion||null,proxima_fecha:l.proxima_fecha||null,creado:creado(l),
+      reunion:rp?{id:rp.id,inicio:rp.inicio,fin:fin(rp),gracias_si_realizada:Date.now()-new Date(fin(rp)).getTime()<=72*36e5}:null,
+      tarea:tv?{id:tv.id,titulo:tv.titulo,vence_el:tv.vence,dias_atraso:Math.round((new Date(hoy)-new Date(tv.vence))/864e5)}:null,onboarding:l.etapa==='cliente'?'por_iniciar':null});
+  });
+  return ok(out);
+};
+F.com_crm_duplicados=function(a){
+  var m=(a.p_email||'').trim().toLowerCase(),t=String(a.p_tel||'').replace(/\D/g,'').slice(-8),e=String(a.p_empresa||'').trim().toLowerCase().replace(/\s+(spa|ltda\.?|limitada|eirl|e\.i\.r\.l\.|s\.?a\.?)$/,'');
+  return ok(DB.L.filter(function(l){var le=String(l.empresa||'').trim().toLowerCase().replace(/\s+(spa|ltda\.?|limitada|eirl|e\.i\.r\.l\.|s\.?a\.?)$/,'');
+      return (m&&l.email&&l.email.toLowerCase()===m)||(t.length===8&&String(TEL[l.id]||'').replace(/\D/g,'').slice(-8)===t)||(e.length>=3&&le===e);})
+    .map(function(l){var por=[];if(m&&l.email&&l.email.toLowerCase()===m)por.push('correo');if(t.length===8&&String(TEL[l.id]||'').replace(/\D/g,'').slice(-8)===t)por.push('telefono');
+      if(e.length>=3&&String(l.empresa||'').trim().toLowerCase().replace(/\s+(spa|ltda\.?|limitada|eirl|e\.i\.r\.l\.|s\.?a\.?)$/,'')===e)por.push('empresa');
+      return {id:l.id,nombre:l.nombre,empresa:l.empresa,etapa:l.etapa,etapa_nombre:NOMBRES[l.etapa]||l.etapa,creado:creado(l),por:por};}));
 };
 window.ComDemo={rpc:function(fn,a){return F[fn]?F[fn](a||{}):err('NO_EXISTE');},reiniciar:function(){sessionStorage.removeItem(KEY);location.reload();}};
 })();
