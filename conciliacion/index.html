@@ -172,6 +172,10 @@ tr:hover td{background:#f0fdff;}
 .modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:100;align-items:center;justify-content:center;padding:16px;}
 .modal-bg.on{display:flex;}
 .modal{background:var(--sur);border-radius:14px;padding:22px;max-width:580px;width:100%;max-height:90vh;overflow-y:auto;}
+#mAnu .modal{background:linear-gradient(155deg,rgba(255,138,122,.16) 0%,rgba(199,123,201,.08) 45%,rgba(255,255,255,.02) 100%),#160B1A;border:1px solid rgba(255,138,122,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 30px 80px rgba(0,0,0,.6)}
+#mAnu .an-op{display:flex;align-items:center;gap:12px;margin:8px 0;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);text-transform:none;letter-spacing:0;font-size:13px;font-weight:400;color:#F3E9F4;cursor:pointer}
+#mAnu .an-op input{width:auto;flex:0 0 auto}#mAnu .an-txt{flex:1;min-width:0}#mAnu .an-txt small{display:block;margin-top:2px;color:#C9A8CC;font-size:11.5px}#mAnu .an-monto{font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+#mAnu .modal-footer{flex-wrap:wrap}#mAnu .modal-footer button{min-height:38px;padding:0 18px;border-radius:999px;font-size:13.5px;font-weight:700}#mAnu .modal-footer button:disabled{opacity:.45;cursor:not-allowed}.an-fila{margin-top:4px}
 .modal h2{font-size:16px;font-weight:700;margin-bottom:4px;}
 .modal-sub{font-size:12px;color:var(--tm);margin-bottom:16px;}
 .card-hd{font-size:10px;font-weight:700;color:var(--pagos);text-transform:uppercase;letter-spacing:.8px;margin:14px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--pagos-bdr);}
@@ -351,9 +355,18 @@ tr:hover td{background:#f0fdff;}
   <div class="modal-footer"><button class="btn-s" onclick="cerrar('mAsig')">Cancelar</button><button class="btn-purple" id="aBtn" onclick="asignar()">Asignar</button></div>
 </div></div>
 
+<!-- CONC-ANULAR-1 (28-12): ANULAR UNA CONCILIACIÓN -->
+<div class="modal-bg" id="mAnu" role="dialog" aria-modal="true" aria-labelledby="anTit"><div class="modal ob-form">
+  <h2 id="anTit">Anular conciliación</h2>
+  <div class="modal-sub" id="anSub"></div>
+  <div id="anBody"></div>
+  <div class="modal-footer" id="anPie"></div>
+</div></div>
+
 <script src="../supabase.js"></script>
+<script src="../assets/concil-anular.js?v=2026122801"></script><!-- CONC-ANULAR-1 (28-12) -->
 <script src="../assets/concil-revisar.js?v=2026122701"></script><!-- PAGOS-VINC-1 (27-12): pagos anotados como texto por revisar -->
-<script src="../assets/concil-detalle.js?v=2026122201"></script><!-- CONC-VER-1 (21-12): detalle de cada ingreso conciliado (solo lectura) -->
+<script src="../assets/concil-detalle.js?v=2026122801"></script><!-- CONC-VER-1 (21-12): detalle de cada ingreso conciliado (solo lectura) -->
 <script>
 // ═══ PAG-3a · Conciliación de Tesorería ═════════════════════════════════════
 // Lee concil_movimientos / concil_operaciones / obligaciones_pago (RLS) y escribe SOLO por RPC:
@@ -495,14 +508,15 @@ function render(){
       if(m.estado==='por_conciliar') acc+='<button class="btn-s" onclick="abrirDescartar('+m.id+')">No corresponde</button>';
     } else if(_vista==='conc'){
       extDe(m.id).forEach(function(x){ // CONC-EXT-1
-        acc+='<div style="font-size:10.5px;color:var(--tm)">🌐 '+hesc(x.concepto)+' '+ff(x.monto)+(esTesoreria()?' <a href="#" onclick="desExterno('+x.id+');return false" style="color:var(--red)">desconciliar</a>':'')+'</div>';
+        acc+='<div style="font-size:10.5px;color:var(--tm)">🌐 '+hesc(x.concepto)+' '+ff(x.monto)+'</div>';
       });
       _ops.filter(function(o){return o.movimiento_id===m.id&&!o.anulada;}).forEach(function(o){
-        acc+='<div style="font-size:10.5px;color:var(--tm)">'+o.aplicaciones.map(function(a){var ob=_obsTodas[a.obligacion_id];return hesc(ob?ob:'Obligación #'+a.obligacion_id)+' '+ff(a.monto);}).join(' · ')+(esTesoreria()?' <a href="#" onclick="_mov=_movs.find(function(x){return x.id==='+m.id+'});desconciliar(\'op\','+o.id+','+(o.aplicaciones||[]).length+');return false" style="color:var(--red)">desconciliar</a>':'')+'</div>';
+        acc+='<div style="font-size:10.5px;color:var(--tm)">'+o.aplicaciones.map(function(a){var ob=_obsTodas[a.obligacion_id];return hesc(ob?ob:'Obligación #'+a.obligacion_id)+' '+ff(a.monto);}).join(' · ')+'</div>';
       });
       _cobPagos.filter(function(p){return p.movimiento_id===m.id;}).forEach(function(p){ // CONC-A: pagos de facturas de Cobranza hechos desde este ingreso
-        acc+='<div style="font-size:10.5px;color:var(--tm)">'+empDePago(p,m)+(p.aplicaciones_norm||[]).map(function(a){var d=_docsTodos[a.documento_id];return hesc(d?d:'Factura #'+a.documento_id)+' '+ff(a.monto);}).join(' · ')+(esTesoreria()?' <a href="#" onclick="_mov=_movs.find(function(x){return x.id==='+m.id+'});desconciliar(\'cob\','+p.id+','+(p.aplicaciones_norm||[]).length+');return false" style="color:var(--red)">desconciliar</a>':'')+'</div>';
+        acc+='<div style="font-size:10.5px;color:var(--tm)">'+empDePago(p,m)+(p.aplicaciones_norm||[]).map(function(a){var d=_docsTodos[a.documento_id];return hesc(d?d:'Factura #'+a.documento_id)+' '+ff(a.monto);}).join(' · ')+'</div>';
       });
+      if(esTesoreria())acc+='<button type="button" class="btn-s an-fila" onclick="anularConc('+m.id+')" title="Anular lo conciliado con este ingreso">Anular</button>'; // CONC-ANULAR-1: también los pagos con texto
     } else acc='<button class="btn-s" onclick="revertir('+m.id+')">Revertir</button>';
     var ab=_vista==='conc'&&!!_detAbiertos[m.id];
     h+='<tr'+(_vista==='conc'?' class="cd-click'+(ab?' on':'')+'" onclick="toggleDet('+m.id+')" title="Ver en qué se usó este ingreso"':'')+'><td style="white-space:nowrap">'+(_vista==='conc'?'<span class="cd-flecha">'+(ab?'▾':'▸')+'</span> ':'')+hesc(fecha(m.fecha_hora))+'</td>'
@@ -514,7 +528,7 @@ function render(){
       +'<td><span class="eb '+hesc(e[1])+'">'+hesc(e[0])+'</span></td>'
       +(_vista==='pend'?(function(){var sg=sugerencia(m);return '<td style="font-size:11px;max-width:260px;color:'+(sg.tipo==='exacto'?'var(--green)':sg.tipo==='cliente'?'var(--amber)':'var(--tm)')+'">'+hesc(sg.txt)+'</td>';})():'')
       +'<td'+(_vista==='conc'?' onclick="event.stopPropagation()"':'')+'>'+acc+'</td></tr>';
-    if(ab)h+='<tr class="cd-det"><td colspan="7">'+ConcilDetalle.html(m,_detCache[m.id],{cliente:m.cliente_rut?cliNombre(m.cliente_rut):(extDe(m.id).length?'Cliente externo':'Sin cliente')})+'</td></tr>';
+    if(ab)h+='<tr class="cd-det"><td colspan="7">'+ConcilDetalle.html(m,_detCache[m.id],{cliente:m.cliente_rut?cliNombre(m.cliente_rut):(extDe(m.id).length?'Cliente externo':'Sin cliente'),accion:esTesoreria()?function(p){return p.ref?'<button type="button" class="cd-anu" onclick="anularConc('+m.id+',\''+p.ref.f+'\','+p.ref.id+')">Anular</button>':'';}:null})+'</td></tr>';
   });
   cont.innerHTML=h+'</tbody></table>';
 }
@@ -1249,12 +1263,6 @@ function conciliarExterno(){
     // Sin respuesta: se mantiene la MISMA clave, así reintentar no duplica (el servidor devuelve lo ya hecho).
     err('eErr',e.claro?e.message:'No sabemos si se concilió (sin respuesta). Vuelve a presionar: no se duplica.');cargar();});
 }
-function desExterno(id){
-  if(_ocupado||_congelado)return;var x=_ext.find(function(e){return e.id===id;});if(!x)return;
-  if(!confirm('Se desconciliará el pago de cliente externo:\n· '+x.concepto+' '+ff(x.monto)+'\n\nEl ingreso vuelve a «por conciliar». ¿Continuar?'))return;
-  var mot=prompt('¿Por qué se desconcilia? (mínimo 10 caracteres)');if(!mot||mot.trim().length<10){if(mot)alert('El motivo debe tener al menos 10 caracteres.');return;}
-  accion('concil_imputacion_manual_anular',{p_id:id,p_motivo:mot.trim()});
-}
 // ── Descartar / revertir / asignar / anular ─────────────────────────────
 function abrirDescartar(id){_movDesc=_movs.find(function(m){return m.id===id;});if(!_movDesc)return;document.getElementById('dSub').textContent=fecha(_movDesc.fecha_hora)+' · '+_movDesc.rut_origen+' · '+ff(_movDesc.monto);document.getElementById('dMot').value='';err('dErr','');abrir('mDesc');}
 function descartar(){
@@ -1264,10 +1272,13 @@ function descartar(){
 }
 function accion(fn,args){if(_ocupado)return;_ocupado=true;rpc(fn,args).then(function(){_ocupado=false;cargar();}).catch(function(e){_ocupado=false;alert(e.claro?e.message:'No sabemos si se guardó (problema de conexión). Revisa la lista antes de reintentar.');cargar();});}
 function revertir(id){var mot=prompt('¿Por qué vuelve a "por conciliar"? (mínimo 5 caracteres)');if(!mot||mot.trim().length<5)return;accion('revertir_descarte',{p_movimiento_id:id,p_motivo:mot.trim()});}
-function anular(opId){if(!esJefe())return;var mot=prompt('Motivo para ANULAR esta conciliación (mínimo 5 caracteres). Las obligaciones vuelven a "por conciliar".');if(!mot||mot.trim().length<5)return;
-  accion('anular_conciliacion',{p_operacion_id:opId,p_motivo:mot.trim()});}
-function anularCob(pagoId){if(!esJefe())return;var mot=prompt('Motivo para ANULAR este pago de Cobranza (mínimo 10 caracteres). Las facturas vuelven a quedar pendientes y el ingreso vuelve a "por conciliar".');if(!mot||mot.trim().length<10)return;
-  accion('cobranza_pago_anular',{p_pago_id:pagoId,p_motivo:mot.trim()});}
+// CONC-ANULAR-1 (28-12): una sola ventana para anular lo conciliado (texto, factura u obligación). Ver assets/concil-anular.js.
+function anularConc(mid,f,id){
+  if(!esTesoreria()||_ocupado||_congelado)return;
+  ConcilAnular.abrir(mid,f?{f:f,id:id}:null,{mov:function(i){return _movs.find(function(m){return m.id===i;});},rpc:rpc,cargar:cargar,ocupar:function(v){_ocupado=v;},ocupado:function(){return _ocupado;},
+    nombre:cliNombre,mensaje:function(k,e){return k==='cob'?cobMsg(e):String(e.message||'No se pudo anular.');},
+    cambiarEmpresa:function(i){abrirAsignar(i,true);},asignar:function(i){abrirAsignar(i);},conciliar:function(i){abrirConciliar(i);}});
+}
 function olvidar(id){var mot=prompt('¿Por qué se olvida esta asociación? (mínimo 5 caracteres). Solo afecta cargas futuras.');if(!mot||mot.trim().length<5)return;
   accion('olvidar_rut_cliente',{p_id:id,p_motivo:mot.trim()});}
 // CONC-A (13-11): "Cambiar cliente" también para ingresos asignados SOLOS por el RUT del ordenante (antes solo los manuales
