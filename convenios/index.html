@@ -183,6 +183,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
   <div class="content">
     <div id="alertaBanner"></div>
     <div class="stats-row" id="statsRow"></div>
+    <div id="pasosConv"></div>
     <div class="tab-bar">
       <div class="tab on" onclick="setView('convenios')"><span data-g-ic="lista"></span> Convenios</div>
       <div class="tab" onclick="setView('calendario')"><span data-g-ic="calendario"></span> Calendario mensual</div>
@@ -379,7 +380,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="../supabase.js"></script>
-<script src="../assets/convenio-pasos.js?v=2026122202"></script><!-- CONV-CUOTAS-1: seguimiento de la cuota en Pagos (6 pasos) -->
+<script src="../assets/convenio-pasos.js?v=2026122801"></script><!-- CONV-CUOTAS-1: seguimiento de la cuota en Pagos (6 pasos) -->
 <script>
 // ── ESTADO ────────────────────────────────────────────────────────────────
 var _view='convenios', _editId=null, _cuotaConvId=null, _cuotaIdx=null;
@@ -432,6 +433,8 @@ function filaPasos(conv,c,cols){
   var extra=_oblConvEstado==='error'?'<div style="font-size:10.5px;color:var(--amber);margin-top:4px">No se pudo leer el estado en Pagos (recarga la página).</div>':'';
   var btn=(!ob&&!malo&&c.estado!=='pagada'&&_esMasterConv()&&_oblConvEstado==='ok'&&c.vencimiento<=_finMesActual())
     ?'<div style="margin-top:6px"><button class="btn-s btn-sm" onclick="event.stopPropagation();crearCuotaEnPagos('+conv.id+','+Number(c.numero)+')">'+gIcon('pagos')+' Crear en Pagos</button></div>':'';
+  var sg=ob&&ConvPasos.siguiente?ConvPasos.siguiente(ob,_esMasterConv()):null;
+  if(sg)btn+='<div style="margin-top:7px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px"><span>'+hesc(sg.t)+'</span><a class="'+(sg.ok?'btn-p':'btn-s')+' btn-sm" style="text-decoration:none" href="'+hesc(sg.u)+'">'+hesc(sg.b)+'</a></div>';
   return '<tr class="cvp-tr" onclick="event.stopPropagation()"><td></td><td colspan="'+((cols||9)-1)+'" style="padding:4px 10px 10px">'+ConvPasos.html(r)+extra+btn+'</td></tr>';
 }
 // Master: crea en Pagos la obligación de UNA cuota (p. ej. una atrasada ya revisada). La base valida todo de nuevo.
@@ -1170,6 +1173,32 @@ function renderStats(){
 }
 
 // ── VISTA CONVENIOS ───────────────────────────────────────────────────────
+// 28-12 · ¿Qué cuotas ya transfirió el cliente? Botones sobre la lista (todas las cuotas que están en Pagos, de cualquier mes)
+// y etiqueta en cada convenio. Mismos grupos que el calendario (calGrupo). Solo pantalla; si no se pudo leer Pagos, lo dice.
+var _pasoFil='', _pasoUrl=(new URLSearchParams(location.search).get('paso')||'');
+var PASOS_LISTA=[['gestion','💰 Transferidas · le toca al analista'],['transf','Esperando transferencia'],['aprob','Por aprobar'],['libera','Liberadas · falta finalizar']];
+if(PASOS_LISTA.some(function(p){return p[0]===_pasoUrl;}))_pasoFil=_pasoUrl;
+function cuotasEnPaso(conv,k){
+  if(conv.estado==='cancelado')return [];
+  return conv.cuotas.filter(function(c){return c.estado!=='pagada'&&oblDeCuota(conv,c)&&calGrupo(conv,c)===k;});
+}
+function setPasoFil(k){_pasoFil=_pasoFil===k?'':k;if(_view!=='convenios')setView('convenios');else renderAll();}
+function renderPasosConv(){
+  var e=document.getElementById('pasosConv');if(!e)return;
+  if(_oblConvEstado==='error'){e.innerHTML='<div class="cal-pasos" style="color:var(--amber);font-size:12px">No se pudo leer qué cuotas están transferidas. Recarga la página.</div>';return;}
+  if(_oblConvEstado!=='ok'){e.innerHTML='';return;}
+  var arr=getConvenios();
+  e.innerHTML='<div class="cal-pasos" style="margin:0 0 12px"><b style="font-size:12px;align-self:center;margin-right:4px">Cuotas en Pagos:</b>'+PASOS_LISTA.map(function(p){
+    var n=0,m=0;arr.forEach(function(c){cuotasEnPaso(c,p[0]).forEach(function(q){n++;m+=Number(q.monto)||0;});});
+    return '<button type="button" class="cal-paso'+(_pasoFil===p[0]?' on':'')+'" aria-pressed="'+(_pasoFil===p[0])+'" onclick="setPasoFil(\''+p[0]+'\')">'+p[1]+' <b>'+n+'</b>'+(n?' · '+ff(m):'')+'</button>';
+  }).join('')+(_pasoFil?'<button type="button" class="cal-paso" onclick="setPasoFil(_pasoFil)">✕ Ver todos</button>':'')+'</div>';
+}
+function chipsPaso(conv){
+  if(_oblConvEstado!=='ok')return '';
+  var C={gestion:['💰 Transferida','cvp-chip-ver'],transf:['Esperando transferencia','cvp-chip-gris'],aprob:['Por aprobar','cvp-chip-amb'],libera:['Liberada','cvp-chip-amb']};
+  return PASOS_LISTA.map(function(p){var L=cuotasEnPaso(conv,p[0]);if(!L.length)return '';
+    return '<span class="cvp-chip '+C[p[0]][1]+'" title="'+hesc(L.map(function(c){return 'Cuota '+_nroCuota(conv,c)+' · vence '+c.vencimiento+' · '+ff(c.monto);}).join('\n'))+'">'+C[p[0]][0]+' · cuota '+L.map(function(c){return _nroCuota(conv,c);}).join(', ')+'</span>';}).join('');
+}
 function renderConvenios(){
   popularSelectClientes();
   var q=(sv('searchQ')||'').toLowerCase();
@@ -1178,10 +1207,11 @@ function renderConvenios(){
   var arr=getConvenios().filter(function(c){
     var mq=!q||(c.clienteNombre||'').toLowerCase().includes(q)||(c.institucion||'').toLowerCase().includes(q)||(c.conceptos||'').toLowerCase().includes(q);
     var me=!est||estadoConvenio(c)===est;
-    return mq&&(!inst||c.institucion===inst)&&(!cl||c.rut===cl)&&me;
+    return mq&&(!inst||c.institucion===inst)&&(!cl||c.rut===cl)&&me&&(!_pasoFil||_oblConvEstado!=='ok'||cuotasEnPaso(c,_pasoFil).length>0);
   }).sort(function(a,b){return(b.ts||0)-(a.ts||0);});
 
   var cont=document.getElementById('listaConvenios');
+  if(!arr.length&&_pasoFil&&_oblConvEstado==='ok'){cont.innerHTML='<div class="empty-state"><h3>No hay cuotas en este paso</h3><p>Toca «Ver todos» para volver a la lista completa.</p></div>';return;}
   if(!arr.length){cont.innerHTML='<div class="empty-state"><h3>No hay convenios</h3><p>Crea el primero con "+ Nuevo convenio"</p></div>';return;}
 
   // Listado por cliente: cada convenio muestra su avance cuota a cuota (como en el reporte mensual)
@@ -1254,7 +1284,7 @@ function renderConvenios(){
       +'<div class="g-cv-txt"><b>'+pagadas+' de '+total+' cuotas pagadas</b> · '+(total-pagadas>0?'quedan '+(total-pagadas)+(piePend?' · <span class="g-cv-atr">pie pendiente</span>':''):piePend?'<span class="g-cv-atr">pie pendiente</span>':'convenio pagado')+(prox?(prox.vencimiento<h?' · <span class="g-cv-atr">atrasada desde '+prox.vencimiento+'</span>':' · próxima '+prox.vencimiento+' por '+ff(prox.monto)):'')+'</div>'
       +'<div class="g-cv-fin">'+(rs.plan?'<span>Capital pendiente <b>'+ff(rs.capitalPend)+'</b></span><span>Intereses pendientes <b class="int">'+ff(rs.interesPend)+'</b></span>'+(rs.recargoPagado?'<span>Recargos pagados <b class="int">'+ff(rs.recargoPagado)+'</b></span>':''):'<span>Capital confirmado <b>'+ff(rs.capitalConfirmado)+'</b></span>')+'<span>Intereses pagados <b class="int">'+ff(rs.interesPagado)+'</b>'+(rs.sinDesglose?'<i class="g-sin-des" title="'+rs.sinDesglose+' pago(s) sin desglose">*</i>':'')+'</span><span>Contabilizadas <b'+(rs.porContab?' class="pend"':'')+'>'+rs.contab+'/'+rs.pagos+'</b></span></div></div>'
       +'<div class="g-cv-saldo"><strong>'+ff(rs.saldoPorPagar)+'</strong><small>'+(rs.plan?'saldo total':'saldo por pagar')+' · '+pct+'%</small></div>'
-      +'<div class="g-cv-est">'+(conv.borradoSolicitado?'<span class="badge b-vencido">'+gIcon('basura')+' Eliminación pendiente</span>':'')+badgeEst+(rs.porContab?'<span class="badge b-vencido">'+gIcon('alerta')+' '+rs.porContab+' por contabilizar</span>':'')+'<span class="g-cv-ver">'+(isExp?'Ocultar':'Ver cuotas')+'</span></div>'
+      +'<div class="g-cv-est">'+(conv.borradoSolicitado?'<span class="badge b-vencido">'+gIcon('basura')+' Eliminación pendiente</span>':'')+chipsPaso(conv)+badgeEst+(rs.porContab?'<span class="badge b-vencido">'+gIcon('alerta')+' '+rs.porContab+' por contabilizar</span>':'')+'<span class="g-cv-ver">'+(isExp?'Ocultar':'Ver cuotas')+'</span></div>'
       +'</div>'
       +'<div class="conv-body'+(isExp?' on':'')+'">'
       +(conv.conceptos?'<div style="padding:10px 16px;font-size:12px;color:var(--t2);border-bottom:1px solid var(--bdr);background:var(--sur2)"><strong>Origen de la deuda:</strong> '+hesc(conv.conceptos)+'</div>':'')
@@ -1472,7 +1502,7 @@ function setView(v){
   else renderConvenios();
 }
 
-function renderAll(){renderStats();if(_view==='convenios')renderConvenios();else if(_view==='calendario')renderCalendario();else renderKPI();}
+function renderAll(){renderStats();renderPasosConv();if(_view==='convenios')renderConvenios();else if(_view==='calendario')renderCalendario();else renderKPI();}
 
 function exportarCSV(){
   var arr=getConvenios();

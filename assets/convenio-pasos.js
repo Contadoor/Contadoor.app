@@ -116,6 +116,8 @@
   function html(r) {
     estilos();
     return '<div class="cvp" role="list" aria-label="Seguimiento de la cuota en Pagos">' + r.pasos.map(function (p, i) {
+      // 28-12: el paso en curso «Transferido» se leía como si ya estuviera transferido.
+      if (p.est === 'actual' && p.k === 'transf') p = { k: p.k, l: 'Falta transferencia', q: 'Del cliente', ic: p.ic, c: p.c, est: p.est };
       return '<div class="cvp-p ' + p.est + '" role="listitem" title="' + esc((i + 1) + '. ' + p.l + ' · ' + p.q + (p.est === 'ok' ? ' · listo' : p.est === 'actual' ? ' · en curso' : ' · pendiente')) + '">'
         + '<i class="ic ' + (p.est === 'pend' ? p.c : '') + '">' + icono(p.est === 'ok' ? 'check' : p.ic) + '</i><span><b>' + esc(p.l) + '</b><small>' + esc(p.q) + '</small></span></div>';
     }).join('') + (r.nota ? '<div class="cvp-nota">' + esc(r.nota) + '</div>' : '') + '</div>';
@@ -128,6 +130,21 @@
       + (r.chip ? '<span class="cvp-chip ' + r.chip.c + '">' + esc(r.chip.t) + '</span>' : '');
   }
 
-  raiz.ConvPasos = { calcular: calcular, html: html, mini: mini, esAbierta: esAbierta, pagadaPorPagos: pagadaPorPagos, fechaValida: fechaValida, PASOS: PASOS };
+  // 28-12 · Qué hacer ahora y a qué pantalla ir, según el estado de la obligación. Solo enlaza: el pago sigue el flujo de todos.
+  function siguiente(ob, esMaster) {
+    if (!esAbierta(ob)) return null;
+    var g = '../reportes-pagos/index.html?ob=' + Number(ob.id), c = '../conciliacion/index.html?vista=obl';
+    if (ob.estado === 'pendiente_fondos') return { t: 'El cliente aún no transfiere, o falta conciliar su transferencia contra esta cuota.', b: 'Ir a Conciliación →', u: c };
+    if (ob.estado === 'parcialmente_conciliada') return { t: 'Falta completar la transferencia para poder pagar.', b: 'Ir a Conciliación →', u: c };
+    if (ob.estado === 'requiere_revision') return { t: 'Hay que revisarla antes de seguir.', b: 'Ver en Pagos →', u: g };
+    if (ob.estado === 'conciliada') return { t: '💰 Dinero recibido: paga en Tesorería, sube el comprobante y envía a aprobación.', b: 'Gestionar pago →', u: g, ok: true };
+    if (ob.estado === 'en_ejecucion') return { t: 'Falta subir el comprobante o enviarla a aprobación.', b: 'Continuar gestión →', u: g, ok: true };
+    if (ob.estado === 'rechazada') return { t: 'Luciano la rechazó: corrige y vuelve a enviar.', b: 'Corregir →', u: g, ok: true };
+    if (ob.estado === 'pendiente_aprobacion') return esMaster ? { t: 'Esperando tu aprobación.', b: 'Ir a Aprobaciones →', u: '../pagos/index.html', ok: true } : { t: 'Esperando la aprobación de Luciano.', b: 'Ver en Pagos →', u: g };
+    if (ob.estado === 'aprobada') return { t: 'Aprobada: falta finalizar para que la cuota quede pagada.', b: 'Finalizar →', u: g, ok: true };
+    return null;
+  }
+
+  raiz.ConvPasos = { siguiente: siguiente, calcular: calcular, html: html, mini: mini, esAbierta: esAbierta, pagadaPorPagos: pagadaPorPagos, fechaValida: fechaValida, PASOS: PASOS };
   if (typeof module !== 'undefined' && module.exports) module.exports = raiz.ConvPasos;   // pruebas con node
 })(typeof window !== 'undefined' ? window : globalThis);
