@@ -4,10 +4,12 @@
       "Mover a…" en la ficha lateral. Etapas fuera de las columnas → "Otros" (nunca se pierde un prospecto).
    2. 📅 Reuniones: semana lunes a viernes (hora de Chile) con las reservas reales de la agenda.
    3. Ficha lateral: lo que nos contó, semáforo, su empresa (leads.respuestas vía detalle_prospecto), qué viene y accesos
-      a las pantallas que ya existen (simple.html, bitácora, cotizaciones, onboarding, WhatsApp).
+      a las pantallas que ya existen (bitácora, cotizaciones, onboarding, WhatsApp).
    Datos: SOLO RPC existentes con el JWT (ComDatos.rpc): com_simple_listar, com_listar_hoy, detalle_prospecto y, para mover,
    com_ficha_guardar con los MISMOS argumentos de simple.js (ComSimple.argsFicha, con p_actualizado). La base decide qué ve y
    qué edita cada uno. Todo texto de la base pasa por esc().
+   CRM-V2 (27-12): lista única de 12 etapas; «Cerrar reunión» único (crm-v2.js) con los 8 resultados; Propuesta/Ganado/Perdido y todo
+   movimiento con una reunión pasada sin resultado abren ese cierre; contadores del proceso; aviso de duplicados al crear.
    VENTAS-CONTROL (23-11): mover usa com_etapa_cambiar (Perdido con motivo obligatorio, próxima acción obligatoria en abiertas, tareas del
    camino fijo) y la ficha trae el bloque «Seguimiento» de ventas-control.js.
    ============================================================ */
@@ -16,20 +18,26 @@
 var S=root.ComSimple||{};
 
 // ── Columnas del embudo (orden del flujo) y cerradas. id = etapa que se guarda en public.leads ──
+// CRM-V2 (27-12): lista ÚNICA de 12 etapas (mismos nombres que la base, com_etapa_nombre). «No calificado» se muestra en Perdido
+// (Perdido · No califica) y «Cumplimiento solicitado» en Cumplimiento hasta la migración de etapas (paso «d»).
 var COLUMNAS=[
-  {id:'nuevo',n:'Nuevo',c:'#5CC8FF',h:'Llegó, aún sin reunión'},
+  {id:'nuevo',n:'Nuevo prospecto',c:'#5CC8FF',h:'Llegó, aún sin reunión'},
   {id:'agendado',n:'Reunión agendada',c:'#C77BC9',h:'Tiene hora en la agenda'},
-  {id:'reunion_realizada',n:'Reunión hecha',c:'#E39BE5',h:'Falta enviar propuesta'},
-  {id:'propuesta',n:'Propuesta enviada',c:'#FFD24D',h:'Esperando respuesta'},
+  {id:'reunion_realizada',n:'Reunión realizada',c:'#E39BE5',h:'Falta presentar propuesta'},
+  {id:'propuesta',n:'Propuesta presentada',c:'#FFD24D',h:'Esperando respuesta'},
   {id:'seguimiento',n:'Seguimiento',c:'#FF9F43',h:'Negociando / dudas'},
   {id:'cliente',n:'Ganado 🎉',c:'#5FCF9C',h:'Pasa a Onboarding'}];
 var CERRADAS=[
-  {id:'no_asistio',n:'No asistió',c:'#E07A6E',h:'Reagendar o cerrar'},
+  {id:'no_asistio',n:'No asistió',c:'#E07A6E',h:'Reagendar · día hábil siguiente'},
+  {id:'reactivar',n:'Reactivar en fecha',c:'#B9A3C0',h:'Volver a contactar en la fecha'},
+  {id:'cumplimiento',n:'Cumplimiento',c:'#7FB7FF',h:'Servicio puntual'},
+  {id:'formalizacion',n:'Formalización',c:'#7FB7FF',h:'Servicio puntual'},
+  {id:'regularizacion',n:'Regularización',c:'#7FB7FF',h:'Servicio puntual'},
   {id:'descartado',n:'Perdido',c:'#8A7490',h:'Queda en el historial'},
-  {id:'no_calificado',n:'No calificado',c:'#8A7490',h:'Sin agendar'},
   {id:'otros',n:'Otros',c:'#8F6F94',h:'Otras etapas (no se mueven aquí)'}];
-// Etapas que acepta com_ficha_guardar (ck_leads_etapa). "otros" NO es una etapa: no se puede soltar ahí.
-var ETAPAS_RPC=['nuevo','agendado','reunion_realizada','no_asistio','propuesta','seguimiento','cliente','emprendedor_solicitado','no_calificado','descartado'];
+var ANTIGUA_A={no_calificado:'descartado',emprendedor_solicitado:'cumplimiento'};
+// Etapas destino válidas (ck_leads_etapa final). "otros" NO es una etapa: no se puede soltar ahí.
+var ETAPAS_RPC=['nuevo','agendado','reunion_realizada','no_asistio','propuesta','seguimiento','cliente','descartado','cumplimiento','formalizacion','regularizacion','reactivar'];
 var CERR_FIN=['cliente','descartado','no_calificado'];   // ya no llevan "acción atrasada"
 var SEM={verde:'#5FCF9C',amarillo:'#FFD24D',rojo:'#E07A6E'};
 var SEM_TXT={verde:'Verde',amarillo:'Amarillo',rojo:'Rojo'};
@@ -43,6 +51,7 @@ var EST_REU={confirmada:['ag','Agendada'],realizada:['hecha','Realizada'],no_asi
 function todas(){return COLUMNAS.concat(CERRADAS);}
 function columnaDe(et){
   if(!et)return 'nuevo';   // sin etapa = nuevo (igual que la base: COALESCE(etapa,'nuevo'))
+  if(ANTIGUA_A[et])return ANTIGUA_A[et];
   var c=todas().filter(function(x){return x.id===et&&x.id!=='otros';})[0];
   return c?c.id:'otros';
 }
@@ -54,7 +63,7 @@ function agrupar(lista){
   return g;
 }
 // Etiqueta de la etapa: la de la columna si tiene; si no, la de simple.js (ej. "Cumplimiento solicitado").
-function nombreEtapa(et){var c=columnaDe(et);if(c!=='otros')return infoColumna(c).n;return S.etapaInfo?S.etapaInfo(et)[0]:String(et||'—');}
+function nombreEtapa(et){if(root.ComCRM2&&ANTIGUA_A[et])return root.ComCRM2.nombre(et);var c=columnaDe(et);if(c!=='otros')return infoColumna(c).n;return S.etapaInfo?S.etapaInfo(et)[0]:String(et||'—');}
 // Avance en el flujo principal: índice 0..5, o -1 si está en una cerrada.
 function avance(et){var c=columnaDe(et);for(var i=0;i<COLUMNAS.length;i++)if(COLUMNAS[i].id===c)return i;return -1;}
 // Argumentos de com_ficha_guardar al mover: SOLO cambia la etapa; situación, plan, motivo y próxima fecha se conservan (y la versión viaja).
@@ -181,7 +190,7 @@ function cargar(){
     DATA=r[0]||{};DATA.prospectos=DATA.prospectos||[];DATA.pendientes=DATA.pendientes||[];AGENDA=(r[1]&&r[1].reuniones)||[];
     REUS=unirReuniones(AGENDA,DATA.prospectos);
     if(SEL&&!prospecto(SEL)){if(ABRIR)D.toast('No encontramos ese prospecto (o no está a tu cargo).');SEL=null;}
-    pintar();cargarWa();
+    pintar();cargarWa();cargarControl();
     if(ABRIR&&SEL){ABRIR=null;irAFicha();}
   }).catch(function(e){app.innerHTML='<div class="aviso rojo">'+esc(mensaje(e))+'</div>';});
 }
@@ -213,10 +222,24 @@ function pintar(){
     +'<div class="crm-kpi"><b>'+T.propuestas+'</b>Propuestas por responder</div>'
     +'<div class="crm-kpi"><b>'+T.ganadosMes+'</b>Ganados este mes</div>'
     +'<div class="crm-kpi'+(T.atrasados?' atr':'')+'"><b>'+T.atrasados+'</b>⏰ Con acción atrasada</div></div>';
+  if(root.ComCRM2)h+=root.ComCRM2.barraHtml(CTL,'control.html');
   if(!Y.escribe)h+='<div class="aviso cel">👀 Puedes ver el embudo. Mover prospectos de etapa es solo para el Master y el equipo Comercial.</div>';
   h+='<div class="crm-main"><section class="crm-vista">'+(TAB==='embudo'?embudoHtml():calendarioHtml())+'</section>'
     +'<aside class="crm-ficha" id="crmFicha" aria-live="polite">'+fichaHtml(prospecto(SEL))+'</aside></div>';
   app.innerHTML=h;enlazar();
+}
+// CRM-V2: contadores (com_crm_control). Se piden al cargar y tras cada guardado; pintar() usa lo último recibido.
+var CTL=null;
+function cargarControl(){if(!root.ComCRM2)return;root.ComCRM2.control(true).then(function(k){CTL=k;var b=document.getElementById('c2Barra');if(b)b.outerHTML=root.ComCRM2.barraHtml(CTL,'control.html');}).catch(function(){});}
+// Reunión que ya pasó y sigue sin resultado (la más antigua primero: se cierran en orden).
+function reunionPendiente(id){var l=((DATA&&DATA.pendientes)||[]).filter(function(x){return Number(x.lead_id)===Number(id)&&x.estado==='confirmada';});
+  l.sort(function(a,b){return new Date(a.inicio)-new Date(b.inicio);});return l[0]?{id:l[0].reserva_id,inicio:l[0].inicio,fin:l[0].fin}:null;}
+// Cierre único (crm-v2.js): tras guardar, la base devuelve el prospecto con su versión nueva.
+function cerrarReunion(p,resultado){
+  if(!root.ComCRM2||!p||!yo().escribe)return;
+  root.ComCRM2.cerrar({p:p,reserva:reunionPendiente(p.id),resultado:resultado||null,alGuardar:function(r){
+    var n=r&&r.prospecto;root.ComCRM2.olvidar(p.id);if(root.ComVentas)root.ComVentas.olvidar(p.id);
+    if(n){reemplazar(n);SEL=Number(n.id);}cargar();}});
 }
 
 function tarjeta(p,pend,hoy){
@@ -280,6 +303,9 @@ function fichaHtml(p){
     +'<h2>'+esc(p.nombre||'Prospecto')+'</h2><div class="emp">'+esc([p.empresa||'Empresa no informada',rs.rubro].filter(Boolean).join(' · '))+'</div>'
     +'<div class="crm-pasos" aria-hidden="true">'+COLUMNAS.map(function(c,i){return '<div class="'+(idx>=0&&i<=idx?'ok':'')+'" title="'+esc(c.n)+'"></div>';}).join('')+'</div>'
     +'<div class="crm-nota">Avance en el flujo de ventas: '+(idx>=0?(idx+1)+' de '+COLUMNAS.length:'cerrado · '+esc(nombreEtapa(p.etapa)))+'</div>';
+  if(root.ComCRM2&&Y.escribe){var rp=reunionPendiente(p.id);
+    h+=rp?'<div class="c2-cierre"><button type="button" class="btn p" id="c2Cerrar">✅ Cerrar reunión del '+esc(fechaDia(ymdDe(rp.inicio)))+'</button><small>Ya pasó y no tiene resultado.</small></div>'
+      :(CERR_FIN.indexOf(p.etapa)<0?'<div class="c2-cierre"><button type="button" class="btn" id="c2Cerrar">📝 Registrar resultado</button></div>':'');}
   h+='<div class="crm-bloq"><h4>💬 Lo que nos contó</h4>'+(dolor?'<div class="crm-dolor">«'+esc(dolor)+'»</div>':'<div class="nd">No dejó un motivo en la agenda.</div>')
     +(p.situacion?'<div class="crm-sit"><b>Situación:</b> '+esc(p.situacion)+'</div>':'')
     +fila('Semáforo',p.semaforo?'<span class="crm-sem" style="display:inline-block;background:'+(SEM[p.semaforo]||'#888')+'"></span> '+esc(SEM_TXT[p.semaforo]||p.semaforo):'—')+'</div>';
@@ -295,6 +321,7 @@ function fichaHtml(p){
       +(vig&&r.teams?' <a class="btn sm" href="'+esc(r.teams)+'" target="_blank" rel="noopener">🎥 Unirme</a>':'')+(vig?' '+chipWa(r):''));}
   h+=fila('Responsable',D.avatarResp(p.responsable)+(p.responsable?esc(p.responsable.nombre):'<span class="nd">Sin asignar</span>'))+'</div>';
   // VENTAS-CONTROL: próxima acción obligatoria, registrar contacto, tareas del camino fijo y línea de tiempo única (ventas-control.js).
+  if(root.ComCRM2)h+='<div class="crm-bloq" id="c2Ficha"></div>';
   if(root.ComVentas&&root.ComVentas.montar)h+='<div class="crm-bloq vc" id="vcBloque"></div>';
   // Mover a… (alternativa accesible al arrastre: teclado y celular)
   var ops=todas().filter(function(c){return esDestino(c.id)&&c.id!==p.etapa;});
@@ -308,7 +335,6 @@ function fichaHtml(p){
     +(g?'<a class="btn" href="'+esc(g)+'">📋 Guion de la reunión</a>':(Y.escribe?'<button type="button" class="btn" id="crmGuion">📋 Guion de la reunión</button>':''))
     +(root.ProsWA?ProsWA.boton(p,{aviso:true}):'')
     +(['reunion_realizada','propuesta','seguimiento'].indexOf(p.etapa)>=0?'<a class="btn" href="../cotizaciones/index.html'+(D.DEMO?'?demo=1':'')+'">📄 Crear cotización</a>':'')
-    +(D.DEMO?'':'<a class="btn" href="index.html?id='+Number(p.id)+'">🗂️ Vista completa</a>')
     +(root.ProsTel&&Y.escribe?ProsTel.boton({id:p.id,nombre:p.nombre,tel:p.tel},{mini:true}):'')+'</div>';
   return h;
 }
@@ -324,14 +350,16 @@ function irAFicha(){
   if(f.scrollIntoView)f.scrollIntoView({behavior:'smooth',block:'start'});
   var t=f.querySelector('h2');if(t){t.setAttribute('tabindex','-1');try{t.focus({preventScroll:true});}catch(e){}}
 }
-function pintarFicha(){var f=document.getElementById('crmFicha');if(!f)return;f.innerHTML=fichaHtml(prospecto(SEL));enlazarFicha();montarVentas(false);}
+function pintarFicha(){var f=document.getElementById('crmFicha');if(!f)return;f.innerHTML=fichaHtml(prospecto(SEL));enlazarFicha();montarVentas(false);montarCrm2();}
+function montarCrm2(){var p=prospecto(SEL);if(!p||!root.ComCRM2||!document.getElementById('c2Ficha'))return;
+  root.ComCRM2.bloque({p:p,cont:'c2Ficha',escribe:!!yo().escribe,alGuardar:function(){cargar();}});}
 // VENTAS-CONTROL: monta el bloque de seguimiento de la ficha abierta. Tras guardar, la base devuelve el prospecto con su versión nueva.
 function montarVentas(refrescar){
   var p=prospecto(SEL);if(!p||!root.ComVentas||!document.getElementById('vcBloque'))return;
   root.ComVentas.montar({p:p,yo:yo(),cont:'vcBloque',refrescar:!!refrescar,
     alGuardar:function(n){reemplazar(n);REUS=unirReuniones(AGENDA,DATA.prospectos);pintar();},
     recargar:function(){root.ComVentas.olvidar(SEL);cargar();},
-    moverPerdido:function(m){var x=prospecto(SEL);if(x)pedirMotivo(x,function(v){hacerMover(x,'descartado',v);},m);}});
+    moverPerdido:function(){var x=prospecto(SEL);if(x)cerrarReunion(x,'perdido');}});
 }
 function seleccionar(id,desplazar){
   SEL=Number(id);guardarUrl();
@@ -345,6 +373,12 @@ function mover(id,etapa){
   var p=prospecto(id);if(!p||OCUPADO||!yo().escribe)return;
   if(!esDestino(etapa)||p.etapa===etapa)return;
   if(!p.actualizado){D.toast(mensaje('FALTA_VERSION'));cargar();return;}
+  // CRM-V2: ninguna pantalla cierra una reunión sin resultado y próximo paso; Propuesta, Ganado y Perdido llevan sus datos.
+  var DIRECTO={propuesta:'propuesta',cliente:'ganado',descartado:'perdido',reunion_realizada:'sin_propuesta',no_asistio:'no_asistio',
+               formalizacion:'puntual',regularizacion:'puntual',cumplimiento:'puntual'};
+  if(root.ComCRM2&&(reunionPendiente(p.id)||etapa==='propuesta'||etapa==='cliente'||etapa==='descartado')){
+    var res=DIRECTO[etapa]||null;if(res==='no_asistio'&&!reunionPendiente(p.id))res=null;
+    cerrarReunion(p,res);return;}
   if(etapa==='descartado'){pedirMotivo(p,function(m){hacerMover(p,etapa,m);});return;}
   hacerMover(p,etapa);
 }
@@ -400,6 +434,7 @@ function nuevoProspecto(){
   modal('<h2 id="crmMTit">＋ Nuevo prospecto</h2><p>Para una llamada o un WhatsApp que no pasó por la agenda. Se abre su bitácora; no se envía nada al prospecto.</p>'
     +'<label class="lbl" for="crmNNom">Nombre del contacto</label><input class="inp" id="crmNNom" maxlength="120" autocomplete="off" placeholder="Ej.: Camila Rojas">'
     +'<label class="lbl" for="crmNEmp">Empresa (opcional)</label><input class="inp" id="crmNEmp" maxlength="160" autocomplete="off" placeholder="Ej.: Ferretería Los Aromos SpA">'
+    +(root.ComCRM2?'<label class="lbl" for="crmNBus">Correo o teléfono (opcional · solo para revisar si ya existe)</label><input class="inp" id="crmNBus" maxlength="120" autocomplete="off" placeholder="Ej.: camila@empresa.cl o +56 9 …">':'')
     +'<div class="msg err" id="crmNMsg" role="status"></div>'
     +'<div class="crm-macc"><button type="button" class="btn" id="crmMNo">Cancelar</button><button type="button" class="btn p" id="crmMSi">📝 Crear y abrir bitácora</button></div>',
   function(m,cerrar){
@@ -407,10 +442,19 @@ function nuevoProspecto(){
     m.querySelector('#crmMSi').onclick=function(){
       var n=m.querySelector('#crmNNom').value.trim(),msg=m.querySelector('#crmNMsg'),b=this;
       if(n.length<2){msg.textContent='Escribe el nombre (mínimo 2 letras).';return;}
-      b.disabled=true;msg.className='msg';msg.textContent='Creando…';
-      D.rpc('com_bitacora_abrir',{p_nombre:n,p_empresa:m.querySelector('#crmNEmp').value.trim()||null,p_guion_version:root.ComGuionVersion||'c1-2026-10-26'})
-        .then(function(x){location.href='bitacora.html?id='+Number(x.id)+dm;})
-        .catch(function(e){b.disabled=false;msg.className='msg err';msg.textContent=mensaje(e);});
+      var emp=m.querySelector('#crmNEmp').value.trim()||null, bus=m.querySelector('#crmNBus'), q=bus?bus.value.trim():'';
+      function crear(){b.disabled=true;msg.className='msg';msg.textContent='Creando…';
+        D.rpc('com_bitacora_abrir',{p_nombre:n,p_empresa:emp,p_guion_version:root.ComGuionVersion||'c1-2026-10-26'})
+          .then(function(x){location.href='bitacora.html?id='+Number(x.id)+dm;})
+          .catch(function(e){b.disabled=false;msg.className='msg err';msg.textContent=mensaje(e);});}
+      if(!root.ComCRM2||(!emp&&!q)){crear();return;}
+      b.disabled=true;msg.className='msg';msg.textContent='Revisando si ya existe…';
+      root.ComCRM2.duplicados(q.indexOf('@')>0?q:null,q.indexOf('@')>0?null:(q||null),emp).then(function(l){
+        b.disabled=false;msg.textContent='';if(!l.length){crear();return;}
+        cerrar();root.ComCRM2.avisoDuplicados(l,function(id){if(prospecto(id))seleccionar(id,true);else location.href='crm.html?lead='+Number(id)+dm;},
+          function(){D.rpc('com_bitacora_abrir',{p_nombre:n,p_empresa:emp,p_guion_version:root.ComGuionVersion||'c1-2026-10-26'})
+            .then(function(x){location.href='bitacora.html?id='+Number(x.id)+dm;}).catch(function(e){D.toast(mensaje(e));});});
+      }).catch(function(e){b.disabled=false;msg.className='msg err';msg.textContent=mensaje(e)+' (no se pudo revisar duplicados; no se creó)';});
     };
     m.querySelector('#crmNNom').focus();
   });
@@ -426,6 +470,7 @@ function enlazarFicha(){
   var mb=document.getElementById('crmMoverBtn'),ms=document.getElementById('crmMover');
   if(mb&&ms)mb.onclick=function(){mover(SEL,ms.value);};
   var gu=document.getElementById('crmGuion');if(gu)gu.onclick=abrirGuion;
+  var c2=document.getElementById('c2Cerrar');if(c2)c2.onclick=function(){cerrarReunion(prospecto(SEL));};
 }
 function enlazar(){
   app.querySelectorAll('[data-tab]').forEach(function(b){b.onclick=function(){TAB=b.getAttribute('data-tab');guardarUrl();pintar();var t=document.querySelector('[data-tab="'+TAB+'"]');if(t)t.focus();};});
@@ -450,7 +495,7 @@ function enlazar(){
   app.querySelectorAll('.crm-ev').forEach(function(e){e.onclick=function(){seleccionar(e.getAttribute('data-id'),true);};});
   enlazarFicha();
   if(SEL)cargarDetalle(SEL);
-  montarVentas(false);
+  montarVentas(false);montarCrm2();
 }
 
 // ✏️ Corregir teléfono (telefono.js): tras guardar se recarga para que WhatsApp use el número nuevo.

@@ -24,7 +24,7 @@ var SINONS=[['si','Sí'],['no','No'],['no_sabe','No sabe']];
 var BLOQUES=[
  {id:'ape',num:'1',n:'Apertura',t:'0–3 min',i:'👋',c:'#5CC8FF',
   f:'“Primero te hago unas preguntas para entender tu empresa; después te muestro cómo trabajamos y te digo qué te recomiendo. ¿Te parece?”',
-  guia:['Saludo y presentarnos (Luciano + Benedicta).','Escuchar más que hablar: diagnosticamos antes de recomendar.'],
+  guia:['Saludo y presentarnos (Luciano y quien acompañe la reunión).','Escuchar más que hablar: diagnosticamos antes de recomendar.'],
   campos:[
    {k:'agenda_ok',l:'Agenda de la reunión',t:'op',o:[['si','✓ Acordada']]}]},
  {id:'emp',num:'2',n:'Tu empresa',t:'3–15 min · preguntas 1–5',i:'🏢',c:'#5CC8FF',grupo:'Preguntas clave',

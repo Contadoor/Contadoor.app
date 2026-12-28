@@ -1,0 +1,275 @@
+/* ============================================================
+   prospectos/crm-v2.js — CRM-V2 (encargo 27-12 «Implementación prioritaria del proceso comercial»)
+   · Cierre ÚNICO de reunión: 8 resultados con sus datos obligatorios (RPC com_reunion_cerrar). Ninguna reunión se cierra sin
+     resultado y, si el prospecto sigue abierto, sin próximo paso con fecha. «No asistió» crea sola la tarea «Reagendar la reunión (día hábil siguiente)».
+   · Datos comerciales de la ficha (com_crm_ficha) y su edición (com_crm_editar: solo los campos permitidos, nunca la etapa).
+   · Contadores de la barra (com_crm_control) y aviso de posibles duplicados al crear (com_crm_duplicados: solo busca, nunca une ni borra).
+   Nada de aquí envía mensajes al prospecto. La base valida todo de nuevo (fail-closed): esta pantalla solo ayuda a no equivocarse.
+   Todo texto de la base pasa por esc().
+   ============================================================ */
+(function(root){
+'use strict';
+// Lista ÚNICA de etapas (Fase 3) = com_etapa_nombre() de la base.
+var ETAPAS=[
+  ['nuevo','Nuevo prospecto','#5CC8FF'],['agendado','Reunión agendada','#C77BC9'],['no_asistio','No asistió','#E07A6E'],
+  ['reunion_realizada','Reunión realizada','#E39BE5'],['propuesta','Propuesta presentada','#FFD24D'],['seguimiento','Seguimiento','#FF9F43'],
+  ['cliente','Ganado','#5FCF9C'],['descartado','Perdido','#8A7490'],['cumplimiento','Cumplimiento','#7FB7FF'],
+  ['formalizacion','Formalización','#7FB7FF'],['regularizacion','Regularización','#7FB7FF'],['reactivar','Reactivar en fecha','#B9A3C0']];
+var ANTIGUAS={no_calificado:'Perdido · No califica',emprendedor_solicitado:'Cumplimiento'};   // hasta el paso «d» (migración de etapas)
+// Motivo de pérdida: UNA sola lista (valores de ck_leads_motivo_perdida).
+var MOTIVOS=[['precio','Precio'],['eligio_otro','Ya tiene contador / eligió otro'],['no_responde','No responde'],['no_calza','No califica'],['lo_hara_solo','Lo hará solo'],['otro','Otro']];
+var PLANES=[['cumplimiento','Cumplimiento'],['pro','PRO'],['estrategico','Estratégico']];
+// Códigos de la agenda (GESTOOR, CHECK en la base). Se muestran con su etiqueta y se editan con lista.
+var RECIBE=[['solo_declara','Solo declara impuestos'],['reportes_ocasionales','Reportes de vez en cuando'],['balances_reuniones','Balances y reuniones'],
+  ['info_insuficiente','Recibe información, pero no le alcanza'],['lo_llevo_yo','Lo lleva él/ella mismo/a'],['sin_contador','No tiene contador']];
+var COMENZAR=[['este_mes','Este mes'],['proximo_mes','El próximo mes'],['tres_meses_mas','En 3 meses o más'],['comparando','Está comparando opciones']];
+var DECIDE=[['yo','Decide él/ella'],['con_socio','Decide con su socio/a'],['otra_persona','Decide otra persona']];
+var SERVICIOS=[['formalizacion','Formalización (constituir o modificar empresa)'],['regularizacion','Regularización (ponerse al día)'],['cumplimiento','Cumplimiento (solo declarar)']];
+var RES=[
+  ['sin_propuesta','🗣️ Asistió · sin propuesta aún',false],['propuesta','📄 Asistió · propuesta presentada',false],['puntual','🧩 Asistió · servicio puntual',false],
+  ['ganado','🎉 Ganado',false],['perdido','✖️ Perdido',false],
+  ['no_asistio','🚫 No asistió',true],['cancelo','↩️ Canceló',true],['reprogramo','🔁 Reprogramó',true]];   // [código, texto, necesita reunión]
+var CON_PROXIMO=['sin_propuesta','propuesta','puntual','cancelo','reprogramo'];
+var AVANZADAS=['propuesta','seguimiento','cliente','cumplimiento','formalizacion','regularizacion'];
+var SUGERIDO={sin_propuesta:'Enviar la propuesta',propuesta:'Llamar para resolver dudas de la propuesta',puntual:'Enviar la cotización del servicio',
+  cancelo:'Escribirle para ofrecer otra hora',reprogramo:'Enviarle el enlace para elegir la nueva hora'};
+var MSJ={
+  FALTAN_NOTAS:'Escribe las notas de la reunión (mínimo 5 letras).',FALTA_PROXIMA_ACCION:'Falta el próximo paso con su fecha.',
+  FALTAN_DATOS_PROPUESTA:'Para «Propuesta presentada» faltan datos: plan, valor, objeción, quién decide y las fechas de envío y vigencia.',
+  FALTA_DATOS_PROPUESTA:'Para pasar a «Propuesta presentada» usa «Cerrar reunión»: hay que registrar plan y valor presentado.',
+  FALTAN_DATOS_GANADO:'Para «Ganado» faltan el plan y el valor mensual vendido (UF).',FALTA_DATOS_GANADO:'Para pasar a «Ganado» registra el plan y el valor mensual vendido.',
+  FALTA_MOTIVO_PERDIDA:'Elige el motivo de pérdida.',FALTA_SERVICIO:'Elige qué servicio puntual quiere.',FALTA_REUNION:'Ese resultado necesita una reunión agendada.',
+  RESERVA_NO_TERMINADA:'Esa reunión todavía no termina: ciérrala cuando acabe.',RESERVA_YA_CERRADA:'Esa reunión ya tenía resultado. Recarga la página.',
+  FECHAS_PROPUESTA_INVALIDAS:'Revisa las fechas: el envío no puede ser futuro y la vigencia va desde el envío (máximo 120 días).',
+  FECHA_CIERRE_INVALIDA:'La fecha de cierre no puede ser futura.',FECHA_INVALIDA:'La fecha del próximo paso no puede ser pasada.',
+  VALOR_INVALIDO:'Revisa los valores en UF (mayor que 0 y menor que 1.000).',PLAN_INVALIDO:'Elige un plan de la lista.',MOTIVO_INVALIDO:'Elige un motivo de la lista.',
+  RESPONSABLE_INVALIDO:'Ese responsable no está activo.',SIN_PERMISO_REASIGNAR:'Solo el Master o el equipo Comercial pueden asignar a otra persona.',
+  FALTA_RESPONSABLE:'Todo prospecto debe tener responsable.',CLAVE_PROHIBIDA:'Las notas parecen tener una clave o contraseña: no se guardan claves aquí.',
+  TEXTO_MUY_LARGO:'El texto es demasiado largo: resúmelo.',DATO_OBLIGATORIO:'Ese dato es obligatorio en su etapa: puedes corregirlo, pero no dejarlo vacío.',DATOS_INVALIDOS:'Algún dato no tiene el formato correcto. Revisa fechas, valores y listas.',CAMPO_NO_EDITABLE:'Ese dato no se cambia desde aquí.',
+  VERSION_CONFLICTO:'Otra persona cambió este prospecto recién. Recarga y vuelve a intentar.',TEMPERATURA_INVALIDA:'Elige la temperatura de la lista.',
+  SIN_PERMISO_ESCRITURA:'Solo el Master y el equipo Comercial pueden guardar.'};
+
+var D=root.ComDatos;
+function esc(s){return D?D.esc(s):String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function nombre(et){if(!et)return 'Nuevo prospecto';for(var i=0;i<ETAPAS.length;i++)if(ETAPAS[i][0]===et)return ETAPAS[i][1];return ANTIGUAS[et]||String(et);}
+function mensaje(e){var m=String(e&&e.message||e||'');for(var k in MSJ)if(m.indexOf(k)>=0)return MSJ[k];return D?D.mensaje(e):m;}
+function de(lista,v){var x=(lista||[]).filter(function(y){return y[0]===v;})[0];return x?x[1]:null;}
+function hoy(){return D.hoy();}
+function mas(n){return D.sumarDias(hoy(),n);}
+function fecha(y){if(!y)return '—';var s=String(y).slice(0,10).split('-');return s[2]+'-'+s[1]+'-'+s[0];}
+function uf(n){return n==null||n===''?'—':String(n).replace('.',',')+' UF';}
+function fechaReu(r){if(!r)return '';var d=new Date(r.inicio);return d.toLocaleDateString('es-CL',{timeZone:'America/Santiago',weekday:'short',day:'numeric',month:'short'})+' · '+d.toLocaleTimeString('es-CL',{timeZone:'America/Santiago',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});}
+
+function modal(html,alAbrir){
+  var velo=document.createElement('div');velo.className='cm-velo';
+  var m=document.createElement('div');m.className='cm-modal c2-modal';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','c2Tit');
+  m.innerHTML=html;var previo=document.activeElement;
+  function cerrar(){velo.remove();m.remove();document.removeEventListener('keydown',tecla,true);try{if(previo)previo.focus();}catch(e){}}
+  function tecla(e){if(e.key==='Escape'){e.preventDefault();cerrar();}}
+  document.body.appendChild(velo);document.body.appendChild(m);velo.onclick=cerrar;document.addEventListener('keydown',tecla,true);
+  alAbrir(m,cerrar);return m;
+}
+function opciones(lista,sel,vacio){return (vacio?'<option value="">— elegir —</option>':'')+lista.map(function(x){return '<option value="'+esc(x[0])+'"'+(String(sel)===String(x[0])?' selected':'')+'>'+esc(x[1])+'</option>';}).join('');}
+function campo(id,etq,html,ayuda){return '<div class="c2-campo"><label class="lbl" for="'+id+'">'+esc(etq)+'</label>'+html+(ayuda?'<small class="c2-ayuda">'+esc(ayuda)+'</small>':'')+'</div>';}
+function inp(id,v,attrs){return '<input class="inp" id="'+id+'" value="'+esc(v==null?'':v)+'" '+(attrs||'')+'>';}
+function num(id,v){return inp(id,v,'type="number" inputmode="decimal" step="0.01" min="0.01" max="999.99" placeholder="Ej.: 3"');}
+function dia(id,v,min,max){return inp(id,v,'type="date"'+(min?' min="'+min+'"':'')+(max?' max="'+max+'"':''));}
+
+// ═════ Cierre único de reunión ═════
+// o = {p (prospecto de com_simple_item), reserva ({id,inicio,fin}|null), resultado (preseleccionado|null), alGuardar(respuesta)}
+function cerrar(o){
+  var p=o.p;if(!p)return;
+  if(!p.actualizado){D.toast(mensaje('VERSION_CONFLICTO'));return;}
+  D.rpc('com_crm_ficha',{p_id:Number(p.id)}).then(function(f){abrirCierre(o,f||{});}).catch(function(e){D.toast(mensaje(e));});
+}
+function abrirCierre(o,f){
+  var p=o.p, r=o.reserva||null, st={resultado:o.resultado||null};
+  // No retroceder (igual que la base): en Propuesta, Seguimiento o una etapa ganada, «sin propuesta» y «no asistió» no cambian la etapa.
+  var et=f.etapa||p.etapa||'nuevo', mantiene=function(R){return (R==='sin_propuesta'||R==='no_asistio')&&AVANZADAS.indexOf(et)!==-1;},
+      conProx=function(R){return CON_PROXIMO.indexOf(R)!==-1||(R==='no_asistio'&&(et==='propuesta'||et==='seguimiento'));};
+  ['plan','valor_presentado_uf','objecion','decide_nombre','renta_uf','adicionales','valor_vendido_uf','propuesta_enviada_el','propuesta_vigencia'].forEach(function(k){if(f[k]!=null)st[k]=f[k];});
+  st.responsable_id=(f.responsable&&f.responsable.id)||(p.responsable&&p.responsable.id)||'';
+  var resps=(f.responsables_posibles||[]).map(function(u){return [u.id,u.nombre];});
+  var gracias=r&&r.fin&&(Date.now()-new Date(r.fin).getTime())<=72*36e5;
+  var tit=r?'✅ Cerrar reunión':'📝 Registrar resultado';
+  var h='<h2 id="c2Tit">'+tit+'</h2><p>'+esc(p.nombre||'Prospecto')+' · '+esc(p.empresa||'Empresa no informada')+(r?' · reunión del '+esc(fechaReu(r)):'')+'</p>'
+    +'<fieldset class="c2-res"><legend class="lbl">¿Qué pasó? (obligatorio)</legend><div class="c2-grid">'
+    +RES.filter(function(x){return !x[2]||r;}).map(function(x){return '<label class="c2-op"><input type="radio" name="c2Res" value="'+x[0]+'"'+(st.resultado===x[0]?' checked':'')+'><span>'+esc(x[1])+'</span></label>';}).join('')
+    +'</div></fieldset><div id="c2Campos"></div><div class="msg err" id="c2Msg" role="status"></div>'
+    +'<div class="crm-macc"><button type="button" class="btn" id="c2No">Cancelar</button><button type="button" class="btn p" id="c2Si">Guardar</button></div>';
+  modal(h,function(m,cerrarM){
+    var cont=m.querySelector('#c2Campos'), msg=m.querySelector('#c2Msg'), si=m.querySelector('#c2Si');
+    function leer(){m.querySelectorAll('[data-k]').forEach(function(x){st[x.getAttribute('data-k')]=x.value;})}
+    function pintarCampos(){
+      var R=st.resultado;if(!R){cont.innerHTML='<p class="c2-nota">Elige el resultado y te pediremos solo los datos que corresponden.</p>';return;}
+      var c='';
+      if(R==='propuesta'||R==='ganado')c+='<div class="c2-fila">'+campo('c2Plan','Plan (obligatorio)','<select class="inp" id="c2Plan" data-k="plan">'+opciones(PLANES,st.plan,true)+'</select>')
+        +(R==='propuesta'?campo('c2VP','Valor presentado UF/mes (obligatorio)',num('c2VP',st.valor_presentado_uf).replace('<input','<input data-k="valor_presentado_uf"'))
+                        :campo('c2VV','Valor mensual vendido UF (obligatorio)',num('c2VV',st.valor_vendido_uf||st.valor_presentado_uf).replace('<input','<input data-k="valor_vendido_uf"')))+'</div>';
+      if(R==='propuesta')c+=campo('c2Obj','Objeción principal (obligatorio)',inp('c2Obj',st.objecion,'data-k="objecion" maxlength="300" placeholder="Ej.: lo ve caro; quiere pensarlo con su socio"'))
+        +campo('c2Dec','Quién decide (obligatorio)',inp('c2Dec',st.decide_nombre,'data-k="decide_nombre" maxlength="120" placeholder="Ej.: él mismo · su socia Carla"'))
+        +'<div class="c2-fila">'+campo('c2Env','Propuesta enviada el (obligatorio)',dia('c2Env',st.propuesta_enviada_el||hoy(),null,hoy()).replace('<input','<input data-k="propuesta_enviada_el"'))
+        +campo('c2Vig','Vigente hasta (obligatorio)',dia('c2Vig',st.propuesta_vigencia||mas(15),null,mas(120)).replace('<input','<input data-k="propuesta_vigencia"'))+'</div>';
+      if(R==='propuesta'||R==='ganado')c+='<div class="c2-fila">'+campo('c2Renta','Renta anual UF (si aplica)',num('c2Renta',st.renta_uf).replace('<input','<input data-k="renta_uf"').replace('min="0.01"','min="0"'))
+        +campo('c2Adic','Adicionales (si aplica)',inp('c2Adic',st.adicionales,'data-k="adicionales" maxlength="500" placeholder="Ej.: Gestión laboral 2 trabajadores"'))+'</div>';
+      if(R==='ganado')c+=campo('c2Cie','Fecha de cierre',dia('c2Cie',st.fecha_cierre||hoy(),null,hoy()).replace('<input','<input data-k="fecha_cierre"'),'Pasa a Onboarding y se avisa al equipo.');
+      if(R==='perdido')c+='<div class="c2-fila">'+campo('c2Mot','Motivo (obligatorio)','<select class="inp" id="c2Mot" data-k="motivo">'+opciones(MOTIVOS,st.motivo,true)+'</select>')
+        +campo('c2Cie','Fecha de cierre',dia('c2Cie',st.fecha_cierre||hoy(),null,hoy()).replace('<input','<input data-k="fecha_cierre"'))+'</div>';
+      if(R==='puntual')c+=campo('c2Serv','Servicio puntual (obligatorio)','<select class="inp" id="c2Serv" data-k="servicio">'+opciones(SERVICIOS,st.servicio,true)+'</select>','El prospecto pasa a esa etapa.');
+      if(mantiene(R))c+='<div class="aviso cel">Sigue en «'+esc(nombre(et))+'»: no retrocede ni pierde sus tareas.'+(R==='no_asistio'&&conProx(R)?' No se crea tarea automática: escribe el próximo paso.':'')+' No se le envía nada al prospecto.</div>';
+      else if(R==='no_asistio')c+='<div class="aviso cel">🗓️ Se crea sola la tarea «Reagendar la reunión (día hábil siguiente)» para el responsable. No se le envía nada al prospecto.</div>';
+      if(R==='cancelo'||R==='reprogramo')c+='<div class="aviso cel">La reunión queda cancelada en el historial (no se borra). '
+        +(R==='reprogramo'?'La nueva hora la toma con el enlace de la agenda (así no queda duplicada).':(et==='agendado'?'Vuelve a «Nuevo prospecto» con la tarea «¿Recuperar o cerrar?».':'Sigue en «'+esc(nombre(et))+'».'))+' No se le envía nada desde aquí.</div>';
+      c+=campo('c2Notas','Notas'+(R==='no_asistio'?' (opcional)':' (obligatorio)'),'<textarea class="inp" id="c2Notas" data-k="notas" maxlength="1500" placeholder="Qué conversamos, qué le preocupa, qué acordamos">'+esc(st.notas||'')+'</textarea>');
+      if(conProx(R))c+='<div class="c2-fila">'+campo('c2Acc','Próximo paso (obligatorio)',inp('c2Acc',st['accion_'+R]!=null?st['accion_'+R]:(SUGERIDO[R]||''),'data-k="accion_'+R+'" maxlength="200"'))
+        +campo('c2Fecha','Fecha (obligatorio)',dia('c2Fecha',st.fecha||(R==='cancelo'||R==='reprogramo'?hoy():D.habilSiguiente?D.habilSiguiente(mas(1)):mas(1)),hoy()).replace('<input','<input data-k="fecha"'))+'</div>';
+      c+=campo('c2Resp','Responsable','<select class="inp" id="c2Resp" data-k="responsable_id">'+(st.responsable_id?'':'<option value="">Yo (quien guarda)</option>')+opciones(resps,st.responsable_id)+'</select>');
+      // B-01: al cerrar no se envía ningún correo al prospecto (la base marca la reunión para que la agenda no mande «Gracias»).
+      if(gracias&&['sin_propuesta','propuesta','puntual','ganado','perdido'].indexOf(R)>=0)c+='<div class="aviso cel">Al guardar no se le envía ningún correo al prospecto.</div>';
+      cont.innerHTML=c;
+    }
+    m.querySelectorAll('input[name="c2Res"]').forEach(function(x){x.onchange=function(){leer();st.resultado=x.value;msg.textContent='';pintarCampos();};});
+    m.querySelector('#c2No').onclick=cerrarM;
+    si.onclick=function(){
+      leer();var R=st.resultado;if(!R){msg.textContent='Elige qué pasó en la reunión.';return;}
+      var d={notas:st.notas||null};
+      if(st.responsable_id)d.responsable_id=Number(st.responsable_id);
+      if(conProx(R)){d.accion=(st['accion_'+R]||'').trim()||null;d.fecha=st.fecha||null;}
+      if(R==='propuesta'){['plan','objecion','decide_nombre','propuesta_enviada_el','propuesta_vigencia','adicionales'].forEach(function(k){if(st[k])d[k]=String(st[k]).trim();});
+        if(st.valor_presentado_uf)d.valor_presentado_uf=Number(st.valor_presentado_uf);if(st.renta_uf!==''&&st.renta_uf!=null)d.renta_uf=Number(st.renta_uf);}
+      if(R==='ganado'){['plan','adicionales','fecha_cierre'].forEach(function(k){if(st[k])d[k]=String(st[k]).trim();});
+        if(st.valor_vendido_uf)d.valor_vendido_uf=Number(st.valor_vendido_uf);if(st.renta_uf!==''&&st.renta_uf!=null)d.renta_uf=Number(st.renta_uf);}
+      if(R==='perdido'){d.motivo=st.motivo||null;d.fecha_cierre=st.fecha_cierre||null;}
+      if(R==='puntual')d.servicio=st.servicio||null;
+      // mismas reglas que la base, para avisar antes de enviar
+      var falta=null;
+      if(R!=='no_asistio'&&String(d.notas||'').trim().length<5)falta='FALTAN_NOTAS';
+      else if(R==='propuesta'&&!(d.plan&&d.valor_presentado_uf&&d.objecion&&d.decide_nombre&&d.propuesta_enviada_el&&d.propuesta_vigencia))falta='FALTAN_DATOS_PROPUESTA';
+      else if(R==='ganado'&&!(d.plan&&d.valor_vendido_uf))falta='FALTAN_DATOS_GANADO';
+      else if(R==='perdido'&&!d.motivo)falta='FALTA_MOTIVO_PERDIDA';
+      else if(R==='puntual'&&!d.servicio)falta='FALTA_SERVICIO';
+      else if(conProx(R)&&(!d.accion||!d.fecha))falta='FALTA_PROXIMA_ACCION';
+      if(falta){msg.textContent=MSJ[falta];return;}
+      si.disabled=true;msg.className='msg';msg.textContent='Guardando…';
+      D.rpc('com_reunion_cerrar',{p_lead_id:Number(p.id),p_reserva_id:r?Number(r.id):null,p_actualizado:p.actualizado,p_resultado:R,p_datos:d}).then(function(x){
+        cerrarM();
+        D.toast(x&&x.onboarding?'🎉 '+(p.nombre||'')+' ganado · pasa a Onboarding':(p.nombre||'')+' → '+nombre(x&&x.etapa)+' (queda en su historial)');
+        if(o.alGuardar)o.alGuardar(x);
+      }).catch(function(e){si.disabled=false;msg.className='msg err';msg.textContent=mensaje(e);});
+    };
+    pintarCampos();
+    var pri=m.querySelector('input[name="c2Res"]:checked')||m.querySelector('input[name="c2Res"]');if(pri)pri.focus();
+  });
+}
+
+// ═════ Datos comerciales de la ficha (Fase 2) ═════
+var FICHAS={};
+function olvidar(id){delete FICHAS[id];}
+function fila(k,v,vacio){return '<div class="crm-fila"><span>'+esc(k)+'</span><span>'+(v==null||v===''?'<span class="nd">'+(vacio||'Sin dato')+'</span>':v)+'</span></div>';}
+// o = {p, cont (id del contenedor), escribe, alGuardar(fichaNueva)}
+function bloque(o){
+  var c=document.getElementById(o.cont);if(!c||!o.p)return;var id=Number(o.p.id);
+  function pinta(f){
+    if(!document.getElementById(o.cont))return;
+    if(f===null){c.innerHTML='<h4>📇 Datos comerciales</h4><div class="nd">No se pudieron cargar.</div>';return;}
+    if(!f){c.innerHTML='<h4>📇 Datos comerciales</h4><div class="nd">Cargando…</div>';return;}
+    var camp=[f.campana,f.anuncio].filter(Boolean).join(' · ');
+    var h='<h4>📇 Datos comerciales'+(o.escribe?' <button type="button" class="btn sm c2-edit" id="c2Edit">✏️ Editar</button>':'')+'</h4>'
+      +fila('Problema principal',esc(f.problema))+fila('Frase textual',f.frase?'«'+esc(f.frase)+'»':null)
+      +fila('Qué recibe hoy',esc(de(RECIBE,f.recibe_hoy)||f.recibe_hoy))+fila('Cuándo quiere comenzar',esc(de(COMENZAR,f.comenzar)||f.comenzar))
+      +fila('Quién decide',esc([de(DECIDE,f.decide)||f.decide,f.decide_nombre].filter(Boolean).join(' · ')))
+      +fila('Plan',esc(de(PLANES,f.plan)||f.plan))+fila('Valor presentado',f.valor_presentado_uf!=null?esc(uf(f.valor_presentado_uf)):null)
+      +fila('Objeción',esc(f.objecion));
+    if(f.etapa==='propuesta'||f.propuesta_enviada_el)h+=fila('Propuesta enviada',f.propuesta_enviada_el?esc(fecha(f.propuesta_enviada_el)):null)
+      +fila('Vigente hasta',f.propuesta_vigencia?(f.propuesta_vigencia<hoy()?'<span class="crm-chip atr">Vencida '+esc(fecha(f.propuesta_vigencia))+'</span>':esc(fecha(f.propuesta_vigencia))):null);
+    if(f.etapa==='cliente'||f.valor_vendido_uf!=null)h+=fila('Valor mensual vendido',f.valor_vendido_uf!=null?esc(uf(f.valor_vendido_uf)):null,'Falta (obligatorio en Ganado)')
+      +fila('Renta',f.renta_uf!=null?esc(uf(f.renta_uf)):null)+fila('Adicionales',esc(f.adicionales));
+    if(f.etapa==='cliente'||f.etapa==='descartado')h+=fila('Fecha de cierre',f.fecha_cierre?esc(fecha(f.fecha_cierre)):null);
+    if(f.etapa==='descartado')h+=fila('Motivo de pérdida',esc(de(MOTIVOS,f.motivo_perdida)||f.motivo_perdida));
+    h+=fila('WhatsApp',esc(f.whatsapp))+fila('Trabajadores',esc(f.trabajadores))+fila('Campaña / anuncio',esc(camp),'Sin dato de campaña')
+      +fila('Llegó el',f.creado?esc(fecha(String(f.creado).slice(0,10))):null);
+    if(f.ultimo_cierre){var u=f.ultimo_cierre;h+='<div class="c2-ult"><b>Último cierre:</b> '+esc(de(RES,u.resultado)||u.resultado)+(u.t?' · '+esc(fecha(String(u.t).slice(0,10))):'')+(u.notas?'<br>'+esc(u.notas):'')+'</div>';}
+    c.innerHTML=h;
+    var b=document.getElementById('c2Edit');if(b)b.onclick=function(){editar(o,f);};
+  }
+  if(FICHAS[id]!==undefined){pinta(FICHAS[id]);return;}
+  pinta(undefined);
+  D.rpc('com_crm_ficha',{p_id:id}).then(function(f){FICHAS[id]=f||null;}).catch(function(){FICHAS[id]=null;}).then(function(){pinta(FICHAS[id]);});
+}
+var EDITABLES=[['problema','Problema principal','t',300],['frase','Frase textual del prospecto','t',500],['recibe_hoy','Qué recibe hoy','lista',RECIBE],['comenzar','Cuándo quiere comenzar','lista',COMENZAR],
+  ['decide','Quién decide (tipo)','lista',DECIDE],['decide_nombre','Quién decide (nombre)','t',120],['plan','Plan','plan'],['valor_presentado_uf','Valor presentado (UF/mes)','n'],['objecion','Objeción','t',300],
+  ['propuesta_enviada_el','Propuesta enviada el','d'],['propuesta_vigencia','Vigente hasta','d'],['valor_vendido_uf','Valor mensual vendido (UF)','n'],
+  ['renta_uf','Renta anual (UF)','n'],['adicionales','Adicionales','t',500],['fecha_cierre','Fecha de cierre','d'],['responsable_id','Responsable','resp']];
+function editar(o,f){
+  var resps=(f.responsables_posibles||[]).map(function(u){return [u.id,u.nombre];}), cur=(f.responsable&&f.responsable.id)||'';
+  var visibles=EDITABLES.filter(function(e){
+    if(e[0]==='fecha_cierre')return f.etapa==='cliente'||f.etapa==='descartado';
+    if(e[0]==='valor_vendido_uf'||e[0]==='renta_uf'||e[0]==='adicionales')return f.etapa==='cliente'||f.etapa==='propuesta'||f.etapa==='seguimiento'||f[e[0]]!=null;
+    return true;});
+  var h='<h2 id="c2Tit">✏️ Editar datos comerciales</h2><p>'+esc(o.p.nombre||'')+' · '+esc(o.p.empresa||'Empresa no informada')+'. La etapa no se cambia aquí: se usa «Cerrar reunión» o «Mover a…». Cada cambio queda en el historial.</p>'
+    +visibles.map(function(e){var k=e[0],v=k==='responsable_id'?cur:f[k],id='c2E_'+k,x;
+      if(e[2]==='lista')x='<select class="inp" id="'+id+'" data-k="'+k+'"><option value="">— sin dato —</option>'+opciones(e[3],v)+'</select>';
+      else if(e[2]==='plan')x='<select class="inp" id="'+id+'" data-k="'+k+'">'+opciones(PLANES,v,true)+'</select>';
+      else if(e[2]==='resp')x='<select class="inp" id="'+id+'" data-k="'+k+'">'+(cur?'':'<option value="">— elegir —</option>')+opciones(resps,v)+'</select>';
+      else if(e[2]==='n')x=num(id,v).replace('<input','<input data-k="'+k+'"').replace(k==='renta_uf'?'min="0.01"':'@@','min="0"');
+      else if(e[2]==='d')x=dia(id,v?String(v).slice(0,10):'',null,k==='propuesta_vigencia'?null:hoy()).replace('<input','<input data-k="'+k+'"');
+      else x=inp(id,v,'data-k="'+k+'" maxlength="'+e[3]+'"');
+      return campo(id,e[1],x);}).join('')
+    +'<div class="msg err" id="c2EMsg" role="status"></div><div class="crm-macc"><button type="button" class="btn" id="c2ENo">Cancelar</button><button type="button" class="btn p" id="c2ESi">Guardar cambios</button></div>';
+  modal(h,function(m,cerrarM){
+    m.querySelector('#c2ENo').onclick=cerrarM;
+    var si=m.querySelector('#c2ESi'),msg=m.querySelector('#c2EMsg');
+    si.onclick=function(){
+      var d={},n=0;
+      m.querySelectorAll('[data-k]').forEach(function(x){var k=x.getAttribute('data-k'),v=x.value.trim(),antes=k==='responsable_id'?cur:f[k];
+        antes=antes==null?'':String(antes).slice(0,k.indexOf('_el')>0||/vigencia|fecha/.test(k)?10:undefined);
+        if(v===antes)return;
+        if(k==='responsable_id'){if(!v){msg.textContent=MSJ.FALTA_RESPONSABLE;n=-999;return;}d[k]=Number(v);}
+        else if(/_uf$/.test(k))d[k]=v===''?null:Number(v);else d[k]=v===''?null:v;n++;});
+      if(n<0)return;if(!n){cerrarM();return;}
+      si.disabled=true;msg.className='msg';msg.textContent='Guardando…';
+      D.rpc('com_crm_editar',{p_id:Number(o.p.id),p_actualizado:f.actualizado,p_datos:d}).then(function(nf){
+        FICHAS[Number(o.p.id)]=nf||null;cerrarM();D.toast('Datos guardados (quedan en el historial).');if(o.alGuardar)o.alGuardar(nf);else bloque(o);
+      }).catch(function(e){si.disabled=false;msg.className='msg err';msg.textContent=mensaje(e);});
+    };
+    var pri=m.querySelector('[data-k]');if(pri)pri.focus();
+  });
+}
+
+// ═════ Contadores de la barra (Fase 1.2) ═════
+var CTL=null, CTL_T=0;
+function control(forzar){
+  if(!forzar&&CTL&&Date.now()-CTL_T<60000)return Promise.resolve(CTL);
+  return D.rpc('com_crm_control',{}).then(function(x){CTL=x||{};CTL_T=Date.now();return CTL;});
+}
+function barraHtml(k,href){
+  if(!k)return '<div class="c2-barra" id="c2Barra"><span class="nd">Cargando contadores…</span></div>';
+  var dm=D&&D.DEMO?'&demo=1':'';
+  function it(n,t,lista,mal){return '<a class="c2-k'+(n&&mal?' mal':'')+'" href="'+esc(href+'?lista='+lista+dm)+'"><b>'+Number(n||0)+'</b>'+esc(t)+'</a>';}
+  return '<div class="c2-barra" id="c2Barra" aria-label="Pendientes del proceso comercial">'
+    +it(k.tareas_vencidas,'⏰ Tareas vencidas','tareas_vencidas',true)+it(k.reuniones_sin_resultado,'📅 Reuniones pasadas sin resultado','reuniones_pasadas',true)
+    +it(k.sin_tarea,'📭 Abiertos sin tarea','sin_tarea',true)+it(k.sin_fecha,'🗓️ Sin fecha de seguimiento','sin_tarea',true)
+    +it(k.sin_responsable,'👤 Sin responsable','sin_responsable',true)+'<a class="c2-k ver" href="'+esc(href+(dm?'?demo=1':''))+'"><b>📊</b>Vista de control</a></div>';
+}
+
+// ═════ Duplicados al crear (Fase 5) ═════
+// Devuelve una promesa con la lista de coincidencias (vacía si no hay). Nunca une ni borra.
+function duplicados(email,tel,empresa){return D.rpc('com_crm_duplicados',{p_email:email||null,p_tel:tel||null,p_empresa:empresa||null,p_excluir:null}).then(function(x){return Array.isArray(x)?x:[];});}
+function avisoDuplicados(lista,abrir,crear){
+  var POR={correo:'mismo correo',telefono:'mismo teléfono',empresa:'misma empresa'};
+  modal('<h2 id="c2Tit">⚠️ Posible duplicado</h2><p>Ya existe un prospecto con estos datos. ¿Quieres abrir el registro existente o crear uno nuevo?</p>'
+    +'<ul class="c2-dup">'+lista.slice(0,6).map(function(x,i){return '<li><label><input type="radio" name="c2Dup" value="'+Number(x.id)+'"'+(i===0?' checked':'')+'> <b>'+esc(x.nombre||'Prospecto')+'</b> · '+esc(x.empresa||'Empresa no informada')
+      +' <span class="nd">('+esc(x.etapa_nombre||nombre(x.etapa))+' · '+esc((x.por||[]).map(function(k){return POR[k]||k;}).join(', '))+')</span></label></li>';}).join('')+'</ul>'
+    +'<div class="crm-macc"><button type="button" class="btn" id="c2DNuevo">Crear uno nuevo igual</button><button type="button" class="btn p" id="c2DAbrir">Abrir el existente</button></div>',
+  function(m,cerrarM){
+    m.querySelector('#c2DAbrir').onclick=function(){var s=m.querySelector('input[name="c2Dup"]:checked');cerrarM();abrir(Number(s?s.value:lista[0].id));};
+    m.querySelector('#c2DNuevo').onclick=function(){cerrarM();crear();};
+    m.querySelector('#c2DAbrir').focus();   // por defecto: abrir el existente
+  });
+}
+
+// Abre «Editar datos» desde otra pantalla (listas de revisión): trae la ficha fresca y edita sobre su versión.
+function editarPorId(p,alGuardar){D.rpc('com_crm_ficha',{p_id:Number(p.id)}).then(function(f){editar({p:p,alGuardar:alGuardar},f||{});}).catch(function(e){D.toast(mensaje(e));});}
+root.ComCRM2={editarPorId:editarPorId,ETAPAS:ETAPAS,ANTIGUAS:ANTIGUAS,MOTIVOS:MOTIVOS,PLANES:PLANES,RES:RES,MSJ:MSJ,nombre:nombre,mensaje:mensaje,
+  cerrar:cerrar,bloque:bloque,olvidar:olvidar,control:control,barraHtml:barraHtml,duplicados:duplicados,avisoDuplicados:avisoDuplicados,fecha:fecha,uf:uf};
+})(typeof window!=='undefined'?window:globalThis);
