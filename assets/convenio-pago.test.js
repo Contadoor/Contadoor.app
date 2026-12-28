@@ -17,7 +17,7 @@ function base(estado, extra, fallos) {
       if (a === 'enviar_aprobacion' && !o.comprobante_path) throw new Error('falta comprobante');
       o.estado = T[a][1];
       if (fallos[a] === 'despues') throw new Error('sin respuesta'); },
-    subir: async () => { log.push('subir'); if (fallos.subir) throw new Error('pesa mucho'); o.comprobante_path = '9/x.pdf'; }
+    subir: async () => { log.push('subir'); if (fallos.subir === true) throw new Error('pesa mucho'); o.comprobante_path = '9/x.pdf'; if (typeof fallos.subir === 'function') fallos.subir(o); return '9/x.pdf'; }
   } };
 }
 const X = (e) => Object.assign({ id: 9, convenioId: 5, cuota: 2, monto: 100000, archivo: { name: 'c.pdf' } }, e || {});
@@ -55,7 +55,7 @@ test('error real: no reintenta ni sube el comprobante', async () => {
   await assert.rejects(CP.enviar(b.d, X()), /sin red.*no se registró nada/); assert.deepEqual(escrituras(b), ['iniciar_ejecucion']);
 });
 test('no se pudo confirmar tras escribir: se detiene y pide recargar', async () => {
-  const b = base('conciliada', null, { iniciar_ejecucion: 'despues', leer: (l) => l.filter((x) => x === 'leer').length > 1 });
+  const b = base('conciliada', null, { iniciar_ejecucion: 'despues', leer: (l) => l.includes('iniciar_ejecucion') });
   await assert.rejects(CP.enviar(b.d, X()), /recarga la página antes de repetir/); assert.deepEqual(escrituras(b), ['iniciar_ejecucion']);
 });
 test('cuota, convenio, tipo o monto distintos: no escribe', async () => {
@@ -75,4 +75,19 @@ test('registrar: solo desde aprobada; si ya está finalizada no escribe', async 
 });
 test('el pie es la cuota 0', async () => {
   const b = base('conciliada', { convenio_cuota: 0 }); assert.equal((await CP.enviar(b.d, X({ cuota: 0 }))).estado, 'pendiente_aprobacion');
+});
+
+test('CP-03: justo antes de cada escritura (y de la subida) hay una lectura', async () => {
+  const casos = [[base('conciliada'), CP.enviar], [base('rechazada'), CP.enviar], [base('en_ejecucion'), CP.enviar], [base('aprobada'), CP.registrar]];
+  for (const [b, f] of casos) { await f(b.d, X()); b.log.forEach((l, i) => { if (l !== 'leer') assert.equal(b.log[i - 1], 'leer', b.log.join()); }); }
+});
+test('CP-03: si algo cambia mientras sube el comprobante, se detiene antes de enviar', async () => {
+  const cambios = { estado: (o) => { o.estado = 'anulada'; }, monto: (o) => { o.monto_exigible = 1; }, cuota: (o) => { o.convenio_cuota = 7; },
+    aprobada: (o) => { o.estado = 'aprobada'; }, otroComprobante: (o) => { o.comprobante_path = '9/otro.pdf'; } };
+  for (const k of Object.keys(cambios)) { const b = base('conciliada', null, { subir: cambios[k] }); await assert.rejects(CP.enviar(b.d, X()), Error, k);
+    assert.deepEqual(escrituras(b), ['iniciar_ejecucion', 'subir'], k); }
+});
+test('CP-03: si cambia antes de subir, no sube', async () => {
+  const b = base('conciliada'); let n = 0; const leer = b.d.leer; b.d.leer = async () => { if (++n === 4) b.o.estado = 'anulada'; return leer(); };
+  await assert.rejects(CP.enviar(b.d, X()), /cambió de estado/); assert.deepEqual(escrituras(b), ['iniciar_ejecucion']);
 });

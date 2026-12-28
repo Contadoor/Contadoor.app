@@ -30,7 +30,7 @@ async function pagina(obs: Any[], usuario: Any, falla = '') {
       if(op&&op.method==='PATCH'){_w.push('PATCH');CONV=Object.assign({},CONV,b);return _r([CONV]);}
       return _r([]);
     }
-    function gComprobanteSubir(id){_w.push('subir');if(FALLA==='subir')return Promise.reject(new Error('sin red'));OBS.find(function(x){return x.id===id;}).comprobante_path=id+'/x.pdf';return Promise.resolve('x');}
+    function gComprobanteSubir(id){_w.push('subir');if(FALLA==='subir')return Promise.reject(new Error('sin red'));var o=OBS.find(function(x){return x.id===id;});o.comprobante_path=id+'/x.pdf';if(FALLA==='cambia')o.estado='anulada';return Promise.resolve(id+'/x.pdf');}
     function getUsuario(){return ${JSON.stringify(usuario)};} function gestoorMiUsuarioSistemaId(){return ${usuario.id};} function gIcon(){return '';}
     localStorage.setItem('clientes_bd','[]');</script>`;
   const html = leer('convenios/index.html')
@@ -78,6 +78,8 @@ const activo = (p: Any, id: string) => p.$(id).classList.contains('on');
   p.w.abrirPagar(900, -1); p.archivo(); p.$('pg-conf').checked = true; p.w.enviarPago(); await espera(300);
   res('el pie sigue el mismo flujo', /pie/.test(p.$('pg-tit').textContent) && p.w._w.join() === 'iniciar_ejecucion,subir,enviar_aprobacion', p.w._w.join());
   p.w.toggleExpand(900); res('con pago en curso no se ofrece el «Pagar» manual en el pie', !/abrirPagarCuota\(900,-1\)/.test(p.$('listaConvenios').innerHTML)); }
+{ const p = await pagina([ob('conciliada')], ANA, 'cambia'); p.w.abrirPagar(900, 0); p.archivo(); p.$('pg-conf').checked = true; p.w.enviarPago(); await espera(300);
+  res('cambia durante la subida: se detiene, no envía y avisa', p.w._w.join() === 'iniciar_ejecucion,subir' && /cambió de estado/.test(p.$('pg-err').textContent + p.w._al.join()), p.w._w.join() + p.w._al.join()); }
 { const a = await pagina([], ANA), j = await pagina([], JEFE); a.w.toggleExpand(900); j.w.toggleExpand(900);
   const ha = a.$('listaConvenios').innerHTML, hj = j.$('listaConvenios').innerHTML;
   res('2027: la analista no tiene el «Pagar» manual; el Master sí', !/abrirPagarCuota\(900,1\)/.test(ha) && /abrirPagarCuota\(900,1\)/.test(hj));

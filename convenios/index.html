@@ -454,7 +454,7 @@ body.g-tema-noche.g-mod-conv{background:radial-gradient(46% 42% at 88% 10%,rgba(
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="../supabase.js"></script>
 <script src="../assets/comprobantes.js"></script>
-<script src="../assets/convenio-pago.js?v=2026122802"></script><!-- CONV-PAGO-1: pagar la cuota sin salir de Convenios -->
+<script src="../assets/convenio-pago.js?v=2026122803"></script><!-- CONV-PAGO-1: pagar la cuota sin salir de Convenios -->
 <script src="../assets/convenio-pasos.js?v=2026122802"></script><!-- CONV-CUOTAS-1: seguimiento de la cuota en Pagos (6 pasos) -->
 <script>
 // ── ESTADO ────────────────────────────────────────────────────────────────
@@ -589,7 +589,7 @@ function crearCuotaEnPagos(convId,numero){
   if(_creandoEnPagos)return;
   var conv=getConvenios().find(function(x){return x.id===convId;});if(!conv)return;
   var c=_items(conv).find(function(x){return _numOb(x)===Number(numero);});if(!c)return;
-  if(!confirm('¿Iniciar '+(c.esPie?'el pie inicial':'la cuota '+_nroCuota(conv,c)+'/'+_totCuotas(conv))+' de '+(conv.clienteNombre||conv.rut)+' ('+ff(c.monto)+', vence '+c.vencimiento+')?\n\nQuedará esperando la transferencia del cliente. Cuando se concilie, aparecerá aquí con el botón «Pagar».'))return;
+  if(!confirm('¿Iniciar '+(c.esPie?'el pie inicial':'la cuota '+_nroCuota(conv,c)+'/'+_totCuotas(conv))+' de '+(conv.clienteNombre||conv.rut)+' ('+ff(c.monto)+', vence '+c.vencimiento+')?\n\nQuedará esperando la transferencia del cliente. Cuando se concilie, aparecerá aquí con el botón «Pagar».'+(c.esPie?'\n\nSi este pie ya se creó a mano en Pagos, cancela: quedaría duplicado.':'')))return;
   _creandoEnPagos=true;
   sbFetch('rpc/convenio_cuota_crear_obligacion',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_convenio_id:convId,p_numero:Number(numero)})})
     .then(function(r){if(!r.ok)return r.json().catch(function(){return{};}).then(function(j){throw new Error(j.message||('HTTP '+r.status));});return r.json();})
