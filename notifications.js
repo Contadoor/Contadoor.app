@@ -64,7 +64,7 @@ function mapRow(row){
   return {
     id:row.id, evento:row.evento||'', modulo:row.modulo||'sistema', tipo:row.tipo||'info', prioridad:row.prioridad||'media',
     clienteRut:row.cliente_rut||'', periodo:row.periodo||'', titulo:row.titulo||'', mensaje:row.descripcion||'',
-    url:normEnlace(row.accion_url), pendiente:(row.estado||'pendiente')==='pendiente', leida:!!row.leida_at,
+    url:normEnlace(row.evento==='conv.cuota_transferida'?'/convenios/index.html?paso=gestion':row.accion_url), pendiente:(row.estado||'pendiente')==='pendiente', leida:!!row.leida_at,
     accionRequerida:row.tipo==='accion_requerida'||row.tipo==='reapertura',
     resueltaPor:row.resuelta_por||'', resueltaTs:row.resuelta_at?new Date(row.resuelta_at).getTime():null,
     ts:row.created_at?new Date(row.created_at).getTime():Date.now(), creadaPor:row.creada_por||'', difusion:!!row.difusion

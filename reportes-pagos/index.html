@@ -241,7 +241,7 @@ tr:hover td{background:#f0fdff;}
       </div>
       <div id="tablaBody"></div>
     </div>
-    <div class="info-box" style="margin-top:12px">💡 Aquí van solo los <strong>pagos extraordinarios</strong> (finiquitos, convenios, devoluciones, certificados, transferencias al equipo…). Las obligaciones del proceso mensual (F29, cotizaciones) se ven en <strong>Conciliación</strong>. Cada pago queda <strong>por conciliar</strong> hasta que Tesorería identifique el ingreso del cliente en el banco.</div>
+    <div class="info-box" style="margin-top:12px">💡 Aquí van solo los <strong>pagos extraordinarios</strong> (finiquitos, devoluciones, certificados, transferencias al equipo…). Las <strong>cuotas de convenio</strong> se gestionan en <a href="../convenios/index.html" style="color:inherit;font-weight:700">Convenios →</a>. Las obligaciones del proceso mensual (F29, cotizaciones) se ven en <strong>Conciliación</strong>. Cada pago queda <strong>por conciliar</strong> hasta que Tesorería identifique el ingreso del cliente en el banco.</div>
   </div>
 </main>
 </div>
@@ -392,8 +392,8 @@ function nombreCliente(rut){var c=_clientes.find(function(x){return x.rut===rut;
 // Vista: "En proceso" (todas las abiertas, de cualquier período) o "Historial" (finalizadas/anuladas del período).
 // Lo cerrado no se borra: queda en la base y se consulta en Historial.
 function setFiltro(v){
+  var cambiaVista=(v==='hist')!==(_filtro==='hist')||_soloOb>0;
   _soloOb=0;
-  var cambiaVista=(v==='hist')!==(_filtro==='hist');
   _filtro=v;
   document.querySelectorAll('.filtros .fb').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-f')===v);});
   if(cambiaVista) cargar(); else renderTabla();
@@ -448,6 +448,9 @@ function cargar(listo){
     // Luciano 4-oct: Pagos = solo pagos EXTRAORDINARIOS (creados a mano). Lo del proceso mensual (F29, cotizaciones,
     // servicios) nace de los reportes y se ve en Conciliación.
     +'&ref_reporte_id=is.null&ref_factura_id=is.null'
+    // Luciano 28-12: las cuotas de convenio se gestionan desde Convenios y no se listan aquí (siguen en la base, en Conciliación
+    // y en Aprobaciones). Solo se trae la que abre el botón «Gestionar pago» (?ob=ID).
+    +(_soloOb&&!esHistorial()?'&or=(tipo_obligacion.neq.convenio,id.eq.'+_soloOb+')':'&tipo_obligacion=neq.convenio')
     +(esHistorial()
       ? '&estado=in.(finalizada,anulada)&periodo=eq.'+encodeURIComponent(_periodo)+'&order=created_at.desc,id.desc'
       : '&estado=not.in.(finalizada,anulada)&order=vencimiento.asc.nullslast,created_at.desc,id.desc');
@@ -497,7 +500,7 @@ function renderStats(){
 
 // 28-12 · Enlace directo desde Convenios (?ob=ID): muestra solo esa obligación hasta tocar «Ver todas».
 var _soloOb=Number(new URLSearchParams(location.search).get('ob'))||0;
-function verTodasOb(){_soloOb=0;try{history.replaceState(null,'',location.pathname);}catch(e){}renderTabla();}
+function verTodasOb(){_soloOb=0;try{history.replaceState(null,'',location.pathname);}catch(e){}cargar();}
 function renderTabla(){
   var q=(sv('searchQ')||'').toLowerCase(), area=sv('selectArea'), hoy=hoyChile();
   if(esHistorial())_soloOb=0;
