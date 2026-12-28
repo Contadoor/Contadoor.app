@@ -14,8 +14,8 @@
     { k: 'transf', l: 'Transferido', q: 'Conciliación', ic: 'banco', c: 'cvp-c-cel' },
     { k: 'gestion', l: 'Gestión', q: 'Analista', ic: 'pagos', c: 'cvp-c-amb' },
     { k: 'aprob', l: 'Por aprobar', q: 'Envía analista', ic: 'enviar', c: 'cvp-c-ama' },
-    { k: 'libera', l: 'Liberado', q: 'Luciano', ic: 'aprobar', c: 'cvp-c-mor' },
-    { k: 'pagado', l: 'Pagado TGR', q: 'Cuota pagada', ic: 'check', c: 'cvp-c-ver' }
+    { k: 'libera', l: 'Aprobado', q: 'Luciano', ic: 'aprobar', c: 'cvp-c-mor' },
+    { k: 'pagado', l: 'Registrado', q: 'Pago y asiento', ic: 'check', c: 'cvp-c-ver' }
   ];
   // Desde qué estado de la obligación cada paso está HECHO.
   var HECHO = {
@@ -32,9 +32,9 @@
     conciliada: { t: 'Transferido · falta gestionar', c: 'cvp-chip-ama' },
     en_ejecucion: { t: 'En gestión · falta enviar a aprobación', c: 'cvp-chip-amb' },
     pendiente_aprobacion: { t: 'Por aprobar · Luciano', c: 'cvp-chip-amb' },
-    aprobada: { t: 'Liberado · falta finalizar', c: 'cvp-chip-amb' },
+    aprobada: { t: 'Aprobado · listo para registrar', c: 'cvp-chip-amb' },
     rechazada: { t: 'Rechazado · corregir y reenviar', c: 'cvp-chip-roj' },
-    finalizada: { t: 'Pagado TGR', c: 'cvp-chip-ver' }
+    finalizada: { t: 'Pagada y registrada', c: 'cvp-chip-ver' }
   };
   var ABIERTOS = ['pendiente_fondos', 'parcialmente_conciliada', 'requiere_revision', 'conciliada', 'en_ejecucion', 'pendiente_aprobacion', 'aprobada', 'rechazada'];
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -130,18 +130,19 @@
       + (r.chip ? '<span class="cvp-chip ' + r.chip.c + '">' + esc(r.chip.t) + '</span>' : '');
   }
 
-  // 28-12 · Qué hacer ahora y a qué pantalla ir, según el estado de la obligación. Solo enlaza: el pago sigue el flujo de todos.
+  // 28-12 · Qué hacer ahora según el estado de la obligación. a:'pagar'|'registrar' = se hace aquí mismo, en Convenios
+  // (CONV-PAGO-1, assets/convenio-pago.js); u = enlace a otra pantalla.
   function siguiente(ob, esMaster) {
     if (!esAbierta(ob)) return null;
     var g = '../reportes-pagos/index.html?ob=' + Number(ob.id), c = '../conciliacion/index.html?vista=obl';
     if (ob.estado === 'pendiente_fondos') return { t: 'El cliente aún no transfiere, o falta conciliar su transferencia contra esta cuota.', b: 'Ir a Conciliación →', u: c };
     if (ob.estado === 'parcialmente_conciliada') return { t: 'Falta completar la transferencia para poder pagar.', b: 'Ir a Conciliación →', u: c };
     if (ob.estado === 'requiere_revision') return { t: 'Hay que revisarla antes de seguir.', b: 'Ver en Pagos →', u: g };
-    if (ob.estado === 'conciliada') return { t: '💰 Dinero recibido: paga en Tesorería, sube el comprobante y envía a aprobación.', b: 'Gestionar pago →', u: g, ok: true };
-    if (ob.estado === 'en_ejecucion') return { t: 'Falta subir el comprobante o enviarla a aprobación.', b: 'Continuar gestión →', u: g, ok: true };
-    if (ob.estado === 'rechazada') return { t: 'Luciano la rechazó: corrige y vuelve a enviar.', b: 'Corregir →', u: g, ok: true };
-    if (ob.estado === 'pendiente_aprobacion') return esMaster ? { t: 'Esperando tu aprobación.', b: 'Ir a Aprobaciones →', u: '../pagos/index.html', ok: true } : { t: 'Esperando la aprobación de Luciano.', b: 'Ver en Pagos →', u: g };
-    if (ob.estado === 'aprobada') return { t: 'Aprobada: falta finalizar para que la cuota quede pagada.', b: 'Finalizar →', u: g, ok: true };
+    if (ob.estado === 'conciliada') return { t: '💰 Transferencia recibida: paga en Tesorería y envía el comprobante.', b: 'Pagar', a: 'pagar', ok: true };
+    if (ob.estado === 'en_ejecucion') return { t: 'Falta subir el comprobante o enviarla a aprobación.', b: 'Continuar', a: 'pagar', ok: true };
+    if (ob.estado === 'rechazada') return { t: 'Luciano la rechazó: corrige y vuelve a enviar.', b: 'Corregir', a: 'pagar', ok: true };
+    if (ob.estado === 'pendiente_aprobacion') return esMaster ? { t: 'Esperando tu aprobación.', b: 'Ir a Aprobaciones →', u: '../pagos/index.html', ok: true } : { t: 'Enviada: esperando la aprobación de Luciano.', b: '', u: '' };
+    if (ob.estado === 'aprobada') return { t: '✅ Aprobada: registra el pago y su asiento.', b: 'Registrar pago y asiento', a: 'registrar', ok: true };
     return null;
   }
 

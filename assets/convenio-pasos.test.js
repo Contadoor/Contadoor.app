@@ -42,9 +42,9 @@ test('cada estado de la obligación marca el paso correcto', () => {
     conciliada: ['ok,ok,actual,pend,pend,pend', 'Transferido · falta gestionar'],
     en_ejecucion: ['ok,ok,ok,actual,pend,pend', 'En gestión · falta enviar a aprobación'],
     pendiente_aprobacion: ['ok,ok,ok,ok,actual,pend', 'Por aprobar · Luciano'],
-    aprobada: ['ok,ok,ok,ok,ok,actual', 'Liberado · falta finalizar'],
+    aprobada: ['ok,ok,ok,ok,ok,actual', 'Aprobado · listo para registrar'],
     rechazada: ['ok,ok,ok,actual,pend,pend', 'Rechazado · corregir y reenviar'],
-    finalizada: ['ok,ok,ok,ok,ok,ok', 'Pagado TGR']
+    finalizada: ['ok,ok,ok,ok,ok,ok', 'Pagada y registrada']
   };
   for (const [e, [esp, chip]] of Object.entries(casos)) {
     const r = CP.calcular(cuota(e === 'finalizada' ? { estado: 'pagada', pago: { origen: 'pagos', obligacion_id: 9 } } : null), ob(e), HOY);
@@ -67,8 +67,8 @@ test('abierta solo mientras no está finalizada', () => {
 });
 
 test('etiquetas y responsables de los 6 pasos (diseño aprobado)', () => {
-  assert.deepEqual(CP.PASOS.map((p) => p.l), ['Cuota del mes', 'Transferido', 'Gestión', 'Por aprobar', 'Liberado', 'Pagado TGR']);
-  assert.deepEqual(CP.PASOS.map((p) => p.q), ['Se crea sola', 'Conciliación', 'Analista', 'Envía analista', 'Luciano', 'Cuota pagada']);
+  assert.deepEqual(CP.PASOS.map((p) => p.l), ['Cuota del mes', 'Transferido', 'Gestión', 'Por aprobar', 'Aprobado', 'Registrado']);
+  assert.deepEqual(CP.PASOS.map((p) => p.q), ['Se crea sola', 'Conciliación', 'Analista', 'Envía analista', 'Luciano', 'Pago y asiento']);
 });
 
 test('el HTML escapa y marca cada paso', () => {
@@ -95,10 +95,11 @@ test('R1: fecha que no existe o número repetido → «Revisar» (no se crea sol
 test('28-12 · siguiente(): qué hacer y a qué pantalla ir en cada estado', () => {
   const s = (e, m) => CP.siguiente({ id: 94, estado: e }, m);
   assert.match(s('pendiente_fondos').u, /conciliacion/);
-  assert.equal(s('conciliada').b, 'Gestionar pago →');
-  for (const e of ['conciliada', 'en_ejecucion', 'rechazada', 'aprobada']) assert.match(s(e).u, /reportes-pagos\/index\.html\?ob=94$/);
+  assert.equal(s('conciliada').b, 'Pagar');
+  for (const e of ['conciliada', 'en_ejecucion', 'rechazada']) { assert.equal(s(e).a, 'pagar'); assert.equal(s(e).u, undefined); }
+  assert.equal(s('aprobada').a, 'registrar');
   assert.match(s('pendiente_aprobacion', true).u, /\/pagos\//);
-  assert.match(s('pendiente_aprobacion', false).u, /reportes-pagos/);
+  assert.equal(s('pendiente_aprobacion', false).b, '');
   for (const e of ['finalizada', 'anulada']) assert.equal(s(e), null);
   assert.equal(CP.siguiente(null), null);
 });

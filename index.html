@@ -553,7 +553,7 @@ function cargarModulos(){
   q('obligaciones_pago?select=id,cliente_rut,concepto,monto_exigible,estado,vencimiento&tipo_obligacion=eq.convenio&estado=not.in.(anulada,finalizada)&order=vencimiento.asc&limit=1000')
     .then(function(rows){rows=rows||[];var h=hoyYmd();
       if(!rows.length){mdCuerpo('md-conv','<div class="g-vacio">✅ No hay cuotas de convenio en proceso.</div>');return;}
-      var G=[['gestion','💰 transferidas · le toca al analista',['conciliada','en_ejecucion','rechazada']],['transf','esperando transferencia',['pendiente_fondos','parcialmente_conciliada','requiere_revision']],['aprob','por aprobar',['pendiente_aprobacion']],['libera','liberadas · falta finalizar',['aprobada']]];
+      var G=[['gestion','💰 transferidas · le toca al analista',['conciliada','en_ejecucion','rechazada']],['transf','esperando transferencia',['pendiente_fondos','parcialmente_conciliada','requiere_revision']],['aprob','por aprobar',['pendiente_aprobacion']],['libera','aprobadas · listas para registrar',['aprobada']]];
       var por=G.map(function(g){return rows.filter(function(o){return g[2].indexOf(o.estado)>=0;});});
       var tot=function(L){return L.reduce(function(s,o){return s+Number(o.monto_exigible||0);},0);};
       var fila=function(o){var v=String(o.vencimiento||'').slice(0,10),d=v?diasEntre(h,v):null;
