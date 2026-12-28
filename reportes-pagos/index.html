@@ -324,7 +324,7 @@ tr:hover td{background:#f0fdff;}
 <script src="../supabase.js"></script>
 <script src="../assets/comprobantes.js"></script>
 <script src="../assets/equipo.js?v=20261221"></script>
-<script src="../assets/convenio-pasos.js?v=2026122202"></script><!-- CONV-CUOTAS-1 -->
+<script src="../assets/convenio-pasos.js?v=2026122801"></script><!-- CONV-CUOTAS-1 -->
 <input type="file" id="fileComprobante" accept="application/pdf,image/jpeg,image/png,image/webp" style="display:none" onchange="comprobanteElegido(this)">
 <script>
 // ═══ PAG-1 · Pagos · Obligaciones ═══════════════════════════════════════════
@@ -392,6 +392,7 @@ function nombreCliente(rut){var c=_clientes.find(function(x){return x.rut===rut;
 // Vista: "En proceso" (todas las abiertas, de cualquier período) o "Historial" (finalizadas/anuladas del período).
 // Lo cerrado no se borra: queda en la base y se consulta en Historial.
 function setFiltro(v){
+  _soloOb=0;
   var cambiaVista=(v==='hist')!==(_filtro==='hist');
   _filtro=v;
   document.querySelectorAll('.filtros .fb').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-f')===v);});
@@ -494,10 +495,15 @@ function renderStats(){
   document.getElementById('cnt-abiertas').textContent=_obs.length+(_parcial?'+':'');
 }
 
+// 28-12 · Enlace directo desde Convenios (?ob=ID): muestra solo esa obligación hasta tocar «Ver todas».
+var _soloOb=Number(new URLSearchParams(location.search).get('ob'))||0;
+function verTodasOb(){_soloOb=0;try{history.replaceState(null,'',location.pathname);}catch(e){}renderTabla();}
 function renderTabla(){
   var q=(sv('searchQ')||'').toLowerCase(), area=sv('selectArea'), hoy=hoyChile();
+  if(esHistorial())_soloOb=0;
   var arr=_obs.filter(function(o){
     var e=etiquetaEstado(o);
+    if(_soloOb) return Number(o.id)===_soloOb;
     if(_filtro&&_filtro!=='hist'&&e.g!==_filtro) return false;
     if(area&&o.area_origen!==area) return false;
     if(q&&(nombreCliente(o.cliente_rut)+' '+o.cliente_rut+' '+(o.concepto||'')+' '+(o.beneficiario_nombre||'')+' '+(o.beneficiario_rut||'')).toLowerCase().indexOf(q)<0) return false;
@@ -505,7 +511,9 @@ function renderTabla(){
   });
   document.getElementById('tabla-meta').textContent=arr.length+' obligación'+(arr.length!==1?'es':'')+(esHistorial()?' cerrada'+(arr.length!==1?'s':'')+' · '+periodoLabel(_periodo):' en proceso')
     +(_parcial?' · ⚠️ RESULTADO PARCIAL: hay más de '+(PAGINA*MAX_PAGINAS).toLocaleString('es-CL')+'; los totales (*) no están completos':'');
+  if(_soloOb) document.getElementById('tabla-meta').innerHTML='Mostrando solo el pago #'+_soloOb+' · <a href="#" style="color:inherit;font-weight:700" onclick="verTodasOb();return false">Ver todas</a>';
   var cont=document.getElementById('tablaBody');
+  if(!arr.length&&_soloOb){cont.innerHTML='<div style="padding:34px;text-align:center;color:var(--tm);font-size:13px">El pago #'+_soloOb+' ya no está en proceso o no está en tu cartera.<br><br><button class="btn-purple" onclick="verTodasOb()">Ver todas</button></div>';return;}
   if(!arr.length){
     cont.innerHTML='<div style="padding:34px;text-align:center;color:var(--tm);font-size:13px">'+(esHistorial()?'No hay obligaciones cerradas en '+hesc(periodoLabel(_periodo)):'No hay obligaciones en proceso'+(_filtro||area||q?' con este filtro':''))+'.'
       +(areasPermitidas().length?'<br><br><button class="btn-purple" onclick="abrirNueva()">+ Nueva obligación</button>':'')+'</div>';

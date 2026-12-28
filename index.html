@@ -197,6 +197,12 @@
       <div class="md-cuerpo"><div class="g-vacio">Cargando…</div></div>
     </section>
 
+    <section class="in-card" id="md-conv" style="margin-top:16px">
+      <h2><span data-g-ic="banco"></span> Cuotas de convenio <a class="md-ir" href="convenios/index.html">Ir a Convenios →</a></h2>
+      <div class="sub">Cuáles ya transfirió el cliente y están listas para pagar en Tesorería · toca un número para verlas</div>
+      <div class="md-cuerpo"><div class="g-vacio">Cargando…</div></div>
+    </section>
+
     <div class="in-grid2">
       <section class="in-card">
         <h2><span data-g-ic="grafico"></span> Facturación de Nuestros servicios</h2>
@@ -543,6 +549,18 @@ function cargarModulos(){
       mdCuerpo('md-aprob','<div class="md-kpis"><div><b>'+apr.length+'</b><span>por aprobar · '+ff(tot(apr))+'</span></div><div><b>'+aut.length+'</b><span>plata de Contadoor por autorizar · '+ff(tot(aut))+'</span></div></div>'
         +'<ul class="md-lista">'+rows.slice(0,6).map(function(o){return '<li><span>'+(o.estado==='pendiente_aprobacion'?'Aprobar':'Autorizar')+' · '+hesc(nomCli(o.cliente_rut))+' · '+hesc(o.concepto||'')+'</span><span>'+ff(o.monto_exigible)+'</span></li>';}).join('')+'</ul>');
     },function(){mdError('md-aprob');});
+  // 1b) 28-12 · Cuotas de convenio en Pagos: transferidas (le toca al analista), esperando transferencia, por aprobar y liberadas
+  q('obligaciones_pago?select=id,cliente_rut,concepto,monto_exigible,estado,vencimiento&tipo_obligacion=eq.convenio&estado=not.in.(anulada,finalizada)&order=vencimiento.asc&limit=1000')
+    .then(function(rows){rows=rows||[];var h=hoyYmd();
+      if(!rows.length){mdCuerpo('md-conv','<div class="g-vacio">✅ No hay cuotas de convenio en proceso.</div>');return;}
+      var G=[['gestion','💰 transferidas · le toca al analista',['conciliada','en_ejecucion','rechazada']],['transf','esperando transferencia',['pendiente_fondos','parcialmente_conciliada','requiere_revision']],['aprob','por aprobar',['pendiente_aprobacion']],['libera','liberadas · falta finalizar',['aprobada']]];
+      var por=G.map(function(g){return rows.filter(function(o){return g[2].indexOf(o.estado)>=0;});});
+      var tot=function(L){return L.reduce(function(s,o){return s+Number(o.monto_exigible||0);},0);};
+      var fila=function(o){var v=String(o.vencimiento||'').slice(0,10),d=v?diasEntre(h,v):null;
+        return '<li><span>'+hesc(nomCli(o.cliente_rut))+' · '+hesc(o.concepto||'')+' · '+(v?(d<0?'<b style="color:#E07A6E">venció '+plFecha(v)+'</b>':'vence '+plFecha(v)):'sin fecha')+'</span><span>'+ff(o.monto_exigible)+'</span></li>';};
+      mdCuerpo('md-conv','<div class="md-kpis">'+G.map(function(g,i){return '<div><a href="convenios/index.html?paso='+g[0]+'" style="color:inherit;text-decoration:none;display:flex;flex-direction:column"><b'+(g[0]==='gestion'&&por[i].length?' style="color:#5FCF9C"':'')+'>'+por[i].length+'</b><span>'+g[1]+' · '+ff(tot(por[i]))+'</span></a></div>';}).join('')+'</div>'
+        +(por[0].length?'<ul class="md-lista">'+por[0].slice(0,8).map(fila).join('')+'</ul>'+(por[0].length>8?'<div class="sub">y '+(por[0].length-8)+' más en Convenios</div>':''):'<div class="sub">Ninguna cuota transferida pendiente de pagar.</div>'));
+    },function(){mdError('md-conv');});
   // 2) Cuentas por cobrar (Cobranza: documentos pendientes)
   q('cobranza_documentos?select=cliente_id,saldo,fecha_vencimiento&estado=eq.PENDIENTE&saldo=gt.0&limit=5000')
     .then(function(rows){rows=rows||[];var hoy=hoyYmd();
