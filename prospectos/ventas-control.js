@@ -17,9 +17,9 @@ var MSJ={FALTA_PROXIMA_ACCION:'Falta la próxima acción con fecha: todo prospec
   PROXIMA_INVALIDA:'La próxima acción debe tener entre 3 y 200 letras.',FECHA_INVALIDA:'La fecha debe ser de hoy en adelante (máximo un año).',
   YA_CONTACTADO_HOY:'Ya hubo un contacto hoy con este prospecto.',FALTA_RESUMEN:'Escribe en una línea qué pasó (mínimo 3 letras).',RESUMEN_MUY_LARGO:'El resumen supera los 1.000 caracteres.',
   TAREA_NO_VALIDA:'Esa tarea ya no está pendiente. Recargué la ficha.',FALTA_MOTIVO:'Escribe por qué se omite (mínimo 3 letras).',ETAPA_CERRADA:'Este prospecto ya está cerrado: no lleva próxima acción.',
-  FALTA_MOTIVO_PERDIDA:'Elige el motivo de pérdida.',CANAL_INVALIDO:'Elige el canal.',RESULTADO_INVALIDO:'Elige el resultado.',SEMANA_INVALIDA:'Semana fuera de rango.'};
+  FALTA_MOTIVO_PERDIDA:'Elige el motivo de pérdida.',FALTA_RESPUESTA:'Si respondió, anota qué dijo.',TEXTO_MUY_LARGO:'El texto es demasiado largo.',CANAL_INVALIDO:'Elige el canal.',RESULTADO_INVALIDO:'Elige el resultado.',SEMANA_INVALIDA:'Semana fuera de rango.'};
 var TIPO_TXT={contacto:'Contacto',origen:'Llegó',reserva_agendada:'Agendó la reunión',etapa:'Cambio de etapa',perdido:'Marcado como Perdido',reserva:'Reunión',
-  bitacora_abierta:'Bitácora abierta',bitacora_cerrada:'Bitácora cerrada',responsable_tomado:'Tomó el prospecto',lead_manual:'Creado a mano',tel_corregido:'Teléfono corregido',
+  reunion_cerrada:'Resultado de la reunión',datos_editados:'Datos actualizados',bitacora_abierta:'Bitácora abierta',bitacora_cerrada:'Bitácora cerrada',responsable_tomado:'Tomó el prospecto',lead_manual:'Creado a mano',tel_corregido:'Teléfono corregido',
   tarea_omitida:'Tarea omitida',agenda_confirmacion:'Correo de confirmación (agenda)',agenda_rec24:'Correo recordatorio 24 h (agenda)',agenda_rec2:'Correo recordatorio (agenda)',
   agenda_wa_confirmacion:'WhatsApp de confirmación (agenda)',agenda_wa_recordatorio:'WhatsApp recordatorio (agenda)',agenda_wa_ultimo_aviso:'WhatsApp «entrar a la reunión» (agenda)',
   agenda_wa_resp_confirmo:'WhatsApp: respuesta a «confirmo» (agenda)',agenda_wa_resp_reagendar:'WhatsApp: respuesta a «reagendar» (agenda)',agenda_wa_resp_no_vigente:'WhatsApp: respuesta automática (agenda)',
@@ -32,11 +32,17 @@ function ic(n,cls){return '<i class="ic '+(cls||'c-lil')+'" aria-hidden="true">'
 function mensaje(e){var m=String(e&&e.message||e||'');for(var k in MSJ)if(m.indexOf(k)>=0)return MSJ[k];
   var S=root.ComSimple&&root.ComSimple.MSJ||{};for(var j in S)if(m.indexOf(j)>=0)return S[j];return root.ComDatos?root.ComDatos.mensaje(e):m;}
 function primerNombre(n){return String(n||'').trim().split(/\s+/)[0]||'';}
-// Completa los textos sugeridos (la base guarda {nombre} {empresa} {yo} {dato}): nunca se envía nada solo.
-function completar(txt,p,yo){
-  var dato=p&&p.dolor?String(p.dolor).replace(/[.\s]+$/,'').replace(/^./,function(c){return c.toLowerCase();}):'[escribe aquí un dato de su diagnóstico]';
+// Completa los textos sugeridos (la base guarda {nombre} {empresa} {yo} {dato} {problema} {objetivo}): nunca se envía nada solo.
+// {problema}/{objetivo} = lo que el cliente dijo en la reunión (ficha). Si falta, queda un [corchete] para completar: nunca se inventa.
+function minus(x){return String(x).replace(/[.\s]+$/,'').replace(/^./,function(c){return c.toLowerCase();});}
+function completar(txt,p,yo,f){
+  f=f||(root.ComCRM2&&root.ComCRM2.ficha&&p?root.ComCRM2.ficha(p.id):null)||{};
+  var dato=p&&p.dolor?minus(p.dolor):'[escribe aquí un dato de su diagnóstico]';
+  var prob=f.problema||(p&&p.problema)?minus(f.problema||p.problema):'[lo que te contó que le preocupa]';
+  var obj=f.objetivo?minus(f.objetivo):'[lo que quiere lograr]';
   return String(txt||'').replace(/\{nombre\}/g,primerNombre(p&&p.nombre)||'').replace(/\{empresa\}/g,(p&&p.empresa)||'tu empresa')
-    .replace(/\{yo\}/g,primerNombre(yo&&yo.nombre)||'Contadoor').replace(/\{dato\}/g,dato).replace(/Hola \s*👋/,'Hola 👋').replace(/Hola ,/,'Hola,');
+    .replace(/\{yo\}/g,primerNombre(yo&&yo.nombre)||'Contadoor').replace(/\{dato\}/g,dato).replace(/\{problema\}/g,prob).replace(/\{objetivo\}/g,obj)
+    .replace(/Hola \s*👋/,'Hola 👋').replace(/Hola ,/,'Hola,');
 }
 function etiquetaTipo(h){
   if(h.tipo==='etapa'&&h.detalle)return 'Etapa: '+(ETAPA_TXT[h.detalle.de]||h.detalle.de||'—')+' → '+(ETAPA_TXT[h.detalle.a]||h.detalle.a||'—');
@@ -162,6 +168,9 @@ function registrar(tareaId){
     +'<span class="lbl">Canal</span>'+chips('vcCan',CANALES,t&&t.canal||'whatsapp')
     +'<span class="lbl">Resultado</span>'+chips('vcRes',RESULTADOS,'enviado')
     +'<label class="lbl" for="vcResu">Qué pasó (una línea)</label><textarea class="inp" id="vcResu" maxlength="1000" placeholder="Ej.: Le pregunté si revisó la propuesta; queda de responder el jueves"></textarea>'
+    +'<label class="lbl" for="vcTxt">Texto que enviaste (opcional)</label><textarea class="inp" id="vcTxt" maxlength="2000" placeholder="Pega el mensaje tal como lo enviaste">'+esc(t&&t.texto?completar(t.texto,CTX.p,CTX.yo):'')+'</textarea>'
+    +'<div id="vcRespW" hidden><label class="lbl" for="vcResp">Qué respondió (obligatorio si respondió)</label><textarea class="inp" id="vcResp" maxlength="1000" placeholder="Con sus palabras"></textarea></div>'
+    +'<span class="lbl">Canal del próximo contacto (opcional)</span>'+chips('vcCanP',[['','—']].concat(CANALES),'')
     +(!t&&pend.length?'<label class="lbl" for="vcTar">¿Corresponde a una tarea? (opcional)</label><select class="inp" id="vcTar"><option value="">— ninguna —</option>'+pend.map(function(x){return '<option value="'+Number(x.id)+'">'+esc(x.titulo)+'</option>';}).join('')+'</select>':'')
     +'<span class="lbl">Próxima acción '+(otras.length?'(opcional: ya sigue «'+esc(otras[0].titulo)+'»)':'(obligatoria)')+'</span>'
     +'<div class="vc-prox-f"><input class="inp" id="vcPA" maxlength="200" placeholder="Ej.: Llamar el jueves"><input class="inp" id="vcPD" type="date" min="'+esc(hoy)+'"></div>'
@@ -170,15 +179,20 @@ function registrar(tareaId){
   function(m,cerrar){
     var mismoDia=false;
     m.querySelector('#vcMNo').onclick=cerrar;
+    var verResp=function(){var r=(m.querySelector('input[name=vcRes]:checked')||{}).value;m.querySelector('#vcRespW').hidden=r!=='respondio';};
+    m.querySelectorAll('input[name=vcRes]').forEach(function(x){x.onchange=verResp;});verResp();
     m.querySelector('#vcMSi').onclick=function(){
       var b=this,msg=m.querySelector('#vcMMsg'),sel=m.querySelector('#vcTar');
       var canal=(m.querySelector('input[name=vcCan]:checked')||{}).value, res=(m.querySelector('input[name=vcRes]:checked')||{}).value;
       var resu=m.querySelector('#vcResu').value.trim(), pa=m.querySelector('#vcPA').value.trim(), pd=m.querySelector('#vcPD').value;
       if(resu.length<3){msg.className='msg err';msg.textContent=MSJ.FALTA_RESUMEN;return;}
       if(!!pa!==!!pd){msg.className='msg err';msg.textContent=MSJ.PROXIMA_INCOMPLETA;return;}
+      var txt=m.querySelector('#vcTxt').value.trim(),rsp=res==='respondio'?m.querySelector('#vcResp').value.trim():'',cp=(m.querySelector('input[name=vcCanP]:checked')||{}).value||'';
+      if(res==='respondio'&&!rsp){msg.className='msg err';msg.textContent=MSJ.FALTA_RESPUESTA;m.querySelector('#vcResp').focus();return;}
       b.disabled=true;msg.className='msg';msg.textContent='Guardando…';
       D.rpc('com_contacto_registrar',{p_id:Number(CTX.p.id),p_canal:canal,p_resultado:res,p_resumen:resu,p_actualizado:CTX.p.actualizado,
-        p_tarea_id:t?Number(t.id):(sel&&sel.value?Number(sel.value):null),p_proxima_accion:pa||null,p_proxima_fecha:pd||null,p_mismo_dia:mismoDia})
+        p_tarea_id:t?Number(t.id):(sel&&sel.value?Number(sel.value):null),p_proxima_accion:pa||null,p_proxima_fecha:pd||null,p_mismo_dia:mismoDia,
+        p_texto_enviado:txt||null,p_respuesta:rsp||null,p_canal_proximo:cp||null})
       .then(function(r){cerrar();D.toast('Contacto registrado'+(t?' · tarea tachada':''));tras(r);})
       .catch(function(e){b.disabled=false;var s=String(e&&e.message);
         if(/YA_CONTACTADO_HOY/.test(s)){mismoDia=true;msg.className='msg err';msg.textContent='Ya hubo un contacto hoy. Si de verdad corresponde (por ejemplo, el prospecto te llamó), presiona «Registrar igual».';b.textContent='Registrar igual';return;}

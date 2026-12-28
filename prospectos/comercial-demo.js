@@ -220,11 +220,12 @@ F.com_ficha_guardar=function(a){
 var HOY=function(){return new Date().toLocaleDateString('en-CA',{timeZone:'America/Santiago'});};
 function sumarD(y,n){var p=String(y).split('-');return new Date(Date.UTC(+p[0],+p[1]-1,+p[2]+n,12)).toISOString().slice(0,10);}
 function habil(y){for(var i=0;i<7;i++){var w=new Date(y+'T12:00:00Z').getUTCDay();if(w!==0&&w!==6)return y;y=sumarD(y,1);}return y;}
-var PLANT=[['prop_d1_whatsapp',1,'whatsapp','Día 1 · WhatsApp: ¿pudiste revisar la propuesta?','Hola {nombre} 👋, te escribe {yo} de Contadoor. ¿Pudiste revisar la propuesta que te enviamos? ¿Te quedó alguna duda? Quedo disponible para ayudarte.'],
-  ['prop_d3_llamada',3,'llamada','Día 3 · Llamada de seguimiento de la propuesta','Guion: saludar · ¿qué te pareció la propuesta? · ¿hay algo que quieras ajustar (plan, alcance, fecha de inicio)? · si está listo, acordar la fecha de inicio.'],
-  ['prop_d7_correo',7,'correo','Día 7 · Correo con un beneficio de su diagnóstico','Asunto: {empresa}: lo que vimos en tu diagnóstico\n\nHola {nombre}:\n\nTe escribo para retomar la propuesta. En la reunión nos contaste que {dato}. Con Contadoor eso queda ordenado desde el primer mes.\n\n¿Te parece si lo dejamos andando esta semana?\n\nSaludos,\n{yo}\nAsesorías Contadoor'],
-  ['prop_d14_ultimo',14,'whatsapp','Día 14 · Último contacto','Hola {nombre}, te escribo por última vez por la propuesta de Contadoor, para no ser insistentes 🙂. Si más adelante quieres retomarla, me escribes y la vemos.'],
-  ['reagendar_24h',1,'whatsapp','Reagendar la reunión (día hábil siguiente)','Hola {nombre} 👋, te escribe {yo} de Contadoor. Hoy no alcanzamos a conectarnos para la reunión de diagnóstico. ¿Te acomoda que la reagendemos?']];
+// = com_vc_plantillas (Cierre Invertido 28-12): {problema}/{objetivo} = lo que dijo el cliente; [corchetes] = dato real que completa quien escribe. Nada se envía solo.
+var PLANT=[['prop_d1_whatsapp',1,'whatsapp','Seguimiento 1 · WhatsApp (24 a 48 h)','Hola {nombre}, me quedé pensando en lo que me contaste sobre {problema}. En la propuesta dejé el camino para {objetivo}. ¿Eso es lo que más te urge ordenar o partirías por otro punto?'],
+  ['prop_d3_llamada',3,'whatsapp','Seguimiento 2 · audio breve o mensaje personalizado (día 3)','{nombre}, te dejo este audio porque me acordé de lo que me contaste sobre {problema}. Revisando tu caso, el primer punto que conviene ordenar es [aporte útil y concreto]. ¿Quieres que lo revisemos con [socio o socia] el [día] o el [día]? (Usa horarios reales.)'],
+  ['prop_d7_correo',7,'correo','Seguimiento 3 · un dato útil para su caso (día 7)','Asunto: {empresa}: un punto de tu caso\n\nHola {nombre}:\n\nEstuve revisando el punto de {problema}. Para una empresa como la tuya, conviene mirar [información útil relacionada con su situación]. ¿Cómo lo están resolviendo hoy?\n\n{yo} · Contadoor'],
+  ['prop_d14_ultimo',14,'whatsapp','Seguimiento 4 · con una fecha real (día 14)','Hola {nombre}, me dijiste que querías {objetivo}. El [fecha real] ocurre [obligación o plazo real]. ¿Prefieres que partamos antes de esa fecha o que lo retomemos en [mes real]? (Si elige una fecha futura: «Reactivar en fecha». Si no responde, no repitas: cambia el canal o el motivo.)'],
+  ['reagendar_24h',1,'whatsapp','Reagendar la reunión (día hábil siguiente)','Hola {nombre}, te escribe {yo} de Contadoor. Hoy no alcanzamos a conectarnos para la reunión. ¿Te acomoda reagendarla el [día] a las [hora] o el [día] a las [hora]? (Usa horarios reales de la agenda.)']];
 var ABIERTAS=['nuevo','agendado','no_asistio','reunion_realizada','propuesta','seguimiento','cumplimiento','formalizacion','regularizacion','reactivar'];
 if(!DB.T){DB.T=[];DB.K=[];DB.tseq=900;
   var h0=HOY(), base=sumarD(h0,-4);
@@ -310,9 +311,14 @@ F.com_contacto_registrar=function(a){
   if(!!a.p_proxima_accion!==!!a.p_proxima_fecha)return err('PROXIMA_INCOMPLETA');
   var v=verOk(l,a.p_actualizado);if(v)return err(v);
   var t=a.p_tarea_id?DB.T.filter(function(x){return x.id===Number(a.p_tarea_id)&&x.lead===l.id;})[0]:null;if(a.p_tarea_id&&(!t||t.estado!=='pendiente'))return err('TAREA_NO_VALIDA');
+  var resp=String(a.p_respuesta||'').trim()||null,txt=String(a.p_texto_enviado||'').trim()||null;
+  if(a.p_resultado==='respondio'&&!resp)return err('FALTA_RESPUESTA');
+  if((resp&&resp.length>1000)||(txt&&txt.length>2000))return err('TEXTO_MUY_LARGO');
+  if(a.p_canal_proximo&&['whatsapp','llamada','correo','reunion','otro'].indexOf(a.p_canal_proximo)<0)return err('DATOS_INVALIDOS');
   var f=fichaV(l);if(f.contacto_hoy.ya_contactado&&!a.p_mismo_dia)return err('YA_CONTACTADO_HOY');
   var snap=JSON.stringify(DB);
-  DB.K.push({id:DB.K.length+1,lead:l.id,canal:a.p_canal,resultado:a.p_resultado,resumen:resu,t:new Date().toISOString(),por:YO.nombre});
+  DB.K.push({id:DB.K.length+1,lead:l.id,canal:a.p_canal,resultado:a.p_resultado,resumen:resu,texto_enviado:txt,respuesta:resp,t:new Date().toISOString(),por:YO.nombre});
+  if(a.p_canal_proximo)lead(l.id).canal_proximo=a.p_canal_proximo;
   if(t){t=DB.T.filter(function(x){return x.id===Number(a.p_tarea_id);})[0];t.estado='hecha';t.cerrada=new Date().toISOString();t.por=YO.nombre;}
   var x=lead(l.id);
   if(a.p_proxima_fecha&&ABIERTAS.indexOf(x.etapa)>=0){var e=proxManual(x,a.p_proxima_accion,a.p_proxima_fecha);if(e){DB=JSON.parse(snap);return err(e);}}
@@ -369,22 +375,41 @@ function fichaC2(l){
     trabajadores:l.respuestas&&l.respuestas.trabajadores||null,plan:l.plan||null,valor_presentado_uf:l.valor_presentado_uf==null?null:l.valor_presentado_uf,renta_uf:l.renta_uf==null?null:l.renta_uf,
     adicionales:l.adicionales||null,problema:l.problema||null,frase:l.frase||null,objecion:l.objecion||null,decide_nombre:l.decide_nombre||null,
     propuesta_enviada_el:l.propuesta_enviada_el||null,propuesta_vigencia:l.propuesta_vigencia||null,fecha_cierre:l.fecha_cierre||null,valor_vendido_uf:l.valor_vendido_uf==null?null:l.valor_vendido_uf,
-    motivo_perdida:l.motivo||null,temperatura:l.temperatura||null,semaforo:l.semaforo,recibe_hoy:l.recibe_hoy||null,comenzar:l.comenzar||null,decide:l.decide||null,
+    motivo_perdida:l.motivo||null,temperatura:l.temperatura||null,situacion:l.obs||null,consecuencia:l.consecuencia||null,objetivo:l.objetivo||null,espera_contador:l.espera_contador||null,
+    motivo_recomendacion:l.motivo_recomendacion||null,prioridad:l.prioridad||null,fecha_inicio:l.fecha_inicio||null,semaforo:l.semaforo,recibe_hoy:l.recibe_hoy||null,comenzar:l.comenzar||null,decide:l.decide||null,
     proxima_accion:l.proxima_accion||null,proxima_fecha:l.proxima_fecha||null,
+    diag_sin_respuesta:l.diag_sin_respuesta||null,espejo:l.espejo||null,espejo_obs:l.espejo_obs||null,esc_problema:l.esc_problema||null,esc_importante:l.esc_importante||null,deseo:l.deseo||null,
+    resumen_ok:l.resumen_ok||null,respuesta_valor:l.respuesta_valor||null,forma_pago:l.forma_pago||null,objecion_tipo:l.objecion_tipo||null,falta_decidir:l.falta_decidir||null,
+    senal_caliente:l.senal_caliente||null,prioridad_motivo:l.prioridad_motivo||null,canal_proximo:l.canal_proximo||null,reactivar_fecha:l.reactivar_fecha||null,reactivar_motivo:l.reactivar_motivo||null,
+    respuestas:l.respuestas||null,seguimientos:(function(){var k=DB.K.filter(function(x){return x.lead===l.id;});return {n:k.length,ultimo:k.length?k[k.length-1].t:null};})(),
+    onboarding:l.etapa==='cliente'?{id:null,estado:'por_iniciar'}:null,
     campana:(CAMP[l.campana]||[])[0]||null,anuncio:(CAMP[l.campana]||[])[1]||null,fuente:l.campana?String(l.campana).split(' · ')[0]:null,
     responsable:l.resp?R[l.resp]:null,
     ultimo_cierre:(function(){var e=DB.E.filter(function(x){return x.lead===l.id&&x.tipo==='reunion_cerrada';}).slice(-1)[0];return e?Object.assign({t:e.t},e.detalle):null;})(),
     reuniones_pasadas_sin_resultado:DB.RS.filter(function(r){return r.lead===l.id&&r.estado==='confirmada'&&new Date(fin(r)).getTime()<Date.now();}).map(function(r){return {id:r.id,inicio:r.inicio,fin:fin(r)};}),
     responsables_posibles:[R[1],R[2],R[3]]};
 }
+F.com_reactivar_programar=function(a){
+  var l=lead(Number(a.p_id));if(!l)return err('NO_EXISTE');var hoy=HOY(),f=a.p_fecha,m=String(a.p_motivo||'').trim();
+  if(!f||f<=hoy||f>sumarD(hoy,730))return err('FECHA_REACTIVAR_INVALIDA');if(m.length<3)return err('FALTA_MOTIVO_REACTIVAR');if(m.length>300)return err('TEXTO_MUY_LARGO');
+  var e=verOk(l,a.p_actualizado);if(e)return err(e);if(l.etapa==='cliente')return err('ETAPA_NO_PERMITE');
+  var antes=l.etapa;l.reactivar_fecha=f;l.reactivar_motivo=m;l.motivo=null;if(!l.resp)l.resp=YO.id;
+  if(antes!=='reactivar'){ev(l.id,'etapa',{de:antes,a:'reactivar',origen:'reactivar',fecha:f,motivo:m});l.etapa='reactivar';trasEtapa(l,antes);}
+  var pe=proxManual(l,('Retomar: '+m).slice(0,200),f);if(pe)return err(pe);sincr(l);tocar(l);persistir();return ok(fichaC2(l));
+};
 F.com_crm_ficha=function(a){var l=lead(Number(a.p_id));return l?ok(fichaC2(l)):err('NO_EXISTE');};
 var TXT_CLAVE=/(clave|contrase(n|ñ)a|password|pwd|token)[^:=\n]{0,25}[:=]\s*(?=\S*\d)\S{6,}|eyJ[\w-]{8,}\.[\w-]{8,}/i;
 function ufOk(v,cero){return v==null||v===''||(typeof v==='number'&&isFinite(v)&&(cero?v>=0:v>0)&&v<1000);}
 F.com_crm_editar=function(a){
   var l=lead(Number(a.p_id));if(!l)return err('NO_EXISTE');var e=verOk(l,a.p_actualizado);if(e)return err(e);var d=a.p_datos||{},k;
-  var OK=['responsable_id','plan','valor_presentado_uf','renta_uf','adicionales','problema','frase','objecion','decide_nombre','propuesta_enviada_el','propuesta_vigencia','fecha_cierre','valor_vendido_uf','temperatura','motivo','recibe_hoy','comenzar','decide'];
+  var OK=['responsable_id','plan','valor_presentado_uf','renta_uf','adicionales','problema','frase','objecion','decide_nombre','propuesta_enviada_el','propuesta_vigencia','fecha_cierre','valor_vendido_uf','temperatura','motivo','recibe_hoy','comenzar','decide','situacion','consecuencia','objetivo','espera_contador','motivo_recomendacion','prioridad','fecha_inicio',
+    'diag_sin_respuesta','espejo','espejo_obs','esc_problema','esc_importante','deseo','resumen_ok','respuesta_valor','forma_pago','objecion_tipo','falta_decidir','senal_caliente','prioridad_motivo','canal_proximo'];
   for(k in d)if(OK.indexOf(k)<0)return err('CAMPO_NO_EDITABLE:'+k);
   if(TXT_CLAVE.test([d.adicionales,d.problema,d.frase,d.objecion,d.decide_nombre].join(' ')))return err('CLAVE_PROHIBIDA');
+  if('prioridad' in d&&(d.prioridad||null)!==(l.prioridad||null)&&!String(d.prioridad_motivo||'').trim())return err('FALTA_MOTIVO_PRIORIDAD');
+  if((d.temperatura==='caliente'&&l.temperatura!=='caliente'||('senal_caliente' in d&&(d.temperatura||l.temperatura)==='caliente'))&&!(d.senal_caliente||(!('senal_caliente' in d)&&l.senal_caliente)))return err('FALTA_SENAL_CALIENTE');
+  if('temperatura' in d&&d.temperatura!=='caliente')d.senal_caliente=null;
+  if(Array.isArray(d.diag_sin_respuesta))d.diag_sin_respuesta=d.diag_sin_respuesta.filter(function(x,i,y){return y.indexOf(x)===i;}).sort();
   if('responsable_id' in d&&!d.responsable_id)return err('FALTA_RESPONSABLE');
   if('responsable_id' in d&&!R[d.responsable_id])return err('RESPONSABLE_INVALIDO');
   if(d.plan&&PLAN_OK.indexOf(d.plan)<0)return err('PLAN_INVALIDO');
@@ -395,30 +420,44 @@ F.com_crm_editar=function(a){
   var OBL={propuesta:['plan','valor_presentado_uf','objecion','decide_nombre','propuesta_enviada_el','propuesta_vigencia'],cliente:['plan','valor_vendido_uf','fecha_cierre'],descartado:['motivo','fecha_cierre']};
   OBL.seguimiento=OBL.propuesta;
   if((OBL[l.etapa]||[]).some(function(k){var cur=k==='plan'?l.plan:l[k];return (k in d)&&(d[k]===null||d[k]==='')&&cur!=null&&cur!=='';}))return err('DATO_OBLIGATORIO');
-  var cambios=[];for(k in d){cambios.push(k);if(k==='responsable_id')l.resp=d[k];else if(k==='plan')l.plan=d[k];else if(k==='motivo')l.motivo=d[k];else l[k]=d[k];}
+  var cambios=[];for(k in d){cambios.push(k);if(k==='responsable_id')l.resp=d[k];else if(k==='plan')l.plan=d[k];else if(k==='motivo')l.motivo=d[k];else if(k==='situacion')l.obs=d[k];else l[k]=d[k];}
   if(cambios.length){tocar(l);ev(l.id,'datos_editados',{campos:cambios,origen:'crm'});}persistir();return ok(fichaC2(l));
 };
 F.com_reunion_cerrar=function(a){
   var l=lead(Number(a.p_lead_id));if(!l)return err('NO_EXISTE');var e=verOk(l,a.p_actualizado);if(e)return err(e);
-  var R8=['sin_propuesta','propuesta','puntual','ganado','perdido','no_asistio','cancelo','reprogramo'],X=a.p_resultado,d=a.p_datos||{},hoy=HOY();
+  var R8=['sin_propuesta','propuesta','seguimiento','puntual','ganado','perdido','no_asistio','cancelo','reprogramo'],X=a.p_resultado,d=a.p_datos||{},hoy=HOY();
   if(R8.indexOf(X)<0)return err('RESULTADO_INVALIDO');
   var AVZ=['propuesta','seguimiento','cliente','cumplimiento','formalizacion','regularizacion'],mant=(X==='sin_propuesta'||X==='no_asistio')&&AVZ.indexOf(l.etapa)>=0;
-  var conRes=['no_asistio','cancelo','reprogramo'].indexOf(X)>=0,conProx=['sin_propuesta','propuesta','puntual','cancelo','reprogramo'].indexOf(X)>=0
+  var conRes=['no_asistio','cancelo','reprogramo'].indexOf(X)>=0,conProx=['sin_propuesta','propuesta','seguimiento','puntual','ganado','cancelo','reprogramo'].indexOf(X)>=0
       ||(X==='no_asistio'&&(l.etapa==='propuesta'||l.etapa==='seguimiento'));
   if(conRes&&!a.p_reserva_id)return err('FALTA_REUNION');
   var notas=String(d.notas||'').trim();if(X!=='no_asistio'&&notas.length<5)return err('FALTAN_NOTAS');
   if(TXT_CLAVE.test([notas,d.accion,d.objecion,d.decide_nombre,d.adicionales].join(' ')))return err('CLAVE_PROHIBIDA');
+  if(d.plan&&PLAN_OK.indexOf(d.plan)<0)return err('PLAN_INVALIDO');
+  // CI-01 (= base, revisión 28-12): se exige lo EFECTIVO = lo que trae el cierre o, si no viene, lo guardado en la ficha.
+  d=Object.assign({},d);var ef=function(k,lk){if(d[k]==null||d[k]==='')d[k]=l[lk||k]!=null&&l[lk||k]!==''?l[lk||k]:d[k];};
+  if(!d.plan&&PLAN_OK.indexOf(l.plan)>=0)d.plan=l.plan;
+  ef('valor_presentado_uf');ef('objecion');ef('decide_nombre');ef('propuesta_enviada_el');ef('propuesta_vigencia');ef('valor_vendido_uf');ef('fecha_inicio');
+  ef('renta_uf');ef('adicionales');ef('canal_proximo');ef('falta_decidir');ef('motivo_recomendacion');
   if(X==='propuesta'&&!(d.plan&&d.valor_presentado_uf&&d.objecion&&d.decide_nombre&&d.propuesta_enviada_el&&d.propuesta_vigencia))return err('FALTAN_DATOS_PROPUESTA');
-  if(X==='propuesta'&&(d.propuesta_enviada_el>hoy||d.propuesta_vigencia<d.propuesta_enviada_el||d.propuesta_vigencia>sumarD(hoy,120)))return err('FECHAS_PROPUESTA_INVALIDAS');
-  if(X==='ganado'&&!(d.plan&&d.valor_vendido_uf))return err('FALTAN_DATOS_GANADO');
+  if(X==='propuesta'&&(d.propuesta_enviada_el>hoy||d.propuesta_vigencia<d.propuesta_enviada_el||d.propuesta_vigencia<hoy||d.propuesta_vigencia>sumarD(hoy,120)))return err('FECHAS_PROPUESTA_INVALIDAS');
+  if(X==='ganado'&&!(d.plan&&d.valor_vendido_uf&&d.fecha_inicio))return err('FALTAN_DATOS_GANADO');
   if(X==='perdido'&&!d.motivo)return err('FALTA_MOTIVO_PERDIDA');if(d.motivo&&MOT_OK.indexOf(d.motivo)<0)return err('MOTIVO_INVALIDO');
   if(X==='puntual'&&['formalizacion','regularizacion','cumplimiento'].indexOf(d.servicio)<0)return err('FALTA_SERVICIO');
-  if(d.plan&&PLAN_OK.indexOf(d.plan)<0)return err('PLAN_INVALIDO');
   if(!ufOk(d.valor_presentado_uf)||!ufOk(d.valor_vendido_uf)||!ufOk(d.renta_uf,true))return err('VALOR_INVALIDO');
   if(conProx&&(!String(d.accion||'').trim()||!d.fecha))return err('FALTA_PROXIMA_ACCION');
   if(conProx&&d.fecha<hoy)return err('FECHA_INVALIDA');
   if(d.fecha_cierre&&d.fecha_cierre>hoy)return err('FECHA_CIERRE_INVALIDA');
   if(d.responsable_id&&!R[d.responsable_id])return err('RESPONSABLE_INVALIDO');
+  if(d.canal_proximo&&['whatsapp','llamada','correo','reunion','otro'].indexOf(d.canal_proximo)<0)return err('DATOS_INVALIDOS');
+  if(d.reactivar_fecha&&(X!=='perdido'||d.reactivar_fecha<=hoy||d.reactivar_fecha>sumarD(hoy,730)))return err('FECHA_REACTIVAR_INVALIDA');
+  if(d.reactivar_fecha&&String(d.reactivar_motivo||'').trim().length<3)return err('FALTA_MOTIVO_REACTIVAR');   // CI-03 (= base)
+  // Cierre Invertido (= base): lee lo que ya está en la ficha; «no quiso responder» cuenta como respondida.
+  var nr=l.diag_sin_respuesta||[],hay=function(k,v){return (v!=null&&String(v).trim()!=='')||(l[k]!=null&&String(l[k]).trim()!=='')||nr.indexOf(k)>=0;};
+  if(['sin_propuesta','propuesta','seguimiento','puntual','ganado'].indexOf(X)>=0&&!hay('problema',d.problema))return err('FALTA_PROBLEMA');
+  if(X==='propuesta'){if(!hay('consecuencia')||!hay('objetivo'))return err('FALTA_DIAGNOSTICO');if(!hay('motivo_recomendacion',d.motivo_recomendacion))return err('FALTA_MOTIVO_RECOMENDACION');if(!d.canal_proximo)return err('FALTA_CANAL');}
+  if(X==='seguimiento'){if(!(d.plan||l.plan)||!(d.valor_presentado_uf||l.valor_presentado_uf))return err('FALTAN_DATOS_PROPUESTA');if(!hay('falta_decidir',d.falta_decidir))return err('FALTA_QUE_FALTA_DECIDIR');if(!d.canal_proximo)return err('FALTA_CANAL');}
+  if(X==='ganado'&&((d.renta_uf==null&&l.renta_uf==null)||!String(d.adicionales||l.adicionales||'').trim()))return err('FALTAN_DATOS_GANADO');
   var snap=JSON.stringify(DB),antes=l.etapa,r=a.p_reserva_id?res(Number(a.p_reserva_id)):null;
   if(a.p_reserva_id&&!r)return err('NO_EXISTE');
   if(r){if(new Date(fin(r)).getTime()>=Date.now())return err('RESERVA_NO_TERMINADA');if(r.estado!=='confirmada')return err('RESERVA_YA_CERRADA');}
@@ -427,10 +466,11 @@ F.com_reunion_cerrar=function(a){
   var antesTras=l.etapa,n=l.etapa;
   if(mant)n=antes;   // no retroceder (igual que la base)
   else if(X==='sin_propuesta')n='reunion_realizada';
-  else if(X==='propuesta')n='propuesta';else if(X==='puntual')n=d.servicio;else if(X==='ganado')n='cliente';else if(X==='perdido')n='descartado';
+  else if(X==='propuesta')n='propuesta';else if(X==='seguimiento')n='seguimiento';else if(X==='puntual')n=d.servicio;else if(X==='ganado')n='cliente';else if(X==='perdido')n='descartado';
   else if(X==='no_asistio')n='no_asistio';else if(l.etapa==='agendado'&&!reunFutura(l.id))n='nuevo';
-  ['plan','valor_presentado_uf','objecion','decide_nombre','propuesta_enviada_el','propuesta_vigencia','renta_uf','adicionales','valor_vendido_uf'].forEach(function(k){if(d[k]!=null&&d[k]!==''){if(k==='plan')l.plan=d[k];else l[k]=d[k];}});
+  ['plan','valor_presentado_uf','objecion','decide_nombre','propuesta_enviada_el','propuesta_vigencia','renta_uf','adicionales','valor_vendido_uf','fecha_inicio'].forEach(function(k){if(d[k]!=null&&d[k]!==''){if(k==='plan')l.plan=d[k];else l[k]=d[k];}});
   if(X==='perdido')l.motivo=d.motivo;
+  ['problema','motivo_recomendacion','falta_decidir','canal_proximo','reactivar_fecha','reactivar_motivo'].forEach(function(k){if(d[k]!=null&&d[k]!=='')l[k]=d[k];});
   if(d.responsable_id)l.resp=d.responsable_id;else if(!l.resp)l.resp=YO.id;
   if(n!==l.etapa){ev(l.id,'etapa',{de:l.etapa,a:n,origen:'crm'});l.etapa=n;}
   if(n==='cliente'||n==='descartado')l.fecha_cierre=l.fecha_cierre&&antes===n?l.fecha_cierre:(d.fecha_cierre||hoy);
@@ -438,10 +478,40 @@ F.com_reunion_cerrar=function(a){
   trasEtapa(l,antes);   // = disparador: en la base, el cambio de etapa de com_simple_cerrar_reserva también lo dispara
   if(X==='cancelo'||X==='reprogramo'){omitirPend(l.id,'reemplazada',function(t){return t.tipo==='recuperar_cancelada';});
     DB.T.push({id:++DB.tseq,lead:l.id,tipo:'recuperar_cancelada',origen:'auto',canal:null,titulo:String(d.accion).trim(),texto:'Reunión cancelada: decide si recuperarlo o cerrarlo.',vence:d.fecha,estado:'pendiente',creada:new Date().toISOString()});sincr(l);}
+  else if(X==='ganado'){l.proxima_accion=d.accion;l.proxima_fecha=d.fecha;}
   else if(conProx){var pe=proxManual(l,d.accion,d.fecha);if(pe){DB=JSON.parse(snap);return err(pe);}sincr(l);}
-  ev(l.id,'reunion_cerrada',{resultado:X,reserva_id:r?r.id:null,notas:notas||null,accion:d.accion||null,fecha:d.fecha||null,plan:d.plan||null,motivo:d.motivo||null,servicio:d.servicio||null,origen:'crm'});
+  ev(l.id,'reunion_cerrada',{resultado:X,reserva_id:r?r.id:null,notas:notas||null,accion:d.accion||null,fecha:d.fecha||null,plan:d.plan||null,motivo:d.motivo||null,servicio:d.servicio||null,
+    canal_proximo:d.canal_proximo||null,falta_decidir:d.falta_decidir||null,reactivar_fecha:d.reactivar_fecha||null,origen:'crm'});
   if(ABIERTAS.indexOf(l.etapa)>=0&&!tieneProx(l)){DB=JSON.parse(snap);persistir();return err('FALTA_PROXIMA_ACCION');}
   tocar(l);return salida(l).then(function(o){o.etapa_antes=antes;o.etapa=l.etapa;o.onboarding=l.etapa==='cliente'&&antes!=='cliente';return o;});
+};
+// ── GUION = FICHA (28-12) · mismas reglas que com_guion_guardar / com_guion_cerrar ──
+F.com_guion_guardar=function(a){
+  var b=bit(a.p_id);if(!b)return err('NO_EXISTE');var l=lead(b.lead),d=a.p_ficha||{},snap=JSON.stringify(DB);
+  return F.com_bitacora_guardar(a).then(function(r){if(!Object.keys(d).length)return r;
+    return F.com_crm_editar({p_id:l.id,p_actualizado:actualizado(l),p_datos:d}).then(function(){DB.E=DB.E.filter(function(e,i){return !(i===DB.E.length-1&&e.tipo==='datos_editados');});if(r.sin_cambios)b.version++;persistir();return {id:b.id,version:b.version,sin_cambios:false};},
+      function(e){DB=JSON.parse(snap);persistir();throw e;});});
+};
+F.com_guion_cerrar=function(a){
+  var b=bit(a.p_id),R=a.p_resultado,d=Object.assign({},a.p_datos||{}),snap=JSON.stringify(DB);if(!b)return err('NO_EXISTE');
+  function mal(e){DB=JSON.parse(snap);persistir();throw e;}
+  return F.com_guion_guardar(a).then(function(g){var l=lead(b.lead),et=l.etapa,adv=et==='propuesta'||et==='seguimiento';
+    if(R==='perdido'&&String(d.notas||'').trim().length<5)throw new Error('FALTAN_NOTAS');
+    if(R==='no_asistio'&&!adv&&!d.accion){d.accion='Reagendar la reunión (día hábil siguiente)';d.fecha=sumarD(HOY(),1);}
+    else if(R!=='perdido'&&(!d.accion||!d.fecha))throw new Error('FALTA_PROXIMA_ACCION');
+    return F.com_bitacora_cerrar({p_id:b.id,p_version:g.version,p_campos:a.p_campos,p_notas:a.p_notas,p_reloj_seg:a.p_reloj_seg,p_resultado:R==='no_asistio'?'no_asistio':'realizada',p_temperatura:l.temperatura||null,
+      p_desenlace:R==='perdido'?'perdido':'seguimiento',p_proxima_accion:R==='perdido'?null:d.accion,p_proxima_fecha:R==='perdido'?null:d.fecha,p_motivo_perdida:d.motivo||null});
+  }).then(function(){var l=lead(b.lead);l.motivo=R==='perdido'?d.motivo:null;
+    if(R==='perdido')l.fecha_cierre=HOY();
+    if(R==='perdido'&&d.reactivar_fecha){if(d.reactivar_fecha<=HOY()||d.reactivar_fecha>sumarD(HOY(),730))return mal(new Error('FECHA_REACTIVAR_INVALIDA'));if(String(d.reactivar_motivo||'').trim().length<3)return mal(new Error('FALTA_MOTIVO_REACTIVAR'));if(l.etapa==='descartado'){l.reactivar_fecha=d.reactivar_fecha;l.reactivar_motivo=(d.reactivar_motivo||'').trim()||null;}}
+    if(['sin_propuesta','propuesta','seguimiento','puntual','ganado'].indexOf(R)<0){trasEtapa(l,'agendado');ev(l.id,'reunion_cerrada',Object.assign({resultado:R,origen:'guion'},d),b.id);return null;}
+    tocar(l);return F.com_reunion_cerrar({p_lead_id:l.id,p_reserva_id:null,p_actualizado:actualizado(l),p_resultado:R,p_datos:Object.assign({plan:l.plan,objecion:l.objecion,decide_nombre:l.decide_nombre,adicionales:l.adicionales,
+      renta_uf:l.renta_uf,valor_presentado_uf:R==='propuesta'||R==='seguimiento'?l.valor_presentado_uf:null},d)});
+  }).then(function(){var l=lead(b.lead);b=bit(a.p_id);var f=fichaC2(l),r={resultado:R,notas:d.notas,accion:d.accion,fecha:d.fecha,responsable:f.responsable&&f.responsable.nombre,motivo:R==='perdido'?d.motivo:null,servicio:R==='puntual'?l.etapa:null,incorporacion:R==='ganado'?'por_iniciar':null};
+    ['situacion','problema','consecuencia','objetivo','frase','espera_contador','plan','motivo_recomendacion','valor_presentado_uf','renta_uf','adicionales','decide','decide_nombre','objecion','temperatura','prioridad',
+     'diag_sin_respuesta','espejo','espejo_obs','esc_problema','esc_importante','deseo','resumen_ok','respuesta_valor','forma_pago','objecion_tipo','falta_decidir','senal_caliente','prioridad_motivo','canal_proximo','reactivar_fecha','reactivar_motivo'].forEach(function(k){r[k]=f[k];});
+    if(R==='propuesta'){r.propuesta_enviada_el=f.propuesta_enviada_el;r.propuesta_vigencia=f.propuesta_vigencia;}if(R==='ganado'){r.valor_vendido_uf=f.valor_vendido_uf;r.fecha_inicio=f.fecha_inicio;}
+    b.resumen=r;persistir();return clon(Object.assign(payload(b),{ya_cerrada:false,etapa:l.etapa,onboarding:R==='ganado'}));},mal);
 };
 function mesIni(){return HOY().slice(0,8)+'01';}
 F.com_crm_control=function(){
@@ -470,7 +540,7 @@ F.com_crm_control=function(){
 };
 F.com_crm_revision=function(a){
   var L=a.p_lista,hoy=HOY();
-  if(['reuniones_pasadas','sin_tarea','sin_responsable','propuestas','ganados_incompletos','duplicados','tareas_vencidas'].indexOf(L)<0)return err('LISTA_INVALIDA');
+  if(['reuniones_pasadas','sin_tarea','sin_responsable','propuestas','ganados_incompletos','duplicados','tareas_vencidas','diagnostico_incompleto','reactivar','cancelados_agendados','ganados_sin_onboarding'].indexOf(L)<0)return err('LISTA_INVALIDA');
   if(L==='duplicados'){var g={};DB.L.forEach(function(l){var k=l.email&&l.email.toLowerCase();if(k)(g[k]=g[k]||[]).push(l);});
     return ok(Object.keys(g).filter(function(k){return g[k].length>1;}).map(function(k){return {por:'correo',prospectos:g[k].map(function(l){return {id:l.id,nombre:l.nombre,empresa:l.empresa,email:l.email,tel:TEL[l.id]||null,etapa:l.etapa,etapa_nombre:NOMBRES[l.etapa],creado:creado(l),responsable:l.resp?R[l.resp].nombre:null};})};}));}
   var out=[];
@@ -478,13 +548,19 @@ F.com_crm_revision=function(a){
     var rp=DB.RS.filter(function(r){return r.lead===l.id&&r.estado==='confirmada'&&new Date(fin(r)).getTime()<Date.now();}).sort(function(x,y){return new Date(x.inicio)-new Date(y.inicio);})[0];
     var tv=pendDe(l.id).filter(function(t){return t.vence<hoy;})[0];
     var si=L==='reuniones_pasadas'?!!rp:L==='tareas_vencidas'?!!tv:L==='sin_tarea'?ABIERTAS.indexOf(l.etapa||'nuevo')>=0&&!pendDe(l.id).length:L==='sin_responsable'?!l.resp
-      :L==='propuestas'?l.etapa==='propuesta':(l.etapa==='cliente'&&(!l.plan||l.valor_vendido_uf==null||!l.fecha_cierre));
+      :L==='propuestas'?l.etapa==='propuesta'
+      :L==='diagnostico_incompleto'?ABIERTAS.indexOf(l.etapa||'nuevo')>=0&&(l.diag_sin_respuesta||[]).length>0
+      :L==='reactivar'?['descartado','reactivar'].indexOf(l.etapa)>=0&&!!l.reactivar_fecha&&l.reactivar_fecha<=sumarD(hoy,7)
+      :L==='cancelados_agendados'?l.etapa==='agendado'&&!reunFutura(l.id)&&DB.RS.some(function(r){return r.lead===l.id&&r.estado==='cancelada';})
+      :L==='ganados_sin_onboarding'?l.etapa==='cliente'
+      :(l.etapa==='cliente'&&(!l.plan||l.valor_vendido_uf==null||!l.fecha_cierre));
     if(!si)return;
     out.push({id:l.id,actualizado:actualizado(l),nombre:l.nombre,empresa:l.empresa,etapa:l.etapa,etapa_nombre:NOMBRES[l.etapa]||l.etapa,responsable:l.resp?R[l.resp]:null,
       plan:l.plan||null,valor_presentado_uf:l.valor_presentado_uf==null?null:l.valor_presentado_uf,valor_vendido_uf:l.valor_vendido_uf==null?null:l.valor_vendido_uf,fecha_cierre:l.fecha_cierre||null,
       propuesta_vigencia:l.propuesta_vigencia||null,motivo_perdida:l.motivo||null,proxima_accion:l.proxima_accion||null,proxima_fecha:l.proxima_fecha||null,creado:creado(l),
       reunion:rp?{id:rp.id,inicio:rp.inicio,fin:fin(rp),gracias_si_realizada:Date.now()-new Date(fin(rp)).getTime()<=72*36e5}:null,
-      tarea:tv?{id:tv.id,titulo:tv.titulo,vence_el:tv.vence,dias_atraso:Math.round((new Date(hoy)-new Date(tv.vence))/864e5)}:null,onboarding:l.etapa==='cliente'?'por_iniciar':null});
+      tarea:tv?{id:tv.id,titulo:tv.titulo,vence_el:tv.vence,dias_atraso:Math.round((new Date(hoy)-new Date(tv.vence))/864e5)}:null,onboarding:l.etapa==='cliente'?'por_iniciar':null,
+      problema:l.problema||null,diag_sin_respuesta:l.diag_sin_respuesta||null,reactivar_fecha:l.reactivar_fecha||null,reactivar_motivo:l.reactivar_motivo||null,ultima_actividad:actualizado(l)});
   });
   return ok(out);
 };
