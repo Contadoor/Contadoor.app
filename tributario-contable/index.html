@@ -358,7 +358,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);display:flex;m
         <div class="fgroup">
           <label>Fecha vencimiento postergado</label>
           <input type="text" id="f-iva-fecha-venc" readonly style="background:#f0f0f0"/>
-          <span class="hint">Día 20 + 60 días</span>
+          <span class="hint">Fecha estimada, pendiente de feriados</span>
         </div>
       </div>
     </div>
@@ -1136,8 +1136,10 @@ function calcIVA(){
     ivaToggle.style.display='flex';
     document.getElementById('f-iva-postergado').value=resultado;
     // Fecha vencimiento postergado
-    var h=new Date();h.setDate(h.getDate()+60);
-    document.getElementById('f-iva-fecha-venc').value=h.toLocaleDateString('es-CL');
+    // Vence junto con el F29 de dos meses después: día 20, tres meses después del período (sáb/dom → lunes; sin feriados).
+    var pp=String(sv('m-periodo')||'').split('-'), h=new Date(parseInt(pp[0],10),parseInt(pp[1],10)+2,20,12,0,0);
+    while(h.getDay()===0||h.getDay()===6) h.setDate(h.getDate()+1);
+    document.getElementById('f-iva-fecha-venc').value=isNaN(h.getTime())?'':h.toLocaleDateString('es-CL');
   } else {
     document.getElementById('res-iva-det').textContent=ff(0);
     document.getElementById('res-remanente-box').style.display='block';
