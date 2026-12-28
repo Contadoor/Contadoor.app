@@ -202,7 +202,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);display:flex;m
       <div class="cal-item"><div class="cal-dot" style="background:var(--blue)"></div><span class="cal-lbl">RRHH OK → puede iniciar:</span><span class="cal-fecha" id="cal-inicio">día 1</span></div>
       <div class="cal-item"><div class="cal-dot" style="background:var(--amber)"></div><span class="cal-lbl">Envío F29:</span><span class="cal-fecha" id="cal-f29">día 18</span></div>
       <div class="cal-item"><div class="cal-dot" style="background:var(--red)"></div><span class="cal-lbl">Vence F29:</span><span class="cal-fecha" id="cal-venc">día 20</span></div>
-      <div class="cal-item"><div class="cal-dot" style="background:var(--p)"></div><span class="cal-lbl">IVA postergado:</span><span class="cal-fecha" id="cal-iva-post">día 20 (+60 días)</span></div>
+      <div class="cal-item"><div class="cal-dot" style="background:var(--p)"></div><span class="cal-lbl">IVA postergado:</span><span class="cal-fecha" id="cal-iva-post">con el F29 de dos meses después</span></div>
       <span class="cal-hoy" id="cal-hoy-label"></span>
     </div>
     <!-- BUSCADOR DE CLIENTES (nombre, razón social, contacto o RUT) -->
@@ -336,7 +336,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);display:flex;m
         <div class="fgroup">
           <label>Fecha vencimiento postergado</label>
           <input type="text" id="f-iva-fecha-venc" readonly style="background:#f0f0f0"/>
-          <span class="hint">Día 20 + 60 días</span>
+          <span class="hint" id="f-iva-fecha-hint">Fecha estimada, pendiente de feriados</span>
         </div>
       </div>
     </div>
@@ -2457,9 +2457,8 @@ function calcIVA(){
     document.getElementById('res-remanente-box').style.display='none';
     ivaToggle.style.display='flex';
     document.getElementById('f-iva-postergado').value=resultado;
-    var h=fechaPostergacionIva(sv('m-periodo')||_periodoActual||'');
-    if(isNaN(h.getTime())){h=new Date();h.setDate(h.getDate()+60);} // fallback solo si período es inválido
-    document.getElementById('f-iva-fecha-venc').value=h.toLocaleDateString('es-CL');
+    var perIva=sv('m-periodo')||_periodoActual||'', repIva=getReportes().find(function(r){return r.rut===sv('m-rut')&&r.periodo===perIva;});
+    pintarVencPostergado(perIva, repIva&&repIva.f29&&repIva.f29.postergado?repIva.f29.ivaFechaVenc:null);
   } else {
     document.getElementById('res-iva-det').textContent=ff(0);
     document.getElementById('res-remanente-box').style.display='block';
@@ -2549,9 +2548,24 @@ function fechaVencimientoF29(periodo){
   return new Date(y,m-1,20,12,0,0);  // día 20 del mes de declaración, mediodía (evita DST)
 }
 function fechaPostergacionIva(periodo){
+  // Vence junto con el F29 que se declara dos meses después (sáb/dom → lunes). La fecha definitiva, con feriados, la guarda el servidor.
   var base=fechaVencimientoF29(periodo);
-  base.setDate(base.getDate()+60);
+  base.setMonth(base.getMonth()+2);
+  while(base.getDay()===0||base.getDay()===6) base.setDate(base.getDate()+1);
   return base;
+}
+// Qué se muestra: la fecha que guardó la base al validar; si aún no hay, la estimada y rotulada como tal.
+function vencPostergadoVista(periodo, guardada){
+  var g=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(guardada||''));
+  if(g) return {fecha:g[3]+'-'+g[2]+'-'+g[1], nota:'Fecha guardada al validar el IVA'};
+  var h=fechaPostergacionIva(periodo);
+  if(isNaN(h.getTime())) return {fecha:'', nota:'Sin fecha: revisa el período'};
+  return {fecha:fechaYmdLocal(h).split('-').reverse().join('-'), nota:'Fecha estimada, pendiente de feriados'};
+}
+function pintarVencPostergado(periodo, guardada){
+  var v=vencPostergadoVista(periodo, guardada), n=document.getElementById('f-iva-fecha-hint');
+  document.getElementById('f-iva-fecha-venc').value=v.fecha;
+  if(n) n.textContent=v.nota;
 }
 // Helper global: Date → 'YYYY-MM-DD' sin problemas de UTC/DST
 // Usado por guardarF29() y crearActualizarObligacionF29()
@@ -2707,6 +2721,7 @@ function guardarF29(){
     // estadoContable y listoPanelControl vienen reconstruidos por sbRowToReporte
     // desde las columnas estado_contable y listo_panel_control. No asignar manualmente.
     guardarFilaReporteLocal(rut, periodo, fila, remanente);
+    pintarVencPostergado(periodo, fila.postergar_iva===true?fila.iva_fecha_venc:null); // la fecha definitiva es la de la base
     var reportes=getReportes();
 
     // Actualizar ficha del cliente con la nueva tasa PPM si el analista lo solicitó
@@ -4466,7 +4481,7 @@ function validarIvaDesdeTarjeta(rut, a, btn, op){
   if(!op.sinConfirmar&&!confirm('Validar el IVA de '+x.mes+' · '+(x.c.razonSocial||x.c.razon||rut)+'\n\n'
     +'Débito '+ff(d.debito)+' − crédito '+ff(d.credito)+' − remanente '+ff(d.remanenteAnterior)+' = IVA a pagar '+ff(ivaPagar)
     +(patch.iva_remanente_sig>0?' (queda remanente '+ff(patch.iva_remanente_sig)+')':'')+'\nPPM '+ff(d.ppm)+' · retención honorarios '+ff(d.retHon)
-    +(postergar?'\n\nIVA POSTERGADO (art. 64 DL 825): '+ff(ivaPagar)+' no se cobra ahora; vence cerca del '+fechaPostergacionIva(x.periodo).toLocaleDateString('es-CL')+'.':'')
+    +(postergar?'\n\nIVA POSTERGADO (art. 64 DL 825): '+ff(ivaPagar)+' no se cobra ahora; vence el '+vencPostergadoVista(x.periodo).fecha+' (fecha estimada, pendiente de feriados).':'')
     +(op.postergar===false?'\n\nSe QUITA la postergación: el IVA de '+ff(ivaPagar)+' se cobra ahora.':'')
     +'\n\nQueda validado con tu nombre y el flujo pasa a «Reporte».')) return Promise.resolve(false);
   var txt=btn?btn.textContent:''; if(btn){btn.disabled=true;btn.textContent='Validando…';}

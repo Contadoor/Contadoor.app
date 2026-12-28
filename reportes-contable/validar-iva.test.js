@@ -77,7 +77,7 @@ function entorno(o = {}) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'assets', 'remanente-anterior.js'), 'utf8'), ctx);
   for (const f of ['f29-formula.js', 'sii-cartapra.js', 'iva-validacion.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'pre-iva', f), 'utf8'), ctx);
   vm.runInContext(['ff', 'siiConectado', 'librosListos', 'periodoAnterior', 'normalizarRutContable', 'buildBorradorF29', 'infoRemanenteAnterior', 'remMensajeError', 'ivaMensajeError', 'validarIvaServidor', 'validarCierrePreF29', 'sbPatchReporteDetallado',
-    'guardarFilaReporteLocal', '_cf29Ctx', '_cf29Refrescar', 'pendientesValidarIva', 'validarIvaDesdeTarjeta', 'postergarIvaDesdeTarjeta', 'fechaVencimientoF29', 'fechaPostergacionIva', 'guardarPPMDesdeTarjeta', 'remanenteManualDesdeTarjeta'].map(extraer).join('\n'), ctx);
+    'guardarFilaReporteLocal', '_cf29Ctx', '_cf29Refrescar', 'pendientesValidarIva', 'validarIvaDesdeTarjeta', 'postergarIvaDesdeTarjeta', 'fechaVencimientoF29', 'fechaPostergacionIva', 'fechaYmdLocal', 'vencPostergadoVista', 'guardarPPMDesdeTarjeta', 'remanenteManualDesdeTarjeta'].map(extraer).join('\n'), ctx);
   return { ctx, peticiones, dialogos, notifs };
 }
 // La tarjeta tal como la arma calculo-f29.js con el remanente de Contable (lo que hace _cargarSiiDe)
@@ -354,4 +354,21 @@ test('Sin IVA a pagar no se ofrece postergar, y los demás bloqueos siguen vigen
   await E.ctx.validarIvaDesdeTarjeta(RUT, a, null); assert.equal(E.peticiones[0].body.p_postergar, false);
   E = entorno({ rep: { estadoContable: 'completado', listoPanelControl: true } }); a = tarjeta(E.ctx, { estadoContable: 'completado' });
   assert.equal(await E.ctx.postergarIvaDesdeTarjeta(RUT, a, null, true), false); assert.equal(E.peticiones.length, 0);
+});
+test('IVA postergado: la fecha que se muestra es la del F29 de dos meses después', () => {
+  const E = entorno({}), f = p => E.ctx.fechaYmdLocal(E.ctx.fechaPostergacionIva(p));
+  assert.deepEqual(['2026-11', '2026-12', '2027-01', '2026-10'].map(f), ['2027-02-22', '2027-03-22', '2027-04-20', '2027-01-20']);
+  assert.ok(isNaN(E.ctx.fechaPostergacionIva('').getTime()));
+  // Sin validar: estimada y rotulada (mar-2027 da 21-06, feriado). Validado: manda la fecha de la base (22-06).
+  const v = (p, g) => { const x = E.ctx.vencPostergadoVista(p, g); return [x.fecha, x.nota]; };
+  assert.deepEqual(v('2027-03'), ['21-06-2027', 'Fecha estimada, pendiente de feriados']);
+  assert.deepEqual(v('2027-03', '2027-06-22'), ['22-06-2027', 'Fecha guardada al validar el IVA']);
+  assert.equal(v('')[0], '');
+});
+test('IVA postergado: ninguna pantalla sigue diciendo o calculando 60 días', () => {
+  for (const f of ['reportes-contable', 'tributario-contable', 'panel-de-control']) {
+    const h = fs.readFileSync(path.join(__dirname, '..', f, 'index.html'), 'utf8');
+    assert.doesNotMatch(h, /getDate\(\)\s*\+\s*60|\+\s*60 días|a 60 días/, f);
+  }
+  assert.match(HTML, /pintarVencPostergado\(periodo, fila\.postergar_iva===true\?fila\.iva_fecha_venc:null\)/);
 });
