@@ -433,12 +433,17 @@ F.com_reunion_cerrar=function(a){
   if(conRes&&!a.p_reserva_id)return err('FALTA_REUNION');
   var notas=String(d.notas||'').trim();if(X!=='no_asistio'&&notas.length<5)return err('FALTAN_NOTAS');
   if(TXT_CLAVE.test([notas,d.accion,d.objecion,d.decide_nombre,d.adicionales].join(' ')))return err('CLAVE_PROHIBIDA');
+  if(d.plan&&PLAN_OK.indexOf(d.plan)<0)return err('PLAN_INVALIDO');
+  // CI-01 (= base, revisión 28-12): se exige lo EFECTIVO = lo que trae el cierre o, si no viene, lo guardado en la ficha.
+  d=Object.assign({},d);var ef=function(k,lk){if(d[k]==null||d[k]==='')d[k]=l[lk||k]!=null&&l[lk||k]!==''?l[lk||k]:d[k];};
+  if(!d.plan&&PLAN_OK.indexOf(l.plan)>=0)d.plan=l.plan;
+  ef('valor_presentado_uf');ef('objecion');ef('decide_nombre');ef('propuesta_enviada_el');ef('propuesta_vigencia');ef('valor_vendido_uf');ef('fecha_inicio');
+  ef('renta_uf');ef('adicionales');ef('canal_proximo');ef('falta_decidir');ef('motivo_recomendacion');
   if(X==='propuesta'&&!(d.plan&&d.valor_presentado_uf&&d.objecion&&d.decide_nombre&&d.propuesta_enviada_el&&d.propuesta_vigencia))return err('FALTAN_DATOS_PROPUESTA');
-  if(X==='propuesta'&&(d.propuesta_enviada_el>hoy||d.propuesta_vigencia<d.propuesta_enviada_el||d.propuesta_vigencia>sumarD(hoy,120)))return err('FECHAS_PROPUESTA_INVALIDAS');
+  if(X==='propuesta'&&(d.propuesta_enviada_el>hoy||d.propuesta_vigencia<d.propuesta_enviada_el||d.propuesta_vigencia<hoy||d.propuesta_vigencia>sumarD(hoy,120)))return err('FECHAS_PROPUESTA_INVALIDAS');
   if(X==='ganado'&&!(d.plan&&d.valor_vendido_uf&&d.fecha_inicio))return err('FALTAN_DATOS_GANADO');
   if(X==='perdido'&&!d.motivo)return err('FALTA_MOTIVO_PERDIDA');if(d.motivo&&MOT_OK.indexOf(d.motivo)<0)return err('MOTIVO_INVALIDO');
   if(X==='puntual'&&['formalizacion','regularizacion','cumplimiento'].indexOf(d.servicio)<0)return err('FALTA_SERVICIO');
-  if(d.plan&&PLAN_OK.indexOf(d.plan)<0)return err('PLAN_INVALIDO');
   if(!ufOk(d.valor_presentado_uf)||!ufOk(d.valor_vendido_uf)||!ufOk(d.renta_uf,true))return err('VALOR_INVALIDO');
   if(conProx&&(!String(d.accion||'').trim()||!d.fecha))return err('FALTA_PROXIMA_ACCION');
   if(conProx&&d.fecha<hoy)return err('FECHA_INVALIDA');
@@ -446,6 +451,7 @@ F.com_reunion_cerrar=function(a){
   if(d.responsable_id&&!R[d.responsable_id])return err('RESPONSABLE_INVALIDO');
   if(d.canal_proximo&&['whatsapp','llamada','correo','reunion','otro'].indexOf(d.canal_proximo)<0)return err('DATOS_INVALIDOS');
   if(d.reactivar_fecha&&(X!=='perdido'||d.reactivar_fecha<=hoy||d.reactivar_fecha>sumarD(hoy,730)))return err('FECHA_REACTIVAR_INVALIDA');
+  if(d.reactivar_fecha&&String(d.reactivar_motivo||'').trim().length<3)return err('FALTA_MOTIVO_REACTIVAR');   // CI-03 (= base)
   // Cierre Invertido (= base): lee lo que ya está en la ficha; «no quiso responder» cuenta como respondida.
   var nr=l.diag_sin_respuesta||[],hay=function(k,v){return (v!=null&&String(v).trim()!=='')||(l[k]!=null&&String(l[k]).trim()!=='')||nr.indexOf(k)>=0;};
   if(['sin_propuesta','propuesta','seguimiento','puntual','ganado'].indexOf(X)>=0&&!hay('problema',d.problema))return err('FALTA_PROBLEMA');
@@ -497,7 +503,7 @@ F.com_guion_cerrar=function(a){
       p_desenlace:R==='perdido'?'perdido':'seguimiento',p_proxima_accion:R==='perdido'?null:d.accion,p_proxima_fecha:R==='perdido'?null:d.fecha,p_motivo_perdida:d.motivo||null});
   }).then(function(){var l=lead(b.lead);l.motivo=R==='perdido'?d.motivo:null;
     if(R==='perdido')l.fecha_cierre=HOY();
-    if(R==='perdido'&&d.reactivar_fecha){if(d.reactivar_fecha<=HOY()||d.reactivar_fecha>sumarD(HOY(),730))return mal(new Error('FECHA_REACTIVAR_INVALIDA'));if(l.etapa==='descartado'){l.reactivar_fecha=d.reactivar_fecha;l.reactivar_motivo=(d.reactivar_motivo||'').trim()||null;}}
+    if(R==='perdido'&&d.reactivar_fecha){if(d.reactivar_fecha<=HOY()||d.reactivar_fecha>sumarD(HOY(),730))return mal(new Error('FECHA_REACTIVAR_INVALIDA'));if(String(d.reactivar_motivo||'').trim().length<3)return mal(new Error('FALTA_MOTIVO_REACTIVAR'));if(l.etapa==='descartado'){l.reactivar_fecha=d.reactivar_fecha;l.reactivar_motivo=(d.reactivar_motivo||'').trim()||null;}}
     if(['sin_propuesta','propuesta','seguimiento','puntual','ganado'].indexOf(R)<0){trasEtapa(l,'agendado');ev(l.id,'reunion_cerrada',Object.assign({resultado:R,origen:'guion'},d),b.id);return null;}
     tocar(l);return F.com_reunion_cerrar({p_lead_id:l.id,p_reserva_id:null,p_actualizado:actualizado(l),p_resultado:R,p_datos:Object.assign({plan:l.plan,objecion:l.objecion,decide_nombre:l.decide_nombre,adicionales:l.adicionales,
       renta_uf:l.renta_uf,valor_presentado_uf:R==='propuesta'||R==='seguimiento'?l.valor_presentado_uf:null},d)});
