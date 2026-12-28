@@ -164,6 +164,45 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);min-height:100
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/gestoor.css">
+<style id="conv-vidrio">
+/* 28-12 · Convenios en vidrio: superficies translúcidas; el atraso se marca con un acento rosado, sin pintar todo de rojo. */
+body.g-tema-noche.g-mod-conv{--red:#F4A6BC;--sur:#1D1230;--sur2:#231738;--bdr:rgba(255,255,255,.14);--cv-int:#E3B8E8;--cv-borde:rgba(255,255,255,.13);
+  --cv-vidrio:linear-gradient(145deg,rgba(255,255,255,.105) 0%,rgba(255,255,255,.04) 42%,rgba(199,123,201,.06) 100%);
+  --cv-luz:inset 0 1px 0 rgba(255,255,255,.17),inset 0 -1px 0 rgba(255,255,255,.03),0 14px 36px rgba(6,2,9,.32)}
+body.g-tema-noche.g-mod-conv{background:radial-gradient(46% 42% at 88% 10%,rgba(126,96,214,.24),transparent 70%),radial-gradient(48% 44% at 30% 44%,rgba(199,123,201,.18),transparent 72%),radial-gradient(50% 46% at 84% 92%,rgba(88,130,214,.17),transparent 72%),linear-gradient(160deg,#1C1030 0%,#160B22 52%,#0F0818 100%) fixed}
+.g-mod-conv .main .stat-box,.g-mod-conv .main .cal-stat,.g-mod-conv .main .kpi-card,.g-mod-conv .main .card,.g-mod-conv .g-cv-cli{background:var(--cv-vidrio);border:1px solid var(--cv-borde);border-radius:22px;box-shadow:var(--cv-luz)}
+.g-mod-conv .topbar{background:rgba(24,13,38,.6);backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%);border-bottom:1px solid rgba(255,255,255,.1)}
+.g-mod-conv .modal{background:linear-gradient(160deg,rgba(56,34,76,.86),rgba(26,14,40,.92));backdrop-filter:blur(26px) saturate(150%);-webkit-backdrop-filter:blur(26px) saturate(150%);border-color:rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 30px 80px rgba(0,0,0,.55)}
+.g-mod-conv .main .alerta-banner{background:linear-gradient(120deg,rgba(244,166,188,.13),rgba(255,255,255,.05) 46%,rgba(199,123,201,.08));border:1px solid rgba(244,166,188,.26);border-radius:22px;box-shadow:var(--cv-luz)}
+.g-mod-conv .main .tab-bar,.g-mod-conv .main .search-input,.g-mod-conv .main .filter-sel,.g-mod-conv .main .mes-nav button,.g-mod-conv .main .cal-paso{background:rgba(255,255,255,.06);border-color:var(--cv-borde);box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}
+.g-mod-conv .main .cal-paso{transition:background-color .15s ease,border-color .15s ease}
+.g-mod-conv .main .cal-paso.on{background:linear-gradient(135deg,rgba(199,123,201,.42),rgba(146,72,147,.3));border-color:rgba(227,155,229,.65)}
+@media (hover:hover) and (pointer:fine){.g-mod-conv .main .cal-paso:not(.on):hover{background:rgba(255,255,255,.11);border-color:rgba(255,255,255,.24)}}
+.g-mod-conv .g-cv-cab,.g-mod-conv .g-cv-conv{border-bottom-color:rgba(255,255,255,.075)}
+.g-mod-conv .g-cv-conv.atraso{box-shadow:inset 2px 0 0 rgba(244,166,188,.55)}
+.g-mod-conv .g-cv-conv .conv-body{background:rgba(10,4,18,.2)}
+.g-mod-conv .g-cv-conv .conv-actions{background:rgba(255,255,255,.025);border-top-color:rgba(255,255,255,.075)}
+.g-mod-conv .data-table th{background:rgba(255,255,255,.04);border-bottom-color:rgba(255,255,255,.09)}
+.g-mod-conv .data-table td{border-bottom-color:rgba(255,255,255,.06)}
+.g-mod-conv .data-table tr.vencida td,.g-mod-conv .cuota-item.vencida{background:rgba(244,166,188,.035)}
+.g-mod-conv .g-cuotas i{background:rgba(255,255,255,.1)}
+.g-mod-conv .g-cuotas i.ok{background:linear-gradient(90deg,#4FCFA0,#86E8C4);box-shadow:none}
+.g-mod-conv .g-cuotas i.okp{background:rgba(95,207,156,.16);box-shadow:inset 0 0 0 1.5px #5FCF9C}
+.g-mod-conv .g-cuotas i.venc{background:linear-gradient(90deg,#E58BA8,#F4A6BC);box-shadow:none}
+.g-mod-conv .g-cuotas i.sig{background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1.5px #FFD98A}
+.g-mod-conv .g-cv-atr{color:#F4A6BC}
+.g-mod-conv .g-cv-fin b.int,.g-mod-conv .g-cv-saldo-cli b.int{color:var(--cv-int)}
+.g-mod-conv .badge,.g-mod-conv .cvp-chip{box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.g-mod-conv .b-vencido{background:rgba(244,166,188,.11);color:#F9C3D2;border-color:rgba(244,166,188,.3)}
+.g-mod-conv .b-porcont{background:rgba(255,217,138,.09);color:#FFE0A3;border-color:rgba(255,217,138,.26)}
+.g-mod-conv .btn-danger{background:rgba(255,255,255,.05);border-color:rgba(244,166,188,.34);color:#F4A6BC}
+.g-mod-conv .btn-danger:hover{background:rgba(244,166,188,.2);color:#fff}
+.g-mod-conv .main .btn-s{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.2)}
+.g-mod-conv .main .btn-s:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.34)}
+.g-mod-conv .g-sino button.no.on{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3);color:#F3E9F4;box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+.g-mod-conv .cvp{background:rgba(255,255,255,.045);border-color:rgba(255,255,255,.11)}
+@media (prefers-reduced-transparency:reduce){.g-mod-conv .topbar{background:#1A0E29}.g-mod-conv .modal{background:#241433}}
+</style>
 <style id="gestoor-auth-guard">html.auth-pending body{visibility:hidden !important;}</style>
 </head>
 <body class="g-shell g-tema-noche g-mod-conv">
@@ -907,11 +946,11 @@ function abrirAsiento(convId,idx){
     +'<div class="modal-sub">'+hesc(conv.clienteNombre)+' · '+hesc(conv.institucion)+(conv.numero?' · N° '+hesc(conv.numero):'')+' · pagada el '+hesc(c.pago.fecha||'')+'</div>'
     +'<div class="amort-stats" style="margin:12px 0">'
     +'<div><div class="amort-stat-v">'+ff(c.pago.capital)+'</div><div class="amort-stat-l">Capital</div></div>'
-    +'<div><div class="amort-stat-v" style="color:#FF6B6B">'+ff(c.pago.interes)+'</div><div class="amort-stat-l">Intereses</div></div>'
-    +(Number(c.pago.recargo)>0?'<div><div class="amort-stat-v" style="color:#FF6B6B">'+ff(c.pago.recargo)+'</div><div class="amort-stat-l">Recargos y multas</div></div>':'')
+    +'<div><div class="amort-stat-v" style="color:var(--cv-int)">'+ff(c.pago.interes)+'</div><div class="amort-stat-l">Intereses</div></div>'
+    +(Number(c.pago.recargo)>0?'<div><div class="amort-stat-v" style="color:var(--cv-int)">'+ff(c.pago.recargo)+'</div><div class="amort-stat-l">Recargos y multas</div></div>':'')
     +'<div><div class="amort-stat-v">'+ff(c.pago.monto)+'</div><div class="amort-stat-l">Total pagado</div></div></div>'
     +'<table class="data-table"><thead><tr><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead><tbody>'
-    +as.lineas.map(function(l){return '<tr><td'+(l.sangria?' style="padding-left:32px"':'')+'>'+hesc(l.cta)+'</td><td class="num"'+(l.gasto?' style="color:#FF6B6B"':'')+'>'+n(l.debe)+'</td><td class="num">'+n(l.haber)+'</td></tr>';}).join('')
+    +as.lineas.map(function(l){return '<tr><td'+(l.sangria?' style="padding-left:32px"':'')+'>'+hesc(l.cta)+'</td><td class="num"'+(l.gasto?' style="color:var(--cv-int)"':'')+'>'+n(l.debe)+'</td><td class="num">'+n(l.haber)+'</td></tr>';}).join('')
     +'</tbody><tfoot><tr class="total-row"><td>Totales</td><td class="num">'+n(as.debe)+'</td><td class="num">'+n(as.haber)+'</td></tr></tfoot></table>'
     +'<div class="modal-sub" style="margin-top:10px">Glosa: '+hesc(as.glosa)+'</div>'
     +(as.cuadra?'':'<div class="modal-sub" style="color:var(--red);margin-top:8px">El asiento no cuadra (debe distinto de haber). Corrige el pago antes de contabilizar.</div>');
@@ -1116,8 +1155,8 @@ function verAmortizacion(id){
       +'<td class="num">'+ff(c.monto)+'</td>'
       +'<td class="num">'+(pag&&c.pago?ff(c.pago.monto):'—')+'</td>'
       +'<td class="num" style="color:var(--green)">'+(cap!==null?ff(cap):pag?'<span class="g-sin-des" title="Pago registrado sin desglose">sin desglose</span>':tp?gris(c.capital_plan):'—')+'</td>'
-      +'<td class="num" style="color:#FF6B6B">'+(intr!==null?ff(intr):pag?'?':tp?gris(c.interes_plan):'—')+'</td>'
-      +'<td class="num" style="color:#FF6B6B">'+(rec?ff(rec):'—')+'</td>'
+      +'<td class="num" style="color:var(--cv-int)">'+(intr!==null?ff(intr):pag?'?':tp?gris(c.interes_plan):'—')+'</td>'
+      +'<td class="num" style="color:var(--cv-int)">'+(rec?ff(rec):'—')+'</td>'
       +'<td class="num" style="color:var(--tm)">'+ff(saldo)+'</td>'
       +'<td>'+(pag?'<span class="badge b-pagada">'+gIcon('check')+' Pagada</span>':esVenc?'<span class="badge b-vencido">'+gIcon('alerta')+' Vencida</span>':'<span class="badge b-pendiente">'+gIcon('reloj')+' Pendiente</span>')+'</td>'
       +'<td>'+(c.contab?'<span class="g-contab ok" title="'+hesc(c.contab.quien)+' · '+hesc(c.contab.fecha)+'">Sí · '+hesc(c.contab.fecha)+'</span>':pag?'<span class="g-contab pend">No</span>':'—')+'</td>'
@@ -1126,10 +1165,10 @@ function verAmortizacion(id){
   }).join('');
   var st=function(v,l){return '<div><div class="amort-stat-v">'+v+'</div><div class="amort-stat-l">'+l+'</div></div>';};
   var stats=rs.plan
-    ?st(ff(conv.deudaCapital),'Deuda original')+st(ff(conv.pie?conv.pie.monto:0),'Pie')+st(ff(costo),'Costo total')+st('<span style="color:#FF6B6B">'+ff(costo-conv.deudaCapital)+'</span>','Intereses totales')
-      +st(ff(rs.capitalPend),'Capital pendiente')+st('<span style="color:#FF6B6B">'+ff(rs.interesPend)+'</span>','Intereses pendientes')+st(ff(rs.saldoPorPagar),'Saldo total')+st(rs.contab+'/'+rs.pagos,'Contabilizadas')
+    ?st(ff(conv.deudaCapital),'Deuda original')+st(ff(conv.pie?conv.pie.monto:0),'Pie')+st(ff(costo),'Costo total')+st('<span style="color:var(--cv-int)">'+ff(costo-conv.deudaCapital)+'</span>','Intereses totales')
+      +st(ff(rs.capitalPend),'Capital pendiente')+st('<span style="color:var(--cv-int)">'+ff(rs.interesPend)+'</span>','Intereses pendientes')+st(ff(rs.saldoPorPagar),'Saldo total')+st(rs.contab+'/'+rs.pagos,'Contabilizadas')
     :st(ff(conv.montoTotal),'Total convenio')+st(ff(rs.saldoPorPagar),'Saldo por pagar')+st(ff(rs.capitalConfirmado)+(rs.sinDesglose?'*':''),'Capital confirmado')
-      +st('<span style="color:#FF6B6B">'+ff(rs.interesPagado)+(rs.sinDesglose?'*':'')+'</span>','Intereses pagados')+st((rs.pagadas+(conv.pie&&conv.pie.estado==='pagada'?1:0))+'/'+_totCuotas(conv),'Cuotas pagadas')+st(rs.contab+'/'+rs.pagos,'Contabilizadas');
+      +st('<span style="color:var(--cv-int)">'+ff(rs.interesPagado)+(rs.sinDesglose?'*':'')+'</span>','Intereses pagados')+st((rs.pagadas+(conv.pie&&conv.pie.estado==='pagada'?1:0))+'/'+_totCuotas(conv),'Cuotas pagadas')+st(rs.contab+'/'+rs.pagos,'Contabilizadas');
   document.getElementById('amortContent').innerHTML=
     '<div class="amort-header">'
     +'<div class="amort-title">'+hesc(conv.clienteNombre)+' · '+hesc(conv.institucion)+'</div>'
@@ -1158,17 +1197,17 @@ function renderStats(){
   arr.forEach(function(c){var r=_resumenConv(c);if(c.estado==='activo')saldoActivo+=r.saldoPorPagar;intPagados+=r.interesPagado;porContab+=r.porContab;});
   document.getElementById('statsRow').innerHTML=[
     {v:activos.length,l:'Convenios activos'},
-    {v:vencidos.length,l:'Con cuotas vencidas',c:vencidos.length?'#FF6B6B':null},
-    {v:cuotasVenc,l:'Cuotas vencidas',c:cuotasVenc?'#FF6B6B':null},
+    {v:vencidos.length,l:'Con cuotas vencidas',c:vencidos.length?'var(--red)':null},
+    {v:cuotasVenc,l:'Cuotas vencidas',c:cuotasVenc?'var(--red)':null},
     {v:completados.length,l:'Completados'},
-    {v:porContab,l:'Cuotas por contabilizar',c:porContab?'#FF6B6B':null},
-    {v:ff(intPagados),l:'Intereses pagados',c:'#FF6B6B'},
+    {v:porContab,l:'Cuotas por contabilizar',c:porContab?'var(--amber)':null},
+    {v:ff(intPagados),l:'Intereses pagados',c:null},
     {v:ff(saldoActivo),l:'Saldo por pagar activo'}
   ].map(function(s){return'<div class="stat-box"><div class="sv"'+(s.c?' style="color:'+s.c+'"':'')+'>'+s.v+'</div><div class="sl">'+s.l+'</div></div>';}).join('');
   // Banner
   var b=document.getElementById('alertaBanner');
   if(cuotasVenc>0){
-    b.innerHTML='<div class="alerta-banner"><div><div style="font-size:11px;opacity:.7;text-transform:uppercase;letter-spacing:1px;margin-bottom:3px">'+gIcon('alerta')+' Alerta</div><div style="font-size:16px;font-weight:700">'+cuotasVenc+' cuota'+(cuotasVenc!==1?'s':'')+' vencida'+(cuotasVenc!==1?'s':'')+' en '+vencidos.length+' convenio'+(vencidos.length!==1?'s':'')+'</div></div><button class="btn-p" onclick="document.getElementById(\'filterEst\').value=\'vencido\';renderConvenios()" style="background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.3)">Ver ahora</button></div>';
+    b.innerHTML='<div class="alerta-banner"><div><div style="font-size:11px;opacity:.7;text-transform:uppercase;letter-spacing:1px;margin-bottom:3px">'+gIcon('alerta')+' Alerta</div><div style="font-size:16px;font-weight:700">'+cuotasVenc+' cuota'+(cuotasVenc!==1?'s':'')+' vencida'+(cuotasVenc!==1?'s':'')+' en '+vencidos.length+' convenio'+(vencidos.length!==1?'s':'')+'</div></div><button class="btn-p" onclick="document.getElementById(\'filterEst\').value=\'vencido\';renderConvenios()" >Ver ahora</button></div>';
   } else b.innerHTML='';
 }
 
@@ -1267,7 +1306,7 @@ function renderConvenios(){
         +'<td>'+(c.vencimiento||'—')+'</td>'
         +'<td class="num" style="color:'+(esVenc?'var(--red)':pag?'var(--green)':'var(--p)')+'">'+ff(pag&&c.pago?c.pago.monto:c.monto)+'</td>'
         +'<td class="num">'+(pag?(des?ff(c.pago.capital):'<span class="g-sin-des" title="Falta confirmar el desglose">sin desglose</span>'):typeof c.capital_plan==='number'?'<span style="color:var(--tm)">'+ff(c.capital_plan)+'</span>':'<span style="color:var(--tm)">—</span>')+'</td>'
-        +'<td class="num" style="color:#FF6B6B">'+(pag?(des?ff(c.pago.interes||0)+(Number(c.pago.recargo)>0?'<br><small style="color:#FF6B6B">+ '+ff(c.pago.recargo)+' recargo</small>':''):'<span class="g-sin-des">?</span>'):typeof c.interes_plan==='number'?'<span style="color:var(--tm)">'+ff(c.interes_plan)+'</span>':'<span style="color:var(--tm)">—</span>')+'</td>'
+        +'<td class="num" style="color:var(--cv-int)">'+(pag?(des?ff(c.pago.interes||0)+(Number(c.pago.recargo)>0?'<br><small style="color:var(--cv-int)">+ '+ff(c.pago.recargo)+' recargo</small>':''):'<span class="g-sin-des">?</span>'):typeof c.interes_plan==='number'?'<span style="color:var(--tm)">'+ff(c.interes_plan)+'</span>':'<span style="color:var(--tm)">—</span>')+'</td>'
         +'<td>'+badge+'</td>'
         +'<td style="font-size:11px">'+(c.pago?c.pago.fecha+' · <span class="pago-ref">'+hesc(c.pago.quien||'')+'</span>':'—')+'</td>'
         +'<td>'+contab+'</td>'
@@ -1284,7 +1323,7 @@ function renderConvenios(){
       +'<div class="g-cv-txt"><b>'+pagadas+' de '+total+' cuotas pagadas</b> · '+(total-pagadas>0?'quedan '+(total-pagadas)+(piePend?' · <span class="g-cv-atr">pie pendiente</span>':''):piePend?'<span class="g-cv-atr">pie pendiente</span>':'convenio pagado')+(prox?(prox.vencimiento<h?' · <span class="g-cv-atr">atrasada desde '+prox.vencimiento+'</span>':' · próxima '+prox.vencimiento+' por '+ff(prox.monto)):'')+'</div>'
       +'<div class="g-cv-fin">'+(rs.plan?'<span>Capital pendiente <b>'+ff(rs.capitalPend)+'</b></span><span>Intereses pendientes <b class="int">'+ff(rs.interesPend)+'</b></span>'+(rs.recargoPagado?'<span>Recargos pagados <b class="int">'+ff(rs.recargoPagado)+'</b></span>':''):'<span>Capital confirmado <b>'+ff(rs.capitalConfirmado)+'</b></span>')+'<span>Intereses pagados <b class="int">'+ff(rs.interesPagado)+'</b>'+(rs.sinDesglose?'<i class="g-sin-des" title="'+rs.sinDesglose+' pago(s) sin desglose">*</i>':'')+'</span><span>Contabilizadas <b'+(rs.porContab?' class="pend"':'')+'>'+rs.contab+'/'+rs.pagos+'</b></span></div></div>'
       +'<div class="g-cv-saldo"><strong>'+ff(rs.saldoPorPagar)+'</strong><small>'+(rs.plan?'saldo total':'saldo por pagar')+' · '+pct+'%</small></div>'
-      +'<div class="g-cv-est">'+(conv.borradoSolicitado?'<span class="badge b-vencido">'+gIcon('basura')+' Eliminación pendiente</span>':'')+chipsPaso(conv)+badgeEst+(rs.porContab?'<span class="badge b-vencido">'+gIcon('alerta')+' '+rs.porContab+' por contabilizar</span>':'')+'<span class="g-cv-ver">'+(isExp?'Ocultar':'Ver cuotas')+'</span></div>'
+      +'<div class="g-cv-est">'+(conv.borradoSolicitado?'<span class="badge b-vencido">'+gIcon('basura')+' Eliminación pendiente</span>':'')+chipsPaso(conv)+badgeEst+(rs.porContab?'<span class="badge b-porcont">'+gIcon('alerta')+' '+rs.porContab+' por contabilizar</span>':'')+'<span class="g-cv-ver">'+(isExp?'Ocultar':'Ver cuotas')+'</span></div>'
       +'</div>'
       +'<div class="conv-body'+(isExp?' on':'')+'">'
       +(conv.conceptos?'<div style="padding:10px 16px;font-size:12px;color:var(--t2);border-bottom:1px solid var(--bdr);background:var(--sur2)"><strong>Origen de la deuda:</strong> '+hesc(conv.conceptos)+'</div>':'')
@@ -1299,7 +1338,7 @@ function renderConvenios(){
     }).join('');
     return'<div class="g-cv-cli">'
       +'<div class="g-cv-cab"><div class="g-cli-f">'+logo+'<span><strong>'+hesc(g.nombre||g.rut)+'</strong><small>'+hesc(g.rut||'')+' · '+g.convs.length+' convenio'+(g.convs.length!==1?'s':'')+'</small></span></div>'
-      +'<div class="g-cv-res">'+(vencCli?'<span class="badge b-vencido">'+gIcon('alerta')+' '+vencCli+' sin pagar</span>':'')+(contabCli?'<span class="badge b-vencido">'+gIcon('alerta')+' '+contabCli+' por contabilizar</span>':'')+'<span class="g-cv-saldo-cli">Intereses <b class="int">'+ff(intCli)+'</b></span><span class="g-cv-saldo-cli">Saldo por pagar <b>'+ff(saldoCli)+'</b></span></div></div>'
+      +'<div class="g-cv-res">'+(vencCli?'<span class="badge b-vencido">'+gIcon('alerta')+' '+vencCli+' sin pagar</span>':'')+(contabCli?'<span class="badge b-porcont">'+gIcon('alerta')+' '+contabCli+' por contabilizar</span>':'')+'<span class="g-cv-saldo-cli">Intereses <b class="int">'+ff(intCli)+'</b></span><span class="g-cv-saldo-cli">Saldo por pagar <b>'+ff(saldoCli)+'</b></span></div></div>'
       +filas+'</div>';
   }).join('')+'</div>';
 }
@@ -1350,7 +1389,7 @@ function renderCalendario(){
     {v:cuotasMes.length,l:'Cuotas del mes'},
     {v:ff(totalMes),l:'Total del mes'},
     {v:ff(pagadoMes),l:'Pagado',c:'#5FE3AE'},
-    {v:ff(vencMes),l:'Vencido',c:vencMes?'#FF6B6B':null}
+    {v:ff(vencMes),l:'Vencido',c:vencMes?'var(--red)':null}
   ].map(function(s){return'<div class="cal-stat"><div class="cv"'+(s.c?' style="color:'+s.c+'"':'')+'>'+s.v+'</div><div class="cl">'+s.l+'</div></div>';}).join('');
 
   if(!cuotasMes.length){
