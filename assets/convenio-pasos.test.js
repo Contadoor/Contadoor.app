@@ -91,3 +91,20 @@ test('R1: fecha que no existe o número repetido → «Revisar» (no se crea sol
   const d = CP.calcular(cuota(), null, HOY, { duplicada: true });
   assert.match(d.nota, /mismo número/);
 });
+
+test('28-12 · siguiente(): qué hacer y a qué pantalla ir en cada estado', () => {
+  const s = (e, m) => CP.siguiente({ id: 94, estado: e }, m);
+  assert.match(s('pendiente_fondos').u, /conciliacion/);
+  assert.equal(s('conciliada').b, 'Gestionar pago →');
+  for (const e of ['conciliada', 'en_ejecucion', 'rechazada', 'aprobada']) assert.match(s(e).u, /reportes-pagos\/index\.html\?ob=94$/);
+  assert.match(s('pendiente_aprobacion', true).u, /\/pagos\//);
+  assert.match(s('pendiente_aprobacion', false).u, /reportes-pagos/);
+  for (const e of ['finalizada', 'anulada']) assert.equal(s(e), null);
+  assert.equal(CP.siguiente(null), null);
+});
+test('28-12 · mientras falta la transferencia, la tarjeta no dice «Transferido»', () => {
+  const c = { estado: 'pendiente', vencimiento: '2026-12-30' };
+  const h = (e) => CP.html(CP.calcular(c, { id: 1, estado: e }, '2026-12-28'));
+  assert.match(h('pendiente_fondos'), /Falta transferencia/); assert.doesNotMatch(h('pendiente_fondos'), /<b>Transferido/);
+  assert.match(h('conciliada'), /<b>Transferido/); assert.doesNotMatch(h('conciliada'), /Falta transferencia/);
+});
