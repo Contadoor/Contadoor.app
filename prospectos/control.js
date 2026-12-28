@@ -12,7 +12,7 @@ var esc=D.esc, dm=D.DEMO?'&demo=1':'', K=null, LISTA=null, FILAS=null, RESP=null
 if(D.DEMO){document.documentElement.classList.remove('auth-pending');var dmo=document.getElementById('cmDemo');if(dmo)dmo.hidden=false;var v=document.getElementById('c2Volver');if(v)v.href='crm.html?demo=1';}
 var LISTAS=[['reuniones_pasadas','📅 Reuniones pasadas sin resultado'],['tareas_vencidas','⏰ Tareas vencidas'],['sin_tarea','📭 Abiertos sin tarea'],
   ['sin_responsable','👤 Sin responsable'],['propuestas','📄 Propuestas'],['ganados_incompletos','🎉 Ganados incompletos'],['duplicados','👥 Posibles duplicados'],
-  ['diagnostico_incompleto','🔎 Diagnóstico incompleto'],['reactivar','🔁 Reactivar (fecha cercana)'],['cancelados_agendados','🚫 Cancelaron y siguen «agendado»'],['ganados_sin_onboarding','🧩 Ganados: revisar Onboarding']];
+  ['diagnostico_incompleto','🔎 No quiso responder (revisar)'],['reactivar','🔁 Reactivar (fecha cercana)'],['cancelados_agendados','🚫 Cancelaron y siguen «agendado»'],['ganados_sin_onboarding','🧩 Ganados: revisar Onboarding']];
 try{var q=new URLSearchParams(location.search).get('lista');if(LISTAS.some(function(x){return x[0]===q;}))LISTA=q;}catch(e){}
 
 function n(x){return Number(x||0);}
@@ -68,8 +68,9 @@ function detalle(r){
   if(LISTA==='propuestas')return 'Plan: '+esc(r.plan||'—')+' · '+esc(C.uf(r.valor_presentado_uf))+'<br>Vigencia: '+(r.propuesta_vigencia?esc(C.fecha(r.propuesta_vigencia)):'<span class="crm-chip atr">sin vigencia</span>');
   if(LISTA==='ganados_incompletos')return ['Plan: '+(r.plan||'falta'),'Valor: '+(r.valor_vendido_uf!=null?C.uf(r.valor_vendido_uf):'falta'),'Cierre: '+(r.fecha_cierre?C.fecha(r.fecha_cierre):'falta')].map(esc).join('<br>')
     +(r.onboarding?'<br><span class="nd">Onboarding: '+esc(r.onboarding)+'</span>':'');
-  if(LISTA==='diagnostico_incompleto'){var nr=r.diag_sin_respuesta||[];return 'Problema: '+(r.problema?esc(r.problema):nr.indexOf('problema')>=0?'<span class="nd">no quiso responder</span>':'<span class="crm-chip atr">falta</span>')
-    +'<br><span class="nd">Completa problema, consecuencia y objetivo en «Editar datos»; si no quiso responder, márcalo en el guion.</span>';}
+  if(LISTA==='diagnostico_incompleto'){var NR={situacion:'Situación',problema:'Problema',consecuencia:'Consecuencia',objetivo:'Objetivo',espera_contador:'Qué espera del contador'};
+    return 'No quiso responder: <b>'+esc((r.diag_sin_respuesta||[]).map(function(k){return NR[k]||k;}).join(', '))+'</b>'+(r.problema?'<br>Problema: '+esc(r.problema):'')
+      +'<br><span class="nd">Retómalo en el próximo contacto y anótalo en «Editar datos».</span>';}
   if(LISTA==='reactivar')return 'Retomar el '+(r.reactivar_fecha?esc(C.fecha(r.reactivar_fecha)):'—')+(r.reactivar_motivo?'<br>'+esc(r.reactivar_motivo):'');
   if(LISTA==='cancelados_agendados')return '<span class="nd">Canceló y no tiene otra reunión. Decide si recuperarlo (con dos horarios reales) o «Reactivar en fecha».</span>';
   if(LISTA==='ganados_sin_onboarding')return 'Plan: '+esc(r.plan||'falta')+' · '+(r.valor_vendido_uf!=null?esc(C.uf(r.valor_vendido_uf)):'valor falta')+'<br><span class="nd">Onboarding: '+esc(r.onboarding||'sin registro')+'</span>';

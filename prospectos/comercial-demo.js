@@ -543,7 +543,7 @@ F.com_crm_revision=function(a){
     var tv=pendDe(l.id).filter(function(t){return t.vence<hoy;})[0];
     var si=L==='reuniones_pasadas'?!!rp:L==='tareas_vencidas'?!!tv:L==='sin_tarea'?ABIERTAS.indexOf(l.etapa||'nuevo')>=0&&!pendDe(l.id).length:L==='sin_responsable'?!l.resp
       :L==='propuestas'?l.etapa==='propuesta'
-      :L==='diagnostico_incompleto'?['reunion_realizada','propuesta','seguimiento'].indexOf(l.etapa)>=0&&['problema','consecuencia','objetivo'].some(function(k){return !l[k]&&(l.diag_sin_respuesta||[]).indexOf(k)<0;})
+      :L==='diagnostico_incompleto'?ABIERTAS.indexOf(l.etapa||'nuevo')>=0&&(l.diag_sin_respuesta||[]).length>0
       :L==='reactivar'?['descartado','reactivar'].indexOf(l.etapa)>=0&&!!l.reactivar_fecha&&l.reactivar_fecha<=sumarD(hoy,7)
       :L==='cancelados_agendados'?l.etapa==='agendado'&&!reunFutura(l.id)&&DB.RS.some(function(r){return r.lead===l.id&&r.estado==='cancelada';})
       :L==='ganados_sin_onboarding'?l.etapa==='cliente'
