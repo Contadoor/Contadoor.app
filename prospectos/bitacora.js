@@ -79,11 +79,12 @@ function redactar(){
   });
 }
 function pintarFichaAv(){
-  var el=document.getElementById('fichaAv');if(!el)return;var a=G.avanceFicha(S);
-  el.innerHTML='<b>📇 Ficha comercial '+a.n+'/'+a.t+'</b> '+(a.faltan.length?'<span class="fa-t">Falta:</span> '+a.faltan.slice(0,4).map(function(x){return '<button type="button" class="fa-f" data-ir="'+x.k+'">'+esc(x.l)+'</button>';}).join('')+(a.faltan.length>4?'<span class="fa-t">y '+(a.faltan.length-4)+' más</span>':''):'<span class="fa-ok">✓ completa</span>');
+  var el=document.getElementById('fichaAv');if(!el)return;var a=G.avanceFicha(S),pe=G.pendientesFicha(S,F);
+  el.innerHTML='<b>📇 Ficha comercial '+a.n+'/'+a.t+'</b> '+(a.faltan.length?'<span class="fa-t">Falta:</span> '+a.faltan.slice(0,4).map(function(x){return '<button type="button" class="fa-f" data-ir="'+x.k+'">'+esc(x.l)+'</button>';}).join('')+(a.faltan.length>4?'<span class="fa-t">y '+(a.faltan.length-4)+' más</span>':''):'<span class="fa-ok">✓ completa</span>')
+    +(pe.length?' <span class="fa-t">⏸ Sin guardar en la ficha hasta tener:</span> '+pe.map(function(x){return '<button type="button" class="fa-f" data-ir="'+x.k+'">'+esc(x.l)+'</button>';}).join(''):'');
 }
 function irA(k){var b=null;G.BLOQUES.forEach(function(x){x.campos.forEach(function(c){if(c.k===k)b=x;});});if(!b)return;ABIERTOS[b.id]=true;refrescarBloque(b.id);actualizarBtnTodos();
-  var el=app.querySelector('[data-campo="'+k+'"]');if(!el)return;el.scrollIntoView({behavior:'smooth',block:'center'});var i=el.querySelector('input,textarea,select,button');if(i)i.focus({preventScroll:true});}
+  var el=app.querySelector('[data-campo="'+k+'"]');if(!el)return;var dt=el.closest('details');if(dt)dt.open=true;el.scrollIntoView({behavior:'smooth',block:'center'});var i=el.querySelector('input,textarea,select,button');if(i)i.focus({preventScroll:true});}
 // ── WhatsApp: la bitácora no trae el teléfono; se lee con detalle_prospecto (solo lectura). Si falla, el botón queda deshabilitado. ──
 function waHtml(){
   if(!window.ProsWA)return '';
@@ -132,7 +133,14 @@ function pintar(){
   var rs=l.respuestas||{}, ch=[];
   if(VENTAS[rs.ventas])ch.push(VENTAS[rs.ventas]);if(TRAB[rs.trabajadores])ch.push(TRAB[rs.trabajadores]);if(CONTAB[rs.contabilidad])ch.push(CONTAB[rs.contabilidad]);
   if(rs.sociedades==='si')ch.push('Más de una sociedad');if(rs.sociedades==='no')ch.push('Una sociedad');if(rs.historicos==='si')ch.push('Atrasos: sí');if(rs.historicos==='nose')ch.push('Atrasos: no sabe');if(rs.rubro)ch.push('Rubro: '+rs.rubro);
-  h+='<div class="card acc c-cel"><div class="h"><span class="ic">📥</span><h2>Lo que ya nos contó</h2><small>'+(ch.length?'ya volcado en el guion · se puede corregir':'sin formulario de la agenda')+'</small></div>'
+  var REC={solo_declara:'Solo declara impuestos',reportes_ocasionales:'Reportes de vez en cuando',balances_reuniones:'Balances y reuniones',info_insuficiente:'Recibe información, pero no le alcanza',lo_llevo_yo:'Lo lleva él/ella',sin_contador:'Sin contador'},
+      COM={este_mes:'Comenzar este mes',proximo_mes:'Comenzar el próximo mes',tres_meses_mas:'Comenzar en 3 meses o más',comparando:'Está comparando opciones'},
+      DEC={yo:'Decide él/ella',con_socio:'Decide con su socio/a',otra_persona:'Decide otra persona'};
+  if(REC[F.recibe_hoy])ch.push('Hoy recibe: '+REC[F.recibe_hoy]);if(COM[F.comenzar])ch.push(COM[F.comenzar]);if(DEC[F.decide])ch.push(DEC[F.decide]);
+  var ctx=[o.txt,F.campana,F.anuncio,F.prioridad?'Prioridad '+F.prioridad:null,F.temperatura?(D.TEMP[F.temperatura]||F.temperatura):null].filter(Boolean);
+  h+='<div class="card acc c-cel"><div class="h"><span class="ic">📋</span><h2>A · Preparación: lo que marcó en la agenda</h2><small>'+(ch.length?'contexto · no son respuestas de la reunión':'sin formulario de la agenda')+'</small></div>'
+    +'<div class="aviso cel" style="margin:0 0 10px">Usa las respuestas del formulario como punto de partida. No las repitas como si fueran respuestas de la reunión. Pide al cliente que te cuente con sus propias palabras.</div>'
+    +(ctx.length?'<p class="nd" style="margin:0 0 8px">Origen: '+esc(ctx.join(' · '))+'</p>':'')
     +(ch.length?'<div class="ya">'+ch.map(function(x){return '<span>'+esc(x)+'</span>';}).join('')+'</div>':'<p class="nd" style="margin:0">Este prospecto no llenó el formulario de la agenda: parte por la situación actual.</p>')
     +(rs.dolor?'<p class="dolor"><b>Lo que quiere resolver:</b> “'+esc(rs.dolor)+'”</p>':'')
     +'<div class="meta" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center"><span class="estado lila">'+esc(ETAPAS[l.etapa]||l.etapa||'—')+'</span>'
@@ -143,7 +151,7 @@ function pintar(){
   h+='<div class="card" id="guion"><div class="gu-cab"><span class="ic c-lil">🗺️</span><h2 style="font:800 16px var(--tit);margin:0;color:var(--t1)">Guion de la reunión</h2>'
     +'<span class="estado gris" id="onbCount" title="Datos que alimentan el onboarding">🧩 '+on.n+'/'+on.t+'</span><span class="cm-esp"></span>'
     +'<button type="button" class="link" id="btnTodos">'+(Object.keys(ABIERTOS).length>=G.BLOQUES.length?'Contraer todo':'Abrir todo')+'</button></div>'
-    +'<p class="nd" style="margin:0 0 4px">15 preguntas en 30 min · escuchar más que hablar: diagnosticamos antes de recomendar. ✓ = ya respondió en la agenda (se puede corregir). 🧩 = alimenta el onboarding si acepta.</p>'
+    +'<p class="nd" style="margin:0 0 4px">Método Cierre Invertido · 30 min: Diagnóstico → Espejo → Escalera del Sí → Valor y cierre. Primero escuchar; el plan y el valor se abren cuando el diagnóstico está completo. 🧩 = alimenta el onboarding si acepta.</p>'
     +(EDIT?'<div class="ficha-av" id="fichaAv" role="status"></div>':'')
     +G.BLOQUES.map(function(b,i){return bloqueHTML(b,i);}).join('')
     +extrasHTML()
@@ -167,11 +175,37 @@ function bloqueHTML(b,i){
     +'<span class="av'+(av.ok?' ok':'')+'">'+(av.ok?'✓ ':'')+av.n+'/'+av.t+'</span><span class="fl" aria-hidden="true">▾</span></button>'
     +'<div class="bq-b" id="bqb-'+b.id+'"'+(ab?'':' hidden')+'>'+cuerpoBloque(b)+'</div></div>';
 }
+// Compuertas del método: un bloque cerrado muestra por qué y solo su excepción (lo anotado no se borra).
+var CANDADO={};
 function cuerpoBloque(b){
+  var cand=G.bloqueo(S,b);CANDADO[b.id]=cand;
+  if(cand)return '<div class="aviso ambar gu-cand">🔒 '+esc(cand)+'</div>'+b.campos.filter(function(c){return c.siempre;}).map(function(c){return campoHTML(c,b.c);}).join('');
   return '<div class="frase" style="--c:'+b.c+'">'+esc(b.f)+'</div>'
+    +(b.dyn?'<div class="gu-dyn" id="dyn_'+b.id+'">'+dinamico(b)+'</div>':'')
     +(b.guia?'<ul class="gu-guia">'+b.guia.map(function(g){return '<li>'+esc(g)+'</li>';}).join('')+'</ul>':'')
     +grupos(b).map(function(g){return preguntaHTML(b,g);}).join('')
     +'<div class="campo"><label for="nota_'+b.id+'">Nota del bloque <span class="sin-claves">🔐 No registres claves aquí</span></label><textarea class="inp" id="nota_'+b.id+'" data-nota="'+b.id+'" maxlength="4000" placeholder="Apunte rápido…"'+(EDIT?'':' disabled')+'>'+esc(N[b.id]||'')+'</textarea></div>';
+}
+// Parte que se arma con lo anotado (Espejo, Valor, Objeciones). Solo muestra: nunca escribe en los campos.
+function dinamico(b){
+  if(b.dyn==='espejo'){var e=G.espejo(S,B&&B.lead&&B.lead.respuestas);
+    var col=function(t,xs,v){return '<div class="esp-col"><h4>'+esc(t)+'</h4>'+(xs.length?'<dl class="resumen-c">'+xs.map(function(x){return '<dt>'+esc(x[0])+'</dt><dd>'+esc(x[1])+'</dd>';}).join('')+'</dl>':'<p class="nd" style="margin:0">'+esc(v)+'</p>')+'</div>';};
+    return '<div class="esp-2">'+col('Lo que marcó en la agenda',e.agenda,'No llenó el formulario.')+col('Lo que dijo durante la reunión',e.reunion,'Aún nada: vuelve al Diagnóstico.')+'</div>'
+      +'<div class="frase dyn">'+esc(e.frase)+'</div>';}
+  if(b.dyn==='valor'){var v=G.guionValor(S);
+    return '<div class="frase dyn">'+esc(v.resumen)+'</div><div class="frase dyn">'+esc(v.recomendacion)+'</div><div class="frase dyn">'+esc(v.inversion)+'</div>'
+      +'<div class="aviso ambar">🤫 '+esc(v.silencio)+'</div>'
+      +'<details class="opc"><summary>Otras opciones (solo si el cliente pregunta o decides presentar una alternativa)</summary><ul class="gu-guia">'+v.otras.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></details>';}
+  if(b.dyn==='objecion'){var g=G.guiaObjecion(S);return g.length?'<ul class="gu-guia obj">'+g.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>':'';}
+  return '';
+}
+// Al cambiar un dato: se abren/cierran los bloques con candado y se rehacen las partes dinámicas (sin tocar el campo donde se escribe).
+function refrescarMetodo(){
+  G.BLOQUES.forEach(function(b){
+    var el=app.querySelector('.bq[data-bq="'+b.id+'"]');if(!el)return;
+    if(b.gate&&G.bloqueo(S,b)!==CANDADO[b.id]){if(!(document.activeElement&&el.contains(document.activeElement)&&document.activeElement.tagName!=='BUTTON'))refrescarBloque(b.id);return;}
+    var d=document.getElementById('dyn_'+b.id);if(d){var h=dinamico(b);if(d.innerHTML!==h)d.innerHTML=h;}
+  });
 }
 // Agrupa los campos por pregunta (q). Los opcionales (opc) van plegados al final de su pregunta.
 function grupos(b){var r=[],act=null;b.campos.forEach(function(c){var q=c.q||('_'+c.k);if(!act||act.q!==q){act={q:q,cs:[]};r.push(act);}act.cs.push(c);});return r;}
@@ -182,7 +216,8 @@ function preguntaHTML(b,g){
   if(cab)h+='<div class="preg" style="--c:'+b.c+'"><span class="qn">'+esc(String(cab.q))+'</span><span class="qt">'+esc(cab.qt)+(cab.qa?'<small>'+esc(cab.qa)+'</small>':'')+'</span></div>';
   h+=base.map(function(c){return campoHTML(c,b.c);}).join('');
   if(opc.length){var did=b.id+'_'+g.q, n=opc.filter(function(c){return G.lleno(S,c);}).length, todosOnb=opc.every(function(c){return c.onb;});
-    h+='<details class="opc" data-det="'+esc(did)+'"'+(DET[did]?' open':'')+'><summary>'+(todosOnb?'🧩 Datos para el onboarding':g.q==='v'?'➕ Operación Renta y servicios adicionales':'➕ Dato')+' (opcional) · '+n+'/'+opc.length+'</summary>'
+    var pl=null;g.cs.forEach(function(c){if(c.pl&&!pl)pl=c.pl;});
+    h+='<details class="opc" data-det="'+esc(did)+'"'+(DET[did]?' open':'')+'><summary>'+esc(pl||(todosOnb?'🧩 Datos para el onboarding (opcional)':'➕ Dato (opcional)'))+' · '+n+'/'+opc.length+'</summary>'
       +opc.map(function(c){return campoHTML(c,b.c);}).join('')+'</details>';}
   return '<div class="pq">'+h+'</div>';
 }
@@ -194,8 +229,9 @@ function extrasHTML(){
 }
 function campoHTML(c,color){
   if(!G.visible(S,c))return '';
+  if(c.t==='nota')return '<div class="campo gu-nota" style="--c:'+color+'" data-campo="'+c.k+'">💡 '+esc(c.l)+'</div>';
   var dis=EDIT?'':' disabled', id='f_'+c.k, mx=c.max;
-  var lab=(c.onb?'<span class="onb" title="Alimenta el onboarding">🧩</span>':'')+esc(c.l)+(ORIG[c.k]?'<span class="pre" title="Lo respondió en el formulario de la agenda. Puedes corregirlo.">✓ ya respondió en la agenda</span>':'')+(c.auto&&EDIT?'<span class="auto" title="Se redacta sola con lo que marcas. Puedes corregirla.">✨ automático</span>':'')+(PISTAS[c.k]?'<span class="pista">'+esc(PISTAS[c.k])+'</span>':'');
+  var lab=(c.onb?'<span class="onb" title="Alimenta el onboarding">🧩</span>':'')+esc(c.l)+(ORIG[c.k]?'<span class="pre" title="Lo respondió en el formulario de la agenda. Puedes corregirlo.">✓ ya respondió en la agenda</span>':'')+(c.auto&&EDIT?'<span class="auto" title="Se redacta sola con lo que marcas. Puedes corregirla.">✨ automático</span>':'')+(PISTAS[c.k]?'<span class="pista">'+esc(PISTAS[c.k])+'</span>':'')+(c.k==='motivo_recomendacion'&&EDIT&&G.pistaMotivo(S)?'<span class="pista" title="Pista de la brújula: escríbelo con su problema, no se copia solo">🧭 '+esc(G.pistaMotivo(S))+'</span>':'');
   var h='<div class="campo" style="--c:'+color+'" data-campo="'+c.k+'">';
   if(c.t==='op'||c.t==='chk'){
     h+='<div class="l" id="l_'+c.k+'">'+lab+'</div><div class="opts" role="group" aria-labelledby="l_'+c.k+'">'+c.o.map(function(o){
@@ -251,7 +287,7 @@ function enlazar(){
       else{if(S[k]===o)delete S[k];else S[k]=o;}
       delete ORIG[k];redactar();
       var bq=b.closest('.bq');refrescarBloque(bq.getAttribute('data-bq'));cambio();return;}
-    var ct=e.target.closest('[data-cat]');if(ct&&EDIT&&!BLOQ){S.valor_presentado_uf=ct.getAttribute('data-cat');refrescarBloque('mom');cambio();return;}
+    var ct=e.target.closest('[data-cat]');if(ct&&EDIT&&!BLOQ){S.valor_presentado_uf=ct.getAttribute('data-cat');refrescarBloque('val');cambio();return;}
     var ir=e.target.closest('[data-ir]');if(ir)irA(ir.getAttribute('data-ir'));
   });
   app.addEventListener('toggle',function(e){var d=e.target;if(d&&d.matches&&d.matches('details[data-det]')){var id=d.getAttribute('data-det');if(d.open)DET[id]=true;else delete DET[id];}},true);
@@ -284,7 +320,7 @@ function refrescarBloque(id){
 }
 function actualizarCab(bqEl){if(!bqEl)return;var id=bqEl.getAttribute('data-bq'),b=null;G.BLOQUES.forEach(function(x){if(x.id===id)b=x;});var av=G.avanceBloque(S,b),s=bqEl.querySelector('.bq-h .av');s.className='av'+(av.ok?' ok':'');s.textContent=(av.ok?'✓ ':'')+av.n+'/'+av.t;}
 function actualizarBtnTodos(){var bt=document.getElementById('btnTodos');if(bt)bt.textContent=Object.keys(ABIERTOS).length>=G.BLOQUES.length?'Contraer todo':'Abrir todo';}
-function cambio(){var on=G.onb(S),oc=document.getElementById('onbCount');if(oc)oc.textContent='🧩 '+on.n+'/'+on.t;brujula();redactar();pintarFichaAv();marcarSucio();}
+function cambio(){var on=G.onb(S),oc=document.getElementById('onbCount');if(oc)oc.textContent='🧩 '+on.n+'/'+on.t;brujula();redactar();refrescarMetodo();pintarFichaAv();marcarSucio();}
 
 // ── Brújula ──
 function minuto(){return Math.floor(reloj.seg/60);}
@@ -366,8 +402,8 @@ function enviarCierre(R,d){
   if(guardando)return new Promise(function(ok){setTimeout(ok,300);}).then(function(){return enviarCierre(R,d);});
   cerrando=true;pausar();
   // Lo que se completó en el cierre también queda en el guion (y por lo tanto en la ficha).
-  ['plan','valor_presentado_uf','objecion','decide_nombre','temperatura'].forEach(function(k){if(d[k]!=null&&d[k]!=='')S[k]=String(d[k]);});
-  var datos={};['notas','accion','fecha','servicio','motivo','propuesta_enviada_el','propuesta_vigencia','valor_vendido_uf','fecha_inicio','fecha_cierre'].forEach(function(k){if(d[k]!=null&&d[k]!=='')datos[k]=d[k];});
+  ['plan','valor_presentado_uf','objecion','decide_nombre','temperatura','problema','motivo_recomendacion','falta_decidir','renta_uf','adicionales','senal_caliente'].forEach(function(k){if(d[k]!=null&&d[k]!=='')S[k]=String(d[k]);});
+  var datos={};['notas','accion','fecha','servicio','motivo','propuesta_enviada_el','propuesta_vigencia','valor_vendido_uf','fecha_inicio','fecha_cierre','canal_proximo','falta_decidir','reactivar_fecha','reactivar_motivo'].forEach(function(k){if(d[k]!=null&&d[k]!=='')datos[k]=d[k];});
   return D.rpc('com_guion_cerrar',{p_id:B.id,p_version:VER,p_campos:G.camposBitacora(S),p_notas:N,p_reloj_seg:reloj.seg,p_ficha:G.cambiosFicha(S,F),p_resultado:R,p_datos:datos,p_brujula:G.brujula(S,minuto()).foto})
     .then(function(x){cerrando=false;return x;},function(e){cerrando=false;if(/VERSION_CONFLICTO/.test(e.message)){BLOQ=true;pintar();}else marcarSucio();throw e;});
 }
