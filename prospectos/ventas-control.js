@@ -19,7 +19,7 @@ var MSJ={FALTA_PROXIMA_ACCION:'Falta la próxima acción con fecha: todo prospec
   TAREA_NO_VALIDA:'Esa tarea ya no está pendiente. Recargué la ficha.',FALTA_MOTIVO:'Escribe por qué se omite (mínimo 3 letras).',ETAPA_CERRADA:'Este prospecto ya está cerrado: no lleva próxima acción.',
   FALTA_MOTIVO_PERDIDA:'Elige el motivo de pérdida.',CANAL_INVALIDO:'Elige el canal.',RESULTADO_INVALIDO:'Elige el resultado.',SEMANA_INVALIDA:'Semana fuera de rango.'};
 var TIPO_TXT={contacto:'Contacto',origen:'Llegó',reserva_agendada:'Agendó la reunión',etapa:'Cambio de etapa',perdido:'Marcado como Perdido',reserva:'Reunión',
-  bitacora_abierta:'Bitácora abierta',bitacora_cerrada:'Bitácora cerrada',responsable_tomado:'Tomó el prospecto',lead_manual:'Creado a mano',tel_corregido:'Teléfono corregido',
+  reunion_cerrada:'Resultado de la reunión',datos_editados:'Datos actualizados',bitacora_abierta:'Bitácora abierta',bitacora_cerrada:'Bitácora cerrada',responsable_tomado:'Tomó el prospecto',lead_manual:'Creado a mano',tel_corregido:'Teléfono corregido',
   tarea_omitida:'Tarea omitida',agenda_confirmacion:'Correo de confirmación (agenda)',agenda_rec24:'Correo recordatorio 24 h (agenda)',agenda_rec2:'Correo recordatorio (agenda)',
   agenda_wa_confirmacion:'WhatsApp de confirmación (agenda)',agenda_wa_recordatorio:'WhatsApp recordatorio (agenda)',agenda_wa_ultimo_aviso:'WhatsApp «entrar a la reunión» (agenda)',
   agenda_wa_resp_confirmo:'WhatsApp: respuesta a «confirmo» (agenda)',agenda_wa_resp_reagendar:'WhatsApp: respuesta a «reagendar» (agenda)',agenda_wa_resp_no_vigente:'WhatsApp: respuesta automática (agenda)',

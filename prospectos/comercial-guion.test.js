@@ -43,7 +43,7 @@ test('exactamente 15 preguntas, numeradas 1..15 y en orden', () => {
 });
 
 test('respuestas rápidas: la mayoría son toques (op/chk); texto solo donde hace falta', () => {
-  const cs = G.campos().filter((c) => !c.opc);
+  const cs = G.campos().filter((c) => !c.opc && !c.auto);
   const toques = cs.filter((c) => c.t === 'op' || c.t === 'chk').length;
   assert.ok(toques / cs.length >= 0.8, `toques ${toques}/${cs.length}`);
 });
@@ -232,4 +232,44 @@ test('nunca se le dice "honorarios" a nuestros servicios: solo aparece en la pre
 
 test('motivos de pérdida = catálogo de la base', () => {
   assert.deepEqual(G.MOTIVOS.map((m) => m[0]), ['precio', 'eligio_otro', 'no_responde', 'no_calza', 'lo_hara_solo', 'otro']);
+});
+
+// ── Guion = ficha (28-12) ──
+test('ficha: los datos comerciales tienen una sola clave y ninguna repetida', () => {
+  const cs = G.camposFicha(), f = cs.map((c) => c.ficha);
+  assert.equal(new Set(f).size, f.length);
+  for (const k of ['situacion', 'problema', 'consecuencia', 'objetivo', 'frase', 'espera_contador', 'plan', 'motivo_recomendacion', 'valor_presentado_uf', 'renta_uf', 'adicionales', 'decide', 'decide_nombre', 'objecion', 'temperatura', 'prioridad', 'responsable_id']) assert.ok(f.includes(k), k);
+});
+test('ficha: solo se manda lo que cambió y la ida y vuelta conserva el valor', () => {
+  const ficha = { problema: 'Le avisan tarde', plan: 'pro', decide: 'con_socio', valor_presentado_uf: 3, responsable_id: 4 };
+  const S = G.mezclarFicha({}, ficha);
+  assert.equal(S.decide, 'socio');
+  assert.deepEqual(G.cambiosFicha(S, ficha), {});
+  S.valor_presentado_uf = '3,5'; S.problema = '';
+  assert.deepEqual(G.cambiosFicha(S, ficha), { problema: null, valor_presentado_uf: 3.5 });
+  S.valor_presentado_uf = 'abc'; delete S.responsable_id;
+  assert.deepEqual(G.cambiosFicha(S, ficha), { problema: null }, 'un número inválido o un responsable vacío no se mandan');
+  assert.deepEqual(G.cambiosFicha({ plan: 'aun_no' }, {}), {}, '«aún no» no es un plan de la ficha');
+});
+test('ficha: la bitácora no guarda copia de los datos que viven en la ficha', () => {
+  assert.deepEqual(G.camposBitacora({ ntrab: '2', problema: 'x', objecion: 'y', plan: 'pro', frase: 'z' }), { ntrab: '2', plan: 'pro', frase: 'z' });
+});
+test('textos automáticos: solo con lo marcado; sin datos quedan vacíos', () => {
+  for (const v of Object.values(G.sugerir({}))) assert.equal(v, '');
+  const s = G.sugerir({ quien: 'externo', f29_dia: 'no', f29_atrasados: '3', decide: 'el' }, { nombre: 'Ana Demo' });
+  assert.match(s.situacion, /contador externo/);
+  assert.match(s.situacion, /F29 atrasados \(3\)/);
+  assert.equal(s.decide_nombre, 'Ana Demo');
+});
+test('valor de catálogo: se ofrece según plan y trabajadores', () => {
+  assert.equal(G.valorCatalogo({}), null);
+  assert.equal(G.valorCatalogo({ plan: 'pro', laboral: 'si', ntrab: '2' }), Math.round((G.PRECIOS.pro + 2 * G.PRECIOS.laboral_trab) * 100) / 100);
+});
+test('agenda nueva: recibe_hoy y comenzar llegan puestos y no pisan lo anotado', () => {
+  assert.deepEqual(G.precargaFicha({ comenzar: 'proximo_mes', recibe_hoy: 'sin_contador' }, {}), { traspaso: 'prox_mes', quien: 'nadie' });
+  assert.deepEqual(G.precargaFicha({ comenzar: 'este_mes' }, { traspaso: 'prox_mes' }), {});
+});
+test('resumen comercial: solo lo registrado y termina en el próximo paso', () => {
+  const r = G.resumen({ resultado: 'propuesta', plan: 'pro', valor_presentado_uf: 3.5, accion: 'Llamar', fecha: '2026-12-29' });
+  assert.deepEqual(r, [['Resultado', 'Propuesta presentada'], ['Plan recomendado', 'PRO'], ['Valor mensual presentado', '3,5 UF'], ['Próximo paso', 'Llamar · 29-12-2026']]);
 });
