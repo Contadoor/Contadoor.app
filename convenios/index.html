@@ -190,6 +190,8 @@ body.g-tema-noche.g-mod-conv{background:radial-gradient(46% 42% at 88% 10%,rgba(
 .g-mod-conv .g-cuotas i.okp{background:rgba(95,207,156,.16);box-shadow:inset 0 0 0 1.5px #5FCF9C}
 .g-mod-conv .g-cuotas i.venc{background:linear-gradient(90deg,#E58BA8,#F4A6BC);box-shadow:none}
 .g-mod-conv .g-cuotas i.sig{background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1.5px #FFD98A}
+.cv-ley{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin:-4px 0 14px;font-size:11.5px;color:var(--t2)}.cv-ley span{display:inline-flex;align-items:center;gap:6px}
+.cv-ley i{width:20px;height:9px;border-radius:99px;background:rgba(255,255,255,.12)}.cv-ley i.ok{background:linear-gradient(90deg,#4FCFA0,#86E8C4)}.cv-ley i.okp{background:rgba(95,207,156,.16);box-shadow:inset 0 0 0 1.5px #5FCF9C}.cv-ley i.venc{background:linear-gradient(90deg,#E58BA8,#F4A6BC)}.cv-ley i.sig{box-shadow:inset 0 0 0 1.5px #FFD98A}
 .g-mod-conv .g-cv-atr{color:#F4A6BC}
 .g-mod-conv .g-cv-fin b.int,.g-mod-conv .g-cv-saldo-cli b.int{color:var(--cv-int)}
 .g-mod-conv .badge,.g-mod-conv .cvp-chip{box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
@@ -246,6 +248,7 @@ body.g-tema-noche.g-mod-conv{background:radial-gradient(46% 42% at 88% 10%,rgba(
           <option value="completado">Completados</option>
         </select>
       </div>
+      <div class="cv-ley" aria-label="Qué significa cada raya"><b>Cada raya es una cuota:</b><span><i class="ok"></i>Pagada y contabilizada</span><span><i class="okp"></i>Pagada, falta contabilizar</span><span><i class="venc"></i>Vencida sin pago registrado</span><span><i class="sig"></i>Próxima a pagar</span><span><i></i>Futura</span></div>
       <div id="listaConvenios"></div>
     </div>
     <!-- VISTA CALENDARIO -->
