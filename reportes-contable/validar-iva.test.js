@@ -77,7 +77,7 @@ function entorno(o = {}) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'assets', 'remanente-anterior.js'), 'utf8'), ctx);
   for (const f of ['f29-formula.js', 'sii-cartapra.js', 'iva-validacion.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'pre-iva', f), 'utf8'), ctx);
   vm.runInContext(['ff', 'siiConectado', 'librosListos', 'periodoAnterior', 'normalizarRutContable', 'buildBorradorF29', 'infoRemanenteAnterior', 'remMensajeError', 'ivaMensajeError', 'validarIvaServidor', 'validarCierrePreF29', 'sbPatchReporteDetallado',
-    'guardarFilaReporteLocal', '_cf29Ctx', '_cf29Refrescar', 'pendientesValidarIva', 'validarIvaDesdeTarjeta', 'postergarIvaDesdeTarjeta', 'fechaVencimientoF29', 'fechaPostergacionIva', 'guardarPPMDesdeTarjeta', 'remanenteManualDesdeTarjeta'].map(extraer).join('\n'), ctx);
+    'guardarFilaReporteLocal', '_cf29Ctx', '_cf29Refrescar', 'pendientesValidarIva', 'validarIvaDesdeTarjeta', 'postergarIvaDesdeTarjeta', 'fechaVencimientoF29', 'fechaPostergacionIva', 'fechaYmdLocal', 'guardarPPMDesdeTarjeta', 'remanenteManualDesdeTarjeta'].map(extraer).join('\n'), ctx);
   return { ctx, peticiones, dialogos, notifs };
 }
 // La tarjeta tal como la arma calculo-f29.js con el remanente de Contable (lo que hace _cargarSiiDe)
@@ -354,4 +354,9 @@ test('Sin IVA a pagar no se ofrece postergar, y los demás bloqueos siguen vigen
   await E.ctx.validarIvaDesdeTarjeta(RUT, a, null); assert.equal(E.peticiones[0].body.p_postergar, false);
   E = entorno({ rep: { estadoContable: 'completado', listoPanelControl: true } }); a = tarjeta(E.ctx, { estadoContable: 'completado' });
   assert.equal(await E.ctx.postergarIvaDesdeTarjeta(RUT, a, null, true), false); assert.equal(E.peticiones.length, 0);
+});
+test('IVA postergado: la fecha que se muestra es la del F29 de dos meses después', () => {
+  const E = entorno({}), f = p => E.ctx.fechaYmdLocal(E.ctx.fechaPostergacionIva(p));
+  assert.deepEqual(['2026-11', '2026-12', '2027-01', '2026-10'].map(f), ['2027-02-22', '2027-03-22', '2027-04-20', '2027-01-20']);
+  assert.ok(isNaN(E.ctx.fechaPostergacionIva('').getTime()));
 });

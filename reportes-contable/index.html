@@ -202,7 +202,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--t1);display:flex;m
       <div class="cal-item"><div class="cal-dot" style="background:var(--blue)"></div><span class="cal-lbl">RRHH OK → puede iniciar:</span><span class="cal-fecha" id="cal-inicio">día 1</span></div>
       <div class="cal-item"><div class="cal-dot" style="background:var(--amber)"></div><span class="cal-lbl">Envío F29:</span><span class="cal-fecha" id="cal-f29">día 18</span></div>
       <div class="cal-item"><div class="cal-dot" style="background:var(--red)"></div><span class="cal-lbl">Vence F29:</span><span class="cal-fecha" id="cal-venc">día 20</span></div>
-      <div class="cal-item"><div class="cal-dot" style="background:var(--p)"></div><span class="cal-lbl">IVA postergado:</span><span class="cal-fecha" id="cal-iva-post">día 20 (+60 días)</span></div>
+      <div class="cal-item"><div class="cal-dot" style="background:var(--p)"></div><span class="cal-lbl">IVA postergado:</span><span class="cal-fecha" id="cal-iva-post">con el F29 de dos meses después</span></div>
       <span class="cal-hoy" id="cal-hoy-label"></span>
     </div>
     <!-- BUSCADOR DE CLIENTES (nombre, razón social, contacto o RUT) -->
@@ -2458,8 +2458,7 @@ function calcIVA(){
     ivaToggle.style.display='flex';
     document.getElementById('f-iva-postergado').value=resultado;
     var h=fechaPostergacionIva(sv('m-periodo')||_periodoActual||'');
-    if(isNaN(h.getTime())){h=new Date();h.setDate(h.getDate()+60);} // fallback solo si período es inválido
-    document.getElementById('f-iva-fecha-venc').value=h.toLocaleDateString('es-CL');
+    document.getElementById('f-iva-fecha-venc').value=isNaN(h.getTime())?'':h.toLocaleDateString('es-CL'); // período inválido: sin fecha inventada
   } else {
     document.getElementById('res-iva-det').textContent=ff(0);
     document.getElementById('res-remanente-box').style.display='block';
@@ -2549,8 +2548,10 @@ function fechaVencimientoF29(periodo){
   return new Date(y,m-1,20,12,0,0);  // día 20 del mes de declaración, mediodía (evita DST)
 }
 function fechaPostergacionIva(periodo){
+  // Vence junto con el F29 que se declara dos meses después (sáb/dom → lunes). La fecha definitiva, con feriados, la guarda el servidor.
   var base=fechaVencimientoF29(periodo);
-  base.setDate(base.getDate()+60);
+  base.setMonth(base.getMonth()+2);
+  while(base.getDay()===0||base.getDay()===6) base.setDate(base.getDate()+1);
   return base;
 }
 // Helper global: Date → 'YYYY-MM-DD' sin problemas de UTC/DST
