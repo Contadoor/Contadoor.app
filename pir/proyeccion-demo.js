@@ -350,15 +350,17 @@
   }
 
   /* ── Renta de los socios: ejemplo inventado, misma forma que renta_socios_proyeccion ── */
-  var SOC=[], SOC_BASE=[{rut:'11111111-1',nombre:'Socia Demo Uno',pct:60,retiros:36000000},{rut:'12345678-5',nombre:'Socio Demo Dos',pct:40,retiros:24000000}];
+  var SOC=[], SOC_CONF=false, SOC_AT=null, SOC_BASE=[{rut:'11111111-1',nombre:'Socia Demo Uno',pct:60,retiros:36000000},{rut:'12345678-5',nombre:'Socio Demo Dos',pct:40,retiros:24000000}];
   function sociosDemo(){
     var U=873624,T=[[0,0,0],[13.5,.04,.54],[30,.08,1.74],[50,.135,4.49],[70,.23,11.14],[90,.304,17.8],[120,.35,23.32],[310,.4,38.82]], man=SOC.some(function(x){return x.retiros!=null;}), tot=0, cre=0;
+    if(/[?&]soc=vieja/.test(location.search))return {estado:'DESACTUALIZADA'};
+    if(/[?&]soc=reparto/.test(location.search)&&!man)return {estado:'FALTA_REPARTO',retiros:60000000,huella:'demo',alertas:[],socios:SOC_BASE.map(function(b){return {rut:b.rut,nombre:b.nombre,pct:null};})};
     var L=SOC_BASE.map(function(b){
-      var e=SOC.filter(function(x){return x.rut===b.rut;})[0]||{}, r=e.retiros!=null?e.retiros:b.retiros, c=Math.round(r*12.5/87.5), co=e.credito_otras||0, ba=Math.max(r+c+(e.otras_rentas||0)+co-(e.rebajas||0),0);
-      var t=T.filter(function(x){return ba>x[0]*U||!x[0];}).pop(), g=Math.max(Math.round(ba*t[1]-t[2]*U),0), us=Math.min(g,co);tot+=r;cre+=c;
-      return {rut:b.rut,nombre:b.nombre,pct:b.pct,estado:'OK',origen:man?'ANALISTA':'CUENTA',retiros:r,incremento:c,credito:c,otras_rentas:e.otras_rentas||0,credito_otras:co,credito_otras_usado:us,
-        rebajas:e.rebajas||0,retenciones:e.retenciones||0,base:ba,factor:t[1],igc:g,saldo:g-us-c-(e.retenciones||0),completo:!!e.completo};});
-    return {estado:'OK',at:AC+1,retiros:tot,credito:cre,alertas:[],socios:L};
+      var e=SOC.filter(function(x){return x.rut===b.rut;})[0]||{}, r=e.retiros!=null?e.retiros:b.retiros, rj=e.reajuste==null?null:e.reajuste, c=Math.round((r+(rj||0))*12.5/87.5), co=e.credito_otras||0, cd=e.credito_otras_dev||0, ba=Math.max(r+(rj||0)+c+(e.otras_rentas||0)+co+cd-(e.rebajas||0),0);
+      var t=T.filter(function(x){return ba>x[0]*U||!x[0];}).pop(), g=Math.max(Math.round(ba*t[1]-t[2]*U),0), us=Math.min(g,co), ok=SOC_CONF;tot+=r;cre+=c;
+      return {rut:b.rut,nombre:b.nombre,pct:b.pct,estado:ok?'OK':'FALTA_CONFIRMAR',origen:man?'ANALISTA':'CUENTA',retiros:r,reajuste:rj,incremento:c,credito:c,otras_rentas:e.otras_rentas||0,credito_otras:co,credito_otras_dev:cd,credito_otras_usado:ok?us:null,
+        rebajas:e.rebajas||0,retenciones:e.retenciones||0,base:ok?ba:null,factor:ok?t[1]:null,igc:ok?g:null,saldo:ok?g-us-cd-c-(e.retenciones||0):null,completo:!!e.completo};});
+    return {estado:'OK',at:AC+1,retiros:tot,credito:cre,huella:'demo',confirmado:SOC_CONF,guardado_at:SOC_AT,guardado_por:SOC_AT?'Analista Demo':null,alertas:[],socios:L};
   }
 
   /* ── RPC del motor (mismas firmas que las reales) ── */
@@ -426,7 +428,7 @@
       MESES.push(rv);desactualizar(dd.caso_id,'meses_declarados');return ok({revocacion_id:rv.id,revoca_a:dd.id});
     }
     if(fn==='renta_socios_proyeccion'||fn==='renta_socios_guardar'){   // ejemplo inventado (misma forma que la base)
-      if(fn==='renta_socios_guardar')SOC=a.p_socios||SOC;
+      if(fn==='renta_socios_guardar'){SOC=a.p_socios||SOC;SOC_CONF=!!a.p_confirmado;SOC_AT=new Date().toISOString();}
       return ok(sociosDemo());
     }
     if(fn==='renta_e1_marcar'){
