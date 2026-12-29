@@ -55,13 +55,10 @@ test('conciliar: valida concepto, llama la RPC con la clave del modal y reintent
   assert.equal(Object.keys(r[0].body).length, 3, 'no manda nombre ni RUT: los toma el servidor de la cartola');
 });
 
-test('vista Conciliados: el externo se rotula y se puede desconciliar con la RPC de siempre', async () => {
-  const { ctx, el, llamadas } = montar(); await espera();
+test('vista Conciliados: el externo se rotula y se puede anular (CONC-ANULAR-1)', async () => {
+  const { ctx, el } = montar(); await espera();
   ctx.setVista('conc'); const h = el('tablaBody').innerHTML;
-  assert.match(h, /🌐 Cliente externo/); assert.match(h, /Servicio adicional · renta/); assert.match(h, /desExterno\(9\)/);
-  ctx.desExterno(9); await espera();
-  const a = llamadas.find((x) => x.url === 'rpc/concil_imputacion_manual_anular');
-  assert.deepEqual(a.body, { p_id: 9, p_motivo: 'Motivo de prueba largo' });
+  assert.match(h, /🌐 Cliente externo/); assert.match(h, /Servicio adicional · renta/); assert.match(h, /anularConc\(206\)/);
 });
 
 test('un analista sin Tesorería no ve la opción', async () => {

@@ -139,7 +139,7 @@
         var d = res[o.movimiento_id]; if (!d) return;
         (o.aplicaciones || []).forEach(function (a) {
           var ob = OB[a.obligacion_id];
-          d.partes.push({ fuente: 'op', categoria: categoriaOb(ob), concepto: etiquetaOb(ob, a.obligacion_id), monto: Number(a.monto) || 0,
+          d.partes.push({ fuente: 'op', ref: { f: 'op', id: o.id }, categoria: categoriaOb(ob), concepto: etiquetaOb(ob, a.obligacion_id), monto: Number(a.monto) || 0,
             usuario: nombreUsuario(o.creada_por_usuario_id), cuando: o.created_at, criterio: CRITERIO[o.criterio] || o.criterio || '—' });
         });
       });
@@ -147,13 +147,13 @@
         var d = res[p.movimiento_id]; if (!d) return;
         var otra = opts.nombreClientePorId ? opts.nombreClientePorId(p.cliente_id, p.movimiento_id) : '';
         (p.aplicaciones_norm || []).forEach(function (a) {
-          d.partes.push({ fuente: 'cob', categoria: 'servicios', concepto: etiquetaDoc(DOC[a.documento_id], a.documento_id), monto: Number(a.monto) || 0,
+          d.partes.push({ fuente: 'cob', ref: { f: 'cob', id: p.id }, categoria: 'servicios', concepto: etiquetaDoc(DOC[a.documento_id], a.documento_id), monto: Number(a.monto) || 0,
             usuario: nombreUsuario(p.registrado_por), cuando: p.registrado_at, criterio: 'Factura de Cobranza', otraEmpresa: otra || '' });
         });
       });
       (mans || []).forEach(function (x) {
         var d = res[x.movimiento_id]; if (!d) return;
-        d.partes.push({ fuente: 'man', categoria: x.externo ? 'extras' : categoriaManual(x.concepto), concepto: (x.externo ? 'Cliente externo · ' + (x.externo_nombre || '') + ' · ' : '') + humanizar(x.concepto), original: x.concepto,
+        d.partes.push({ fuente: 'man', ref: { f: 'man', id: x.id }, categoria: x.externo ? 'extras' : categoriaManual(x.concepto), concepto: (x.externo ? 'Cliente externo · ' + (x.externo_nombre || '') + ' · ' : '') + humanizar(x.concepto), original: x.concepto,
           monto: Number(x.monto) || 0, usuario: nombreUsuario(x.creada_por_usuario_id), cuando: x.created_at, criterio: x.externo ? 'Cliente externo' : 'Imputación manual' });
       });
       Object.keys(res).forEach(function (k) {
@@ -178,7 +178,8 @@
     return { k: 'falta', txt: 'Faltan ' + pesos(-dif) + ': se aplicó más de lo recibido' };
   }
 
-  /** HTML del detalle (todo dato escapado). opts.cliente = nombre del cliente a mostrar. */
+  /** HTML del detalle (todo dato escapado). opts.cliente = nombre del cliente a mostrar.
+   *  opts.accion(parte) → HTML opcional al final de la fila (CONC-ANULAR-1: botón «Anular» en Conciliación; la ficha no lo pasa). */
   function html(m, d, opts) {
     estilos(); opts = opts || {};
     if (!d) return '<div class="cd-caja"><div class="cd-cargando">Cargando el detalle…</div></div>';
@@ -190,13 +191,13 @@
       + '<div class="cd-monto"><small>Monto recibido</small>' + esc(pesos(m.monto)) + '</div></div>';
     if (!d.partes.length) h += '<div class="cd-aviso amb">Este ingreso no tiene partes aplicadas vigentes.</div>';
     else {
-      h += '<table class="cd-t"><thead><tr><th class="izq">En qué se usó</th><th class="izq">Concilió</th><th class="izq">Cuándo</th><th class="izq">Criterio</th><th>Monto</th></tr></thead><tbody>';
+      h += '<table class="cd-t"><thead><tr><th class="izq">En qué se usó</th><th class="izq">Concilió</th><th class="izq">Cuándo</th><th class="izq">Criterio</th><th>Monto</th>' + (opts.accion ? '<th></th>' : '') + '</tr></thead><tbody>';
       d.partes.forEach(function (p) {
         var c = CAT[p.categoria] || CAT.extras;
         h += '<tr><td class="izq"><span class="cd-con">' + icono(c.ic, c.c) + '<span><span' + (p.original ? ' title="' + esc(p.original) + '"' : '') + '>' + esc(p.concepto) + '</span>'
           + '<small>' + esc(c.n) + (p.otraEmpresa ? ' · factura de ' + esc(p.otraEmpresa) : '') + '</small></span></span></td>'
           + '<td class="izq">' + esc(p.usuario) + '</td><td class="izq">' + esc(fechaHora(p.cuando)) + '</td><td class="izq">' + esc(p.criterio) + '</td>'
-          + '<td class="cd-num">' + esc(pesos(p.monto)) + '</td></tr>';
+          + '<td class="cd-num">' + esc(pesos(p.monto)) + '</td>' + (opts.accion ? '<td class="cd-acc">' + opts.accion(p) + '</td>' : '') + '</tr>';
       });
       h += '</tbody></table>';
     }
@@ -220,6 +221,7 @@
       '.cd-ver{color:#46D69A;background:rgba(70,214,154,.16)}.cd-mor{color:#E39BE5;background:rgba(227,155,229,.16)}',
       '.cd-t{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.cd-t th{font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:#C9A8CC;padding:6px 8px;text-align:right;border-bottom:1px solid #4A2B50;background:transparent}',
       '.cd-t{border-collapse:separate;border-spacing:0 6px}.cd-t th{border-bottom:0!important}.cd-t td{padding:9px 10px;background:rgba(255,255,255,.045);border-top:1px solid rgba(255,255,255,.08);border-bottom:1px solid rgba(255,255,255,.04);text-align:right;vertical-align:middle}.cd-t td:nth-child(3){white-space:nowrap}.cd-t td:first-child{border-radius:12px 0 0 12px;min-width:200px;border-left:1px solid rgba(255,255,255,.06)}.cd-t td:last-child{border-radius:0 12px 12px 0;border-right:1px solid rgba(255,255,255,.06)}.cd-t tr:hover td{background:rgba(var(--c),.10)}',
+      '.cd-anu{display:inline-flex;align-items:center;padding:7px 14px;border-radius:999px;border:1px solid rgba(255,138,122,.45);background:rgba(255,138,122,.12);color:#FFB3A8;font:700 12px Inter,sans-serif;cursor:pointer;white-space:nowrap}.cd-anu:hover,.cd-anu:focus-visible{background:rgba(255,138,122,.24)}.cd-acc{width:1%}',
       '.cd-x{}.cd-t .izq{text-align:left}.cd-num{font-family:var(--mono,monospace);font-weight:700;white-space:nowrap}',
       '.cd-con{display:flex;align-items:center;gap:8px}.cd-con small{display:block;color:#C9A8CC;font-size:10.5px}',
       '.cd-pie{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;padding-top:10px;border-top:1px solid rgba(var(--c),.25)}.cd-pie b{font-variant-numeric:tabular-nums}',
