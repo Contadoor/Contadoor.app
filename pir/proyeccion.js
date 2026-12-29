@@ -125,6 +125,7 @@ var RAZON={
   GASTO_SIN_PAGO_IDENTIFICABLE:'Gasto sin pago identificable',CATEGORIA_SIN_CODIGO:'Categoría con movimiento sin partida en el F22',
   LAYOUT_SIN_ITEM_APERTURA:'El formato F22 no tiene partida para saldos de apertura',NO_DETERMINADO:'No determinado',
   POR_PAGAR_AL_CORTE:'Por pagar al corte (va al año siguiente)',ASIENTO:'Asiento',APERTURA_IVA:'IVA de la apertura en la contrapartida',MARCA:'Marca del analista',
+  ESTIMADO_POR:'Estimado porque',PRORRATA_POR_CODIGO:'Pago repartido entre partidas en proporción',FIFO_APERTURA_PRIMERO:'Lo más antiguo se paga o cobra primero',
   SIN_MESES_RESTANTES:'No quedan meses en el año',APERTURA_PAGO_INCOMPLETO:'El saldo inicial de la cuenta no aparece pagado completo'
 };
 /* ── «Por qué faltan montos» (09-12): las razones de las partidas del F22 «No disponible», agrupadas y en simple, con qué hacer.
@@ -165,6 +166,21 @@ function causasFaltan(){
   });
   return orden.map(function(c){return g[c];});
 }
+/* Partidas ESTIMADAS (28-12): el motor avisa con PARTIDA_ESTIMADA {partida, monto, motivos}. Solo presenta: no calcula nada. */
+function estimadas(){
+  return ((S.v&&S.v.corrida&&S.v.corrida.final_bloqueos)||[]).filter(function(a){return a.codigo==='PARTIDA_ESTIMADA';}).map(function(a){
+    var i=S.items.filter(function(x){return String(x.codigo)===String(a.partida);})[0];
+    return {codigo:String(a.partida),glosa:i?i.glosa:'Partida '+a.partida,monto:a.monto,motivos:[].concat(a.motivos||[])};
+  });
+}
+function esEstimada(cod){return estimadas().some(function(x){return x.codigo===String(cod);});}
+function tagEst(cod){return esEstimada(cod)?' <span class="estado ambar" title="Monto estimado: el motivo está en el Resumen">Estimado</span>':'';}
+function motivoTxt(m){var c=String(m).split(':')[0], ref=String(m).slice(c.length+1);return esc((CAUSA[c]||[RAZON[c]||c])[0])+(ref?' ('+esc(refTxt(ref))+')':'');}
+function estimadaCard(x){
+  var hacer=[];x.motivos.forEach(function(m){var d=CAUSA[String(m).split(':')[0]];if(d&&hacer.indexOf(d[1])<0)hacer.push(d[1]);});
+  return '<div class="rad revisar"><small>Estimado</small><b>'+esc(x.glosa)+': '+clp(x.monto)+'</b><p><b>Por qué:</b> '+x.motivos.map(motivoTxt).join('; ')+'.</p>'
+    +(hacer.length?'<p class="t3"><b>Para dejarlo exacto:</b> '+esc(hacer.join(' '))+'</p>':'')+'</div>';
+}
 function refTxt(ref){
   var m=/^A(\d+)$/.exec(ref); if(m){var s=S.asientos[+m[1]];return s?'asiento N° '+s.numero+' («'+s.glosa+'»'+(s.fecha?', '+fFecha(s.fecha):'')+')':'asiento '+m[1];}
   return /^\d+$/.test(ref)?'cuenta '+ref:ref;
@@ -175,8 +191,10 @@ function causaCard(x,i){
   return '<div class="rad riesgo"><span class="n">'+(i+1)+'</span><small>Falta un dato</small><b>'+esc(d[0])+'</b><p>'+esc(d[1])+'</p>'
     +(donde?'<p class="t3">'+esc(donde)+'</p>':'')+'<p class="t3">Afecta: '+esc(x.partidas.join(' · '))+'</p></div>';
 }
-function razonTxt(r){var p=String(r).split(':'), k=p[0], resto=p.slice(1).join(':');if(k!=='ASIENTO'&&k!=='MARCA'&&/^-?\d+(\.\d+)?$/.test(resto))resto=clpT(+resto);return (RAZON[k]||k)+(p.length>1?' · '+esc(resto):'');}
-var FUENTE={CAJA_DIRECTA:'Pagado o cobrado directo con caja/banco',CUENTA_SALDADA:'Cuenta saldada al corte: lo devengado quedó pagado/cobrado',
+function razonTxt(r){
+  if(/^ESTIMADO_POR:/.test(r))return RAZON.ESTIMADO_POR+': '+motivoTxt(String(r).slice(13));
+  var p=String(r).split(':'), k=p[0], resto=p.slice(1).join(':');if(k!=='ASIENTO'&&k!=='MARCA'&&/^-?\d+(\.\d+)?$/.test(resto))resto=clpT(+resto);return (RAZON[k]||k)+(p.length>1?' · '+esc(resto):'');}
+var FUENTE={ESTIMADO_POR_SALDOS:'Estimado: lo registrado en el año menos lo que sigue pendiente al corte',CAJA_DIRECTA:'Pagado o cobrado directo con caja/banco',CUENTA_SALDADA:'Cuenta saldada al corte: lo devengado quedó pagado/cobrado',
   PAGO_PARCIAL:'Pago parcial de la cuenta',DEVENGO:'Devengo del año',APERTURA:'Saldo de apertura pagado/cobrado en el año',
   RETENCION_PAGADA:'Retenciones y cotizaciones por lo pagado (M11/M12/M15)',APERTURA_DECLARADA:'Componente de la apertura pagado en el año (declarado)',
   F29_DIRECTO:'Gasto cargado directo en un F29 calzado',F29:'F29',IVA_A_COSTO:'IVA crédito pasado a costo (asiento de ajuste)',SIN_EVIDENCIA:'Sin evidencia de pago'};
@@ -186,6 +204,11 @@ var DIM={VERIFIED:'Verificada',VERIFIED_ZERO:'Verificada en cero',DECLARED_UNVER
   NOT_APPLICABLE:'No aplica',ACTUAL:'Real',FORECAST:'Proyectada',SIM:'Simulación',CERTIFIED:'Certificada',RESEARCHED:'Investigada',DRAFT:'Borrador',
   DETERMINADO:'Determinado',ESTIMADO:'Estimado',NO_DETERMINADO:'No determinado',NO_APLICA:'No aplica'};
 var ALERTA={
+  PARTIDA_ESTIMADA:['revisar','Una partida del F22 está estimada','No se pudo seguir pago por pago: se usó lo registrado en el año menos lo que sigue pendiente. El motivo está en el Resumen.'],
+  GASTO_NO_REBAJADO:['info','Hay gastos que no se rebajan','Depreciación, incobrables o gastos de representación: no rebajan la base en esta proyección.'],
+  CORRECCION_MONETARIA_EXCLUIDA:['info','La corrección monetaria no entra a la base','El régimen 14 D N°3 no aplica corrección monetaria.'],
+  FIFO_APERTURA_PRIMERO:['info','Lo pagado o cobrado rebajó primero el saldo del año anterior','Criterio: lo más antiguo se paga o cobra primero.'],
+  PRORRATA_POR_CODIGO:['info','Un pago se repartió entre varias partidas','La cuenta tiene gastos de distinto tipo y quedó con saldo: se repartió en proporción.'],
   PPM_COBERTURA_BAJA:['riesgo','Los PPM cubren menos de la mitad del impuesto','El saldo a pagar en abril será alto si no se ajusta. Evalúa PPM voluntario.'],
   RETIROS_EXCEDEN_RAI:['riesgo','Los retiros superan las utilidades tributables disponibles (RAI)','Revisa los retiros: el exceso no tiene crédito asignable en la v1.'],
   CREDITO_TOPE_SAC:['revisar','El crédito para los retiros llegó al tope del SAC','Parte de los retiros queda sin crédito por IDPC.'],
@@ -289,7 +312,7 @@ function cargarCaso(){
     return Promise.all(pr).then(function(){
       if(!vivo())throw {obsoleto:true};
       var aids=[];
-      ((cor&&cor.final_bloqueos)||[]).forEach(function(a){if(a.asiento_id)aids.push(a.asiento_id);});
+      ((cor&&cor.final_bloqueos)||[]).forEach(function(a){if(a.asiento_id)aids.push(a.asiento_id);[].concat(a.motivos||[]).forEach(function(x){var m=/:A(\d+)$/.exec(x);if(m)aids.push(+m[1]);});});
       S.marcas.forEach(function(m){aids.push(m.asiento_id);});
       Object.keys(S.T).forEach(function(k){(S.T[k].excluidos||[]).forEach(function(x){aids.push(x);});});
       Object.keys(S.O).forEach(function(k){(S.O[k].unknown_reasons||[]).forEach(function(x){var m=/:A(\d+)$/.exec(x);if(m)aids.push(+m[1]);});});   // «Por qué faltan montos»
@@ -380,9 +403,12 @@ function vResumen(){
     +'<div class="card"><div class="h"><h2>Hoy vs <span>diciembre</span></h2><small class="t2">lo real al corte y hacia dónde vamos</small></div><div class="tabla-box"><table class="cmp"><thead><tr><th></th><th class="num">Hoy ('+esc(MES3[(m||1)-1])+')</th><th class="num">Diciembre (proyectado)</th></tr></thead><tbody>'
     +filaHD('Base imponible','actual.f22.1440','forecast.f22.1440')+filaHD('Impuesto (IDPC)','actual.idpc','forecast.idpc')+filaHD('PPM','actual.ppm.imputable','forecast.ppm.imputable')+filaHD('Saldo de abril','actual.saldo_abril','forecast.saldo_abril',true)
     +'</tbody></table></div></div></div>';
-  var al=radarItems().filter(function(x){return x.nivel!=='info';}).slice(0,3), cf=causasFaltan();
+  var al=radarItems().filter(function(x){return x.nivel!=='info'&&x.a.codigo!=='PARTIDA_ESTIMADA';}).slice(0,3), cf=causasFaltan();
   if(cf.length)h+='<div class="card"><div class="h"><h2>Por qué <span>faltan montos</span></h2><small class="t2">resuélvelo en la contabilidad y vuelve a proyectar</small></div>'
     +'<div class="mrp-radar-g">'+cf.map(causaCard).join('')+'</div></div>';
+  var est=estimadas();
+  if(est.length)h+='<div class="card"><div class="h"><h2>Montos <span>estimados</span></h2><small class="t2">la proyección los usa; aquí está el motivo de cada uno</small></div>'
+    +'<p class="t2">No se pudo seguir pago por pago, así que se usó lo registrado en el año menos lo que sigue pendiente.</p><div class="mrp-radar-g">'+est.map(estimadaCard).join('')+'</div></div>';
   h+='<div class="card"><div class="h"><h2>Lo que necesita <span>tu atención</span></h2><button type="button" class="link" data-sec="radar">Ver Radar completo →</button></div>'
     +(al.length?'<div class="mrp-radar-g">'+al.map(radarCard).join('')+'</div>':'<p class="t2">No hay alertas de riesgo ni de revisión en esta corrida.</p>')+'</div>';
   h+=calidadCard();
@@ -509,7 +535,7 @@ function vProyeccion(){
     if(fa&&fa.estado_dato==='NOT_APPLICABLE'&&!tecnico())return;
     var prom=(i.tipo==='PARTIDA'&&t.base_normal!=null&&t.meses_base)?t.base_normal/t.meses_base:null;
     var ex=(t.excluidos||[]).map(function(a){var s=S.asientos[a];return '<span class="mrp-asi" title="'+esc(s?s.glosa:'')+'">N° '+esc(s?s.numero:a)+'</span>';}).join(' ');
-    h+='<tr class="'+(i.tipo!=='PARTIDA'?'tot':'')+'"><td>'+esc(i.glosa)+'</td>'+(tecnico()?'<td class="cod">'+esc(i.codigo)+'</td>':'')+'<td class="num">'+(fa&&fa.estado_dato==='NOT_APPLICABLE'?'<span class="nd">No aplica</span>':det('f22:'+i.codigo,clp(fa&&fa.monto)))+'</td><td class="num t2">'+(prom!=null?clp(prom):'—')+'</td><td class="num lila">'+(ff&&ff.estado_dato==='NOT_APPLICABLE'?'<span class="nd">No aplica</span>':det('f22:'+i.codigo,clp(ff&&ff.monto)))+'</td><td>'+(ex||'<span class="t3">—</span>')+'</td></tr>';
+    h+='<tr class="'+(i.tipo!=='PARTIDA'?'tot':'')+'"><td>'+esc(i.glosa)+tagEst(i.codigo)+'</td>'+(tecnico()?'<td class="cod">'+esc(i.codigo)+'</td>':'')+'<td class="num">'+(fa&&fa.estado_dato==='NOT_APPLICABLE'?'<span class="nd">No aplica</span>':det('f22:'+i.codigo,clp(fa&&fa.monto)))+'</td><td class="num t2">'+(prom!=null?clp(prom):'—')+'</td><td class="num lila">'+(ff&&ff.estado_dato==='NOT_APPLICABLE'?'<span class="nd">No aplica</span>':det('f22:'+i.codigo,clp(ff&&ff.monto)))+'</td><td>'+(ex||'<span class="t3">—</span>')+'</td></tr>';
   });
   h+='</tbody></table></div><p class="nota">"No disponible" nunca se asume en cero. Las partidas "No aplica" están fuera del alcance de la versión 1 del motor.</p></div>';
   var ppmA=v('actual.ppm.imputable'), ppmF=v('forecast.ppm.imputable'), np=v('actual.ppm.declarado_no_pagado');
@@ -661,6 +687,8 @@ function radarItems(){
 }
 function radarCard(x,i){
   var a=x.a, extra=[];
+  if(a.partida){var ie=S.items.filter(function(z){return String(z.codigo)===String(a.partida);})[0];extra.push(ie?ie.glosa:'Partida '+a.partida);}
+  if(a.monto!=null)extra.push(clpT(a.monto));
   if(a.asiento_id){var s=S.asientos[a.asiento_id];extra.push('Asiento N° '+(s?s.numero+' · '+s.glosa:a.asiento_id));}
   if(a.detalle&&tecnico())extra.push(a.detalle);if(a.clave)extra.push('Regla '+a.clave);if(a.meses)extra.push('Meses '+[].concat(a.meses).join(', '));if(a.cuenta)extra.push('Cuenta '+a.cuenta);
   var et={riesgo:'Riesgo',revisar:'Revisar',info:'Informativo'}[x.nivel];
@@ -687,7 +715,7 @@ function vF22(){
     var fa, ff, ka, kf;
     if(i.tipo==='REGISTRO'){var r=i.codigo.toLowerCase();ka='actual.registro.'+r+'_inicial';kf='forecast.registro.'+r+'_final';}else{ka='actual.f22.'+i.codigo;kf='forecast.f22.'+i.codigo;}
     fa=o(ka);ff=o(kf);
-    h+='<tr tabindex="0" class="clic'+(i.tipo==='TOTAL'?' tot':'')+'" data-det="'+(i.tipo==='REGISTRO'?esc(kf):'f22:'+esc(i.codigo))+'"><td class="cod">'+esc(i.codigo)+'</td><td>'+esc(i.glosa)+(i.tipo==='REGISTRO'?' <span class="t3">(inicial → final)</span>':'')+' <span class="lupa">'+ic('lupa')+'</span></td><td class="num">'+(fa&&fa.estado_dato==='NOT_APPLICABLE'?'<span class="nd">No aplica</span>':clp(fa&&fa.monto))+'</td><td class="num">'+(ff&&ff.estado_dato==='NOT_APPLICABLE'?'<span class="nd">No aplica</span>':clp(ff&&ff.monto))+'</td><td>'+chip(ff)+'</td><td class="t2">'+esc(EVID[(fa||{}).evidence_level]||'—')+'</td></tr>';
+    h+='<tr tabindex="0" class="clic'+(i.tipo==='TOTAL'?' tot':'')+'" data-det="'+(i.tipo==='REGISTRO'?esc(kf):'f22:'+esc(i.codigo))+'"><td class="cod">'+esc(i.codigo)+'</td><td>'+esc(i.glosa)+(i.tipo==='REGISTRO'?' <span class="t3">(inicial → final)</span>':tagEst(i.codigo))+' <span class="lupa">'+ic('lupa')+'</span></td><td class="num">'+(fa&&fa.estado_dato==='NOT_APPLICABLE'?'<span class="nd">No aplica</span>':clp(fa&&fa.monto))+'</td><td class="num">'+(ff&&ff.estado_dato==='NOT_APPLICABLE'?'<span class="nd">No aplica</span>':clp(ff&&ff.monto))+'</td><td>'+chip(ff)+'</td><td class="t2">'+esc(EVID[(fa||{}).evidence_level]||'—')+'</td></tr>';
   });
   h+='<tr class="grupo"><td colspan="6">Impuesto y pagos provisionales</td></tr>'
     +[['IDPC','Impuesto de primera categoría','actual.idpc','forecast.idpc'],['PPM','Pagos provisionales mensuales imputables','actual.ppm.imputable','forecast.ppm.imputable'],['SALDO','Saldo de abril (IDPC − PPM)','actual.saldo_abril','forecast.saldo_abril']]

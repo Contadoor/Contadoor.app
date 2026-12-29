@@ -217,7 +217,9 @@
       var fd = oblig[0].fuente, fb = oblig[1].fuente, dd = fd && String(fd.cargado_at || '').slice(0, 10), db = fb && String(fb.cargado_at || '').slice(0, 10);
       if (dd && db && dd !== db) p3.detalle.push('El ' + (dd > db ? 'Libro Diario' : 'Balance') + ' se subió el ' + fecha(dd > db ? dd : db) + ' y el ' + (dd > db ? 'Balance' : 'Libro Diario') + ' el ' + fecha(dd > db ? db : dd) + ': si estás actualizando el mes, reemplaza también el ' + (dd > db ? 'Balance' : 'Libro Diario') + ' con el mismo corte.');
     }
-    else if (apc.estado === 'A0' || !apc.estado) { p3.estado = 'problema'; p3.detalle.push(tiene(bl, 'APERTURA_AMBIGUA') ? 'El Diario tiene más de un asiento de apertura: hay que dejar uno solo.' : 'El Diario no trae el asiento de apertura del año.'); }
+    else if (tiene(bl, 'APERTURA_AMBIGUA')) { p3.estado = 'problema'; p3.detalle.push('El Diario tiene más de un asiento de apertura: hay que dejar uno solo.'); }
+    // 28-12-2026: sin asiento de apertura el motor calcula igual (solo con lo del año): se avisa, no se bloquea.
+    else if (apc.estado === 'A0' || !apc.estado) { p3.estado = 'revisar'; p3.detalle.push('El Diario no trae un asiento de apertura reconocible: se puede proyectar, pero los cobros y pagos de saldos del año anterior pueden quedar mal clasificados.'); }
     else {
       p3.estado = apc.estado === 'A2' ? 'listo' : 'revisar';
       p3.detalle.push('El Diario y el Balance cuadran.');
@@ -318,6 +320,12 @@
   };
 
   // Fin de mes de cada mes cubierto (1..mesHasta) del año comercial → opciones del corte.
+  // Corte anterior al último mes cargado: avisa cuántos meses de contabilidad quedan fuera del dato real (null = usa todo).
+  function avisoCorte(corte, ops) {
+    var i = (ops || []).indexOf(corte), n = ops && ops.length ? ops.length - 1 - i : 0;
+    if (i < 0 || n <= 0) return null;
+    return 'Hay contabilidad cargada hasta el ' + fecha(ops[ops.length - 1]) + '. Con esta fecha ' + (n === 1 ? 'queda fuera 1 mes' : 'quedan fuera ' + n + ' meses') + ' y se reemplaza' + (n === 1 ? '' : 'n') + ' por un promedio.';
+  }
   function cortes(ac, mesHasta) {
     var out = [];
     for (var m = 1; m <= Math.min(12, Math.max(0, mesHasta || 0)); m++) {
@@ -358,7 +366,7 @@
     return 'No se pudo completar la acción. ' + m.replace(/^[A-Z_]+:\s*/, '').slice(0, 220);
   }
 
-  var api = { AC_DEFECTO: AC_DEFECTO, REGIMENES: REGIMENES, ARCHIVOS: ARCHIVOS, pasos: pasos, pasoActivo: pasoActivo, pasoInicial: pasoInicial, confirmableEnBloque: confirmableEnBloque, motivoObligatorio: motivoObligatorio, sugerirCategoria: sugerirCategoria, motivoRequerido: motivoRequerido, motivoAutomatico: motivoAutomatico, puedeReglaGeneral: puedeReglaGeneral, textoBloqueo: textoBloqueo, ETIQUETA_ESTADO: ETIQUETA_ESTADO,
+  var api = { avisoCorte: avisoCorte, AC_DEFECTO: AC_DEFECTO, REGIMENES: REGIMENES, ARCHIVOS: ARCHIVOS, pasos: pasos, pasoActivo: pasoActivo, pasoInicial: pasoInicial, confirmableEnBloque: confirmableEnBloque, motivoObligatorio: motivoObligatorio, sugerirCategoria: sugerirCategoria, motivoRequerido: motivoRequerido, motivoAutomatico: motivoAutomatico, puedeReglaGeneral: puedeReglaGeneral, textoBloqueo: textoBloqueo, ETIQUETA_ESTADO: ETIQUETA_ESTADO,
               archivoVigente: archivoVigente, esF22Sii: esF22Sii, debeTraerF22Sii: debeTraerF22Sii, puedeConfirmarEnUnClic: puedeConfirmarEnUnClic, itemsParaDeclarar: itemsParaDeclarar, textoSii: textoSii, motivoUnClic: motivoUnClic, estadoArchivo: estadoArchivo, periodoDeFuente: periodoDeFuente, cortes: cortes, fecha: fecha, rutaFuente: rutaFuente, mensajeError: mensajeError };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   raiz.ProyectarLogica = api;

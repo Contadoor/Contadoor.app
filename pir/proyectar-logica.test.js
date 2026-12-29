@@ -54,7 +54,9 @@ test('contabilidad: Diario y Balance procesados + conciliación CUADRA + A3 → 
   assert.equal(L.pasos({ ...d, entrada: ent({ evaluacion: 'CUADRA', cuentas: 40 }, 'A2') })[2].estado, 'listo');
   assert.equal(L.pasos({ ...d, entrada: ent({ evaluacion: 'CON_DIFERENCIAS', diferencias: 3 }, 'A2') })[2].estado, 'problema');
   assert.equal(L.pasos({ ...d, entrada: ent(null, 'A2') })[2].estado, 'en_curso');
-  assert.equal(L.pasos({ ...d, entrada: ent({ evaluacion: 'CUADRA' }, 'A0') })[2].estado, 'problema');
+  assert.equal(L.pasos({ ...d, entrada: ent({ evaluacion: 'CUADRA' }, 'A0') })[2].estado, 'revisar');
+  const amb = ent({ evaluacion: 'CUADRA' }, 'A0'); amb.bloqueos_final = ['APERTURA_AMBIGUA'];
+  assert.equal(L.pasos({ ...d, entrada: amb })[2].estado, 'problema');
 });
 
 test('Balance del año anterior se distingue por período; corrida con error es problema', () => {
@@ -74,11 +76,14 @@ test('mapeo: propuestas por confirmar → revisar (deja proyectar); sin snapshot
   const entrada = { efectivo: { conciliaciones: { diario_balance: { evaluacion: 'CUADRA' } }, apertura_contable: { estado: 'A2' } }, bloqueos_final: [] };
   const d = { yo: YO, cliente: CLI, rc: RC, caso: CASO, fuentes, corridas, lecturas: [], entrada };
   const snap = { id: 9, cuentas_usadas: 3, cuentas_mapeadas: 2 };
-  const res = [{ cuenta_codigo: 'a', estado: 'RESOLVED' }, { cuenta_codigo: 'b', estado: 'INFERRED', saldo: 5 }, { cuenta_codigo: 'c', estado: 'UNKNOWN', saldo: 1 }];
+  const res = [{ cuenta_codigo: 'a', estado: 'RESOLVED' }, { cuenta_codigo: 'b', estado: 'INFERRED', saldo: 5 }, { cuenta_codigo: 'c', estado: 'UNKNOWN', saldo: 0 }];
   let P = L.pasos({ ...d, snapshot: snap, resultados: res });
   assert.equal(P[3].estado, 'revisar');
   assert.equal(P[3].porConfirmar[0].cuenta_codigo, 'c');   // sin clasificar primero
   assert.equal(P[4].listoParaCorrer, true);
+  // 02-12-2026: sin clasificar CON saldo → bloquea el paso 5
+  P = L.pasos({ ...d, snapshot: snap, resultados: [{ cuenta_codigo: 'c', estado: 'UNKNOWN', saldo: 1 }] });
+  assert.equal(P[3].estado, 'problema'); assert.equal(P[4].estado, 'bloqueado');
   P = L.pasos({ ...d, snapshot: null });
   assert.equal(P[3].estado, 'pendiente');
   assert.equal(P[4].estado, 'bloqueado');
@@ -93,6 +98,14 @@ test('proyección PRELIMINAR completada → revisar; FINAL → listo', () => {
   const d = { yo: YO, cliente: CLI, rc: RC, caso: CASO, fuentes, corridas, lecturas: [], entrada, snapshot: { id: 1, cuentas_usadas: 1 }, resultados: [{ estado: 'RESOLVED' }] };
   assert.equal(L.pasos({ ...d, motor: { estado: 'COMPLETED', resultado_estado: 'PRELIMINARY', cutoff_date: '2026-09-30' } })[4].estado, 'revisar');
   assert.equal(L.pasos({ ...d, motor: { estado: 'COMPLETED', resultado_estado: 'FINAL', cutoff_date: '2026-09-30' } })[4].estado, 'listo');
+});
+
+test('aviso de corte: solo si quedan meses cargados fuera', () => {
+  const o = L.cortes(2026, 11);
+  assert.equal(L.avisoCorte('2026-11-30', o), null);
+  assert.match(L.avisoCorte('2026-10-31', o), /queda fuera 1 mes y se reemplaza por/);
+  assert.match(L.avisoCorte('2026-01-31', o), /quedan fuera 10 meses y se reemplazan por/);
+  assert.equal(L.avisoCorte(null, []), null);
 });
 
 test('textos de bloqueos y cortes', () => {

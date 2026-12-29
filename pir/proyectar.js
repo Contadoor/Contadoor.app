@@ -307,6 +307,7 @@ var CUERPO={
       +(ops.length?ops.map(function(o){return '<option value="'+o+'"'+(o===S.corte?' selected':'')+'>'+L.fecha(o)+' ('+MESES[+o.slice(5,7)-1]+')</option>';}).join(''):'<option value="">Sin meses cubiertos</option>')+'</select></label>'
       +'<div class="pry-sup"><span>Proyección al cierre de diciembre</span>'+(p.supuesto?'<p>'+I('check','ic-ver')+'Supuesto activo v'+p.supuesto.version+' · lineal'+(p.supuesto.parameters&&p.supuesto.parameters.sim_retiros_adicionales?' con retiros simulados':'')+'</p>'
         :'<label class="mrc-check"><input type="checkbox" id="prySup" checked> Proyectar los meses que faltan con el promedio del año (supuesto estándar)</label>')+'</div></div>'
+      +'<div id="pryCorteAviso">'+corteAviso(ops)+'</div>'
       +'<div class="mrp-acciones"><button type="button" class="btn pry-go" data-act="proyectar"'+(S.ocupado||!ops.length?' disabled':'')+'>'+(ocup('proy','Calculando la proyección…')||I('rayo')+(m&&m.estado==='COMPLETED'?'Volver a ejecutar la proyección':'Ejecutar proyección'))+'</button></div>'
       +'<p class="nota">Si nada cambió desde la última corrida, el motor la reutiliza. El resultado es PRELIMINAR mientras haya pendientes para FINAL (no reemplaza la declaración de renta).</p></div>';
     return h;
@@ -583,7 +584,8 @@ document.addEventListener('click',function(e){
   else if(act==='proyectar')accProyectar();
 });
 document.addEventListener('input',function(e){if(e.target.id==='pryBuscar'){S.q=e.target.value;var pos=e.target.selectionStart;render();var b=$('pryBuscar');if(b){b.focus();try{b.setSelectionRange(pos,pos);}catch(x){}}}});
-document.addEventListener('change',function(e){if(e.target.id==='pryCorte')S.corte=e.target.value;});
+document.addEventListener('change',function(e){if(e.target.id!=='pryCorte')return;S.corte=e.target.value;var a=document.getElementById('pryCorteAviso');if(a)a.innerHTML=corteAviso(L.cortes(S.caso.anio_comercial,S.mesHasta||0));});
+function corteAviso(ops){var t=L.avisoCorte(S.corte,ops);return t?'<div class="aviso ambar">'+I('alerta','ic-amb')+'<span>'+esc(t)+'</span></div>':'';}
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('mrModal').hidden)cerrarModal();});
 window.addEventListener('popstate',function(){URLP=new URLSearchParams(location.search);var c=+URLP.get('cliente');if(c)elegirCliente(c,true);else{S.cliente=null;S.d=null;S.P=null;render();}});
 window.addEventListener('beforeunload',function(e){if(S.ocupado){e.preventDefault();e.returnValue='';}});

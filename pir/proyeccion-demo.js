@@ -288,7 +288,8 @@
   function alertas(caso){
     var a=[{codigo:'RESULTADO_PRELIMINAR',detalle:'e1-1 nunca entrega FINAL'},{codigo:'MOTOR_LOGICA_NO_CERTIFICADA',detalle:'reglas de cálculo M1–M15 sin certificación del Master'},
       {codigo:'LAYOUT_NO_CERTIFICADO',detalle:'códigos provisionales'},
-      {codigo:'UF_CIERRE_ESTIMADA',periodo:'2026-09'}];
+      {codigo:'UF_CIERRE_ESTIMADA',periodo:'2026-09'},
+      {codigo:'PARTIDA_ESTIMADA',partida:'1409',monto:18450000,motivos:['PAGO_SIN_CAJA:210101','F29_SIN_CALCE:A7741']}];
     var st=ST[caso];if(!st.factor||st.cob<0.5)a.push({codigo:'PPM_COBERTURA_BAJA',detalle:'cobertura bajo 50 % del IDPC proyectado'});
     if(!APERTURAS.some(function(x){return x.caso_id===caso&&x.estado==='OPENING_VERIFIED';}))a.push({codigo:'APERTURA_TRIBUTARIA_NO_VERIFICADA'});
     MARCAS.forEach(function(m){if(m.caso_id!==caso)return;if(m.tipo==='ANORMAL'||m.tipo==='NO_RECURRENTE'){var ult=MARCAS.filter(function(x){return x.asiento_id===m.asiento_id&&x.tipo===m.tipo;}).pop();
