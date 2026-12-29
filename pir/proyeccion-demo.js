@@ -349,6 +349,18 @@
     return falla(err('PGRST205','DEMO: tabla no simulada '+t,404));
   }
 
+  /* ── Renta de los socios: ejemplo inventado, misma forma que renta_socios_proyeccion ── */
+  var SOC=[], SOC_BASE=[{rut:'11111111-1',nombre:'Socia Demo Uno',pct:60,retiros:36000000},{rut:'12345678-5',nombre:'Socio Demo Dos',pct:40,retiros:24000000}];
+  function sociosDemo(){
+    var U=873624,T=[[0,0,0],[13.5,.04,.54],[30,.08,1.74],[50,.135,4.49],[70,.23,11.14],[90,.304,17.8],[120,.35,23.32],[310,.4,38.82]], man=SOC.some(function(x){return x.retiros!=null;}), tot=0, cre=0;
+    var L=SOC_BASE.map(function(b){
+      var e=SOC.filter(function(x){return x.rut===b.rut;})[0]||{}, r=e.retiros!=null?e.retiros:b.retiros, c=Math.round(r*12.5/87.5), co=e.credito_otras||0, ba=Math.max(r+c+(e.otras_rentas||0)+co-(e.rebajas||0),0);
+      var t=T.filter(function(x){return ba>x[0]*U||!x[0];}).pop(), g=Math.max(Math.round(ba*t[1]-t[2]*U),0), us=Math.min(g,co);tot+=r;cre+=c;
+      return {rut:b.rut,nombre:b.nombre,pct:b.pct,estado:'OK',origen:man?'ANALISTA':'CUENTA',retiros:r,incremento:c,credito:c,otras_rentas:e.otras_rentas||0,credito_otras:co,credito_otras_usado:us,
+        rebajas:e.rebajas||0,retenciones:e.retenciones||0,base:ba,factor:t[1],igc:g,saldo:g-us-c-(e.retenciones||0),completo:!!e.completo};});
+    return {estado:'OK',at:AC+1,retiros:tot,credito:cre,alertas:[],socios:L};
+  }
+
   /* ── RPC del motor (mismas firmas que las reales) ── */
   function rpc(fn,a){
     a=a||{};
@@ -414,8 +426,8 @@
       MESES.push(rv);desactualizar(dd.caso_id,'meses_declarados');return ok({revocacion_id:rv.id,revoca_a:dd.id});
     }
     if(fn==='renta_socios_proyeccion'||fn==='renta_socios_guardar'){   // ejemplo inventado (misma forma que la base)
-      if(fn==='renta_socios_guardar')SOC=(arg&&arg.p_socios)||SOC;
-      return SOCIOS_DEMO(SOC);
+      if(fn==='renta_socios_guardar')SOC=a.p_socios||SOC;
+      return ok(sociosDemo());
     }
     if(fn==='renta_e1_marcar'){
       if(!casoDe(a.p_caso_id))return falla(err('42501','RENTA_SIN_PERMISO: no autorizado para este caso',403));
