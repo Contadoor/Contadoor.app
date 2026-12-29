@@ -413,6 +413,10 @@
       var rv={id:nid(),caso_id:dd.caso_id,cliente_id:dd.cliente_id,mes:dd.mes,tipo:'REVOCA',revoca_a:dd.id,motivo:String(a.p_motivo).trim(),autor:YO.id,creado_at:ahora()};
       MESES.push(rv);desactualizar(dd.caso_id,'meses_declarados');return ok({revocacion_id:rv.id,revoca_a:dd.id});
     }
+    if(fn==='renta_socios_proyeccion'||fn==='renta_socios_guardar'){   // ejemplo inventado (misma forma que la base)
+      if(fn==='renta_socios_guardar')SOC=(arg&&arg.p_socios)||SOC;
+      return SOCIOS_DEMO(SOC);
+    }
     if(fn==='renta_e1_marcar'){
       if(!casoDe(a.p_caso_id))return falla(err('42501','RENTA_SIN_PERMISO: no autorizado para este caso',403));
       if(!motivoOk(a.p_motivo))return falla(err('22023','Una marca exige un motivo'));

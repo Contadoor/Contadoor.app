@@ -470,3 +470,10 @@ body.g-mod-mrp .mrp-doc-bar .g-btn:not(.pri){background:transparent;border-color
 @media print{body.g-mod-mrp .ej-liq tr,body.g-mod-mrp .ej-liq-e14{break-inside:avoid}}
 /* Con la liquidación, la hoja ejecutiva ocupa 2 páginas: corte limpio antes de "Opciones para conversar" */
 @media print{body.g-mod-mrp .ej-hoja h2.ej-salto{break-before:page;page-break-before:always;margin-top:0}}
+/* Renta de los socios: formulario simple */
+.g-mod-mrp .soc-f{border:1px solid var(--borde);border-radius:14px;padding:12px 14px;margin:10px 0;display:grid;gap:8px}
+.g-mod-mrp .soc-f label{display:grid;grid-template-columns:1fr 160px;gap:10px;align-items:center;font-size:12.5px;color:var(--t2)}
+.g-mod-mrp .soc-f input:not([type=checkbox]){min-height:40px;padding:6px 12px;font:500 16px var(--txt);width:100%;text-align:right}
+.g-mod-mrp .soc-f .ck{grid-template-columns:auto 1fr}
+.g-mod-mrp #mrSocios th small{font-weight:500;letter-spacing:0;text-transform:none}
+@media (max-width:560px){.g-mod-mrp .soc-f label:not(.ck){grid-template-columns:1fr}}

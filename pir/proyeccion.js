@@ -294,7 +294,7 @@ function iniciar(){
   }).catch(function(e){S.cargando=false;S.error=e;render();});
 }
 function cargarCaso(){
-  S.cargando=true;S.error=null;S.v=null;S.O={};S.T={};render();
+  S.cargando=true;S.error=null;S.v=null;S.O={};S.T={};S.soc=null;render();
   var id=S.caso.id, tok=S.tokCaso=(S.tokCaso||0)+1, vivo=function(){return tok===S.tokCaso&&S.vista==='caso';};
   return API.rpc('renta_e1_proyeccion_vigente',{p_caso_id:id}).then(function(vg){
     if(!vivo()||!S.caso||S.caso.id!==id)throw {obsoleto:true};
@@ -306,6 +306,8 @@ function cargarCaso(){
       if(cor.layout&&cor.layout.id)pr.push(API.get('renta_f22_layout_items?select=codigo,glosa,recuadro,orden,signo,tipo,regla_calculo,rol_motor,formula&layout_id=eq.'+cor.layout.id+'&order=orden.asc')
         .then(function(it){if(!vivo())return;S.items=it||[];S.IT={};S.items.forEach(function(i){S.IT[i.codigo]=i;});}));
     }
+    // Renta de los socios (14 D N°3). Si la base aún no la tiene o falla, la tarjeta no se muestra: nunca se inventan montos.
+    if(cor&&S.caso.regimen==='14D3')pr.push(API.rpc('renta_socios_proyeccion',{p_caso_id:id}).then(function(r){if(vivo())S.soc=r||null;},function(e){if(vivo())S.soc=textoError(e)==='MOTOR_NO_INSTALADO'?null:{estado:'ERROR'};}));
     pr.push(API.get('renta_meses_declarados?select=id,mes,tipo,revoca_a,motivo,creado_at&caso_id=eq.'+id+'&order=id.asc').then(function(r){if(vivo())S.meses=r||[];}));
     pr.push(API.get('renta_e1_marcas?select=id,asiento_id,cuenta_codigo,tipo,accion,monto,componente,motivo,creado_at&caso_id=eq.'+id+'&order=id.asc').then(function(r){if(vivo())S.marcas=r||[];}));
     pr.push(API.get('renta_supuestos_forecast?select=id,version,forecast_method,parameters,motivo,estado,creado_at,activado_at&caso_id=eq.'+id+'&order=version.desc').then(function(r){if(vivo())S.sups=r||[];}));
@@ -396,6 +398,7 @@ function vResumen(){
     +'<div class="kpi acc-PPM"><small>PPM del año</small>'+det('forecast.ppm.imputable','<b>'+clp(ppmF)+'</b>')+'<p>Pagado al corte '+clpT(v('actual.ppm.imputable'))+'</p></div>'
     +'<div class="kpi acc-'+(niv==='rojo'?'PER':niv==='ambar'?'RAI':'REX')+'"><small>Cobertura</small><b class="t-'+(niv==='gris'?'gris':niv)+'">'+pctTxt(cob)+'</b><p>'+esc(SEMAFORO[prioCob(cob)==='gris'?'nd':prioCob(cob)][1])+' · del impuesto cubierto con PPM</p></div></div>';
   h+=cardLiquidacion();
+  h+=cardSocios();
   h+='<div class="mrp-g2"><div class="card"><div class="h"><h2>¿Cuánto de tu impuesto <span>está cubierto?</span></h2><span class="estado preliminar">Preliminar</span></div>'
     +'<div class="cl"><span>Impuesto proyectado</span><b>'+clp(idF)+'</b></div><div class="cl"><span>PPM del año</span><b>'+clp(ppmF)+'</b></div>'
     +barraCob(cob,sal,true)
@@ -478,6 +481,57 @@ function notaCuadre(aj,fuente){
   return aj===null?'<p class="nota">'+I('info','ic-amb')+' No se puede verificar el cuadre: falta un dato del motor (se muestra como "No disponible", nunca como $0).</p>'
     :aj===0?'<p class="nota liq-ok">'+I('check','ic-ver')+' Cuadra exactamente con '+fuente+' calculado por el motor.</p>'
     :'<p class="nota t-ambar">'+I('alerta','ic-amb')+' Las filas no suman exactamente '+fuente+' del motor: la diferencia ('+clpT(aj)+') se muestra como "Ajustes del motor".</p>';
+}
+/* ── Renta de los socios (14 D N°3): todo viene calculado de renta_socios_proyeccion; aquí solo se ordena ── */
+var SOC_EST={SIN_SOCIOS:'No hay socios en la ficha del SII. Actualiza los datos del SII del cliente.',FALTA_REPARTO:'Los retiros están en una sola cuenta y la ficha del SII no trae los porcentajes: falta saber cuánto retiró cada socio.',
+  NO_CUADRA:'Los retiros por cuenta no cuadran con la proyección. Recalcula la proyección.',RETIRO_NEGATIVO:'Una cuenta de retiro quedó con saldo a favor de la empresa: revisa ese asiento.',
+  SIN_RETIROS_DETERMINADOS:'La proyección no pudo determinar los retiros del año.',SIN_ESCALA:'Falta activar la escala del Global Complementario de este año.',ERROR:'No se pudo calcular la renta de los socios. Vuelve a cargar la página.'};
+var SOC_ORI={CUENTA:'según su cuenta de retiro',SOCIO_UNICO:'único socio',PORCENTAJE:'repartido según su % en el SII',ANALISTA:'indicado por el analista'};
+function cardSocios(){
+  var d=S.soc;if(!d||d.estado==='SIN_PROYECCION'||d.estado==='NO_APLICA')return '';
+  var cab='<div class="card acc-RAI" id="mrSocios"><div class="h"><h2>Renta de los <span>socios</span></h2>', L=d.socios||[];
+  if(d.estado!=='OK')return cab+'</div><p class="t2">'+esc(SOC_EST[d.estado]||'No se pudo calcular la renta de los socios.')+'</p></div>';
+  var con=L.filter(function(x){return x.estado==='OK';}), todo=con.length&&con.every(function(x){return x.completo;});
+  cab+='<span class="estado '+(todo?'lila':'preliminar')+'">'+(todo?'Con sus otras rentas':'Solo esta empresa')+'</span></div>';
+  var hay=function(k){return L.some(function(x){return x[k];});};
+  var fila=function(op,txt,k,cls,f){return '<tr'+(cls?' class="'+cls+'"':'')+'><td>'+(op?op+' ':'')+txt+'</td>'+L.map(function(x){return '<td class="num">'+(f?f(x):x[k]==null?'—':clp(x[k]))+'</td>';}).join('')+'</tr>';};
+  var h=cab+'<div class="tabla-box"><table class="cmp"><thead><tr><th></th>'+L.map(function(x){return '<th class="num">'+esc(x.nombre||x.rut)+(x.pct!=null?'<br><small>'+String(x.pct).replace('.',',')+' %</small>':'')+'</th>';}).join('')+'</tr></thead><tbody>'
+    +fila('','Retiros del año','retiros')+fila('+','Incremento por el impuesto que pagó la empresa','incremento')
+    +(hay('otras_rentas')?fila('+','Otras rentas','otras_rentas'):'')+(hay('credito_otras')?fila('+','Incremento por crédito de otras empresas','credito_otras'):'')+(hay('rebajas')?fila('−','Rebajas','rebajas'):'')
+    +fila('=','<b>Renta personal</b>','base','tot')
+    +fila('','Global Complementario','igc','',function(x){return x.igc==null?'—':clp(x.igc)+(x.factor?'<br><small class="t3">tramo '+String(Math.round(x.factor*1000)/10).replace('.',',')+' %</small>':'');})
+    +fila('−','Crédito por el impuesto que pagó la empresa','credito')
+    +(hay('credito_otras_usado')?fila('−','Crédito de otras empresas','credito_otras_usado'):'')+(hay('retenciones')?fila('−','Impuesto ya retenido o pagado','retenciones'):'')
+    +fila('=','<b>En abril</b>','saldo','total-rli',function(x){return x.estado==='EMPRESA'?'<small>Es empresa: no paga Global</small>':x.saldo==null?'—':x.saldo<0?'<span class="t-verde">Devolución '+clp(-x.saldo)+'</span>':x.saldo?'Pagar '+clp(x.saldo):clp(0);})
+    +'</tbody></table></div>';
+  var av=d.alertas||[], ori=[];L.forEach(function(x){if(x.origen&&ori.indexOf(x.origen)<0)ori.push(x.origen);});
+  if(av.indexOf('RETIROS_CAMBIARON')>=0)h+='<div class="aviso ambar">'+I('alerta','ic-amb')+'<span>Los retiros de la contabilidad cambiaron desde que se repartieron a mano: se volvió a usar la contabilidad.</span></div>';
+  if(av.indexOf('REPARTO_POR_PORCENTAJE')>=0)h+='<div class="aviso ambar">'+I('info','ic-amb')+'<span>La cuenta de retiros no dice de qué socio es: se repartió según el porcentaje del SII. Si retiraron otros montos, corrígelo.</span></div>';
+  h+='<p class="nota">'+(d.retiros?'Retiros: '+ori.map(function(o){return SOC_ORI[o]||'';}).filter(Boolean).join(' · ')+'. ':'<b>La contabilidad no muestra retiros este año:</b> por esta empresa los socios no suman renta. ')
+    +(todo?'':'Faltan sueldos, honorarios y otras rentas personales: agrégalas para afinar. ')+'Sin reajuste por IPC; supone socios con residencia en Chile.</p>'
+    +(puedeOperar()?'<button type="button" class="btn sec" data-act="socios">'+I('plus','ic-ver')+' Agregar otras rentas</button>':'');
+  return h+'</div>';
+}
+var SOC_CAMPOS=[['retiros','Retiros de esta empresa'],['otras_rentas','Otras rentas (sueldos, honorarios, retiros de otras empresas)'],['credito_otras','Crédito por retiros de otras empresas (el incremento se suma solo)'],
+  ['rebajas','Rebajas (intereses hipotecarios, APV)'],['retenciones','Impuesto ya retenido o pagado']];
+function accSocios(){
+  var d=S.soc, L=(d&&d.socios||[]).filter(function(x){return x.estado!=='EMPRESA'||x.retiros;}), uno=L.length<2;if(!L.length)return;
+  modal({t:'Otras rentas de los socios',ok:'Guardar',sinMotivo:true,
+    b:'<p>Llena solo lo que sepas, en pesos. Lo vacío cuenta como $0.'+(uno?'':' Los retiros deben sumar <b>'+clpT(d.retiros)+'</b>.')+'</p>'+L.map(function(x,i){
+      return '<div class="soc-f"><b>'+esc(x.nombre||x.rut)+'</b>'+SOC_CAMPOS.filter(function(c){return c[0]!=='retiros'||(!uno&&d.retiros);}).map(function(c){
+        return '<label><span>'+c[1]+'</span><input inputmode="numeric" data-soc="'+i+'" data-k="'+c[0]+'" value="'+(x[c[0]]?Number(x[c[0]]).toLocaleString('es-CL'):'')+'" placeholder="0"></label>';}).join('')
+        +'<label class="ck"><input type="checkbox" data-soc="'+i+'" data-k="completo"'+(x.completo?' checked':'')+'><span>Están todas sus rentas del año</span></label></div>';}).join(''),
+    cb:function(){
+      var out=L.map(function(x){return {rut:x.rut};}), mal=null, suma=0, cambio=L.some(function(x){return x.origen==='ANALISTA';});
+      [].forEach.call($('mrModalCuerpo').querySelectorAll('[data-soc]'),function(el){
+        var i=+el.getAttribute('data-soc'),k=el.getAttribute('data-k');
+        if(k==='completo'){out[i].completo=el.checked;return;}
+        var t=el.value.replace(/[$.\s]/g,'');if(t&&!/^\d{1,13}$/.test(t)){mal=mal||'Escribe los montos en pesos, sin decimales ni signos.';return;}
+        out[i][k]=+(t||0);if(k==='retiros'){suma+=out[i][k];if(out[i][k]!==Number(L[i].retiros))cambio=true;}});
+      if(!cambio)out.forEach(function(o){delete o.retiros;});
+      else if(!mal&&suma!==Number(d.retiros))mal='Los retiros suman '+clpT(suma)+' y deben sumar '+clpT(d.retiros)+'.';
+      if(mal){$('mrMerr').textContent=mal;return false;}
+      return API.rpc('renta_socios_guardar',{p_caso_id:S.caso.id,p_socios:out}).then(function(){return I('check','ic-ver')+' Renta de los socios actualizada.';});}});
 }
 function cardLiquidacion(){
   if(S.caso&&S.caso.regimen==='14D8')return '<div class="card mrp-liq acc-RLI"><div class="h"><h2>Cómo se calcula <span>tu impuesto</span></h2></div>'
@@ -915,15 +969,15 @@ function descargarPdf(){
 /* ── Acciones con motivo (el motor valida permisos, cartera y estado del caso) ── */
 function modal(cfg){
   modal.cfg=cfg;
-  $('mrModalCuerpo').innerHTML='<h3 id="mrModalTit">'+cfg.t+'</h3>'+(cfg.b||'')+'<label class="mrp-campo"><span>Motivo (queda en la bitácora)</span><textarea id="mrMotivo" rows="2" placeholder="'+esc(cfg.ph||'Explica por qué')+'"></textarea></label>'
+  $('mrModalCuerpo').innerHTML='<h3 id="mrModalTit">'+cfg.t+'</h3>'+(cfg.b||'')+(cfg.sinMotivo?'':'<label class="mrp-campo"><span>Motivo (queda en la bitácora)</span><textarea id="mrMotivo" rows="2" placeholder="'+esc(cfg.ph||'Explica por qué')+'"></textarea></label>')
     +'<p class="mrp-merr" id="mrMerr" role="alert"></p><div class="mrp-acciones fin"><button type="button" class="btn sec" data-m="no">Cancelar</button><button type="button" class="btn" data-m="si">'+esc(cfg.ok||'Confirmar')+'</button></div>';
   pintarIconos($('mrModalCuerpo'));$('mrModal').hidden=false;$('mrMvelo').classList.add('on');setTimeout(function(){var f=$('mrModalCuerpo').querySelector('input,select,textarea');if(f)f.focus();},30);
 }
 function cerrarModal(){$('mrModal').hidden=true;$('mrMvelo').classList.remove('on');modal.cfg=null;}
 function confirmarModal(){
   var cfg=modal.cfg;if(!cfg||modal.ocupado)return;
-  var mot=($('mrMotivo').value||'').trim();
-  if(mot.length<5){$('mrMerr').textContent='Escribe un motivo (mínimo 5 caracteres).';return;}
+  var mot=cfg.sinMotivo?'':($('mrMotivo').value||'').trim();
+  if(!cfg.sinMotivo&&mot.length<5){$('mrMerr').textContent='Escribe un motivo (mínimo 5 caracteres).';return;}
   var r=cfg.cb(mot);if(r===false)return;
   modal.ocupado=true;$('mrModalCuerpo').querySelector('[data-m="si"]').disabled=true;
   Promise.resolve(r).then(function(msg){modal.ocupado=false;cerrarModal();if(msg)toast(msg);return cargarCaso();})
@@ -1309,6 +1363,7 @@ document.addEventListener('click',function(e){
   else if(act==='enviar')accEnviar();
   else if(act==='enviar-paso1')enviarPaso1();
   else if(act==='proyectar')accProyectar();
+  else if(act==='socios')accSocios();
   else if(act==='nuevo-supuesto')accSupuesto();
   else if(act==='declarar-mes')accDeclararMes();
   else if(act==='revocar-mes')accRevocarMes(a.getAttribute('data-id'));
