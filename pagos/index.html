@@ -351,13 +351,36 @@ function cargar(){
       :'&estado=not.in.(finalizada,anulada)&order=created_at.asc,id.asc');
   traerTodo(q,seq).then(function(r){
     if(r.obsoleta||seq!==_cargaSeq) return;
-    _parcial=!!r.parcial;_obs=r.filas||[];renderStats();renderTabla();cargarUsuarios(_obs.map(function(o){return o.creado_por_usuario_id;}));
+    _parcial=!!r.parcial;_obs=r.filas||[];_envios={};_enviosEstado='cargando';renderStats();renderTabla();cargarUsuarios(_obs.map(function(o){return o.creado_por_usuario_id;}));cargarEnvios(seq);
   }).catch(function(){
     if(seq!==_cargaSeq) return;
     _obs=[];renderStats();
     document.getElementById('tabla-meta').textContent='No se pudieron cargar las obligaciones';
     document.getElementById('tablaBody').innerHTML='<div style="padding:30px;text-align:center;color:var(--red);font-size:13px">No se pudieron cargar las obligaciones. Recarga la página; si sigue, avísale a Luciano.</div>';
   });
+}
+// 28-12 · Cuándo se creó y cuándo se envió a aprobar (último envío del historial: si se rechazó y corrigió, cuenta el reenvío).
+var _envios={},_enviosEstado='cargando',CON_ENVIO=['pendiente_aprobacion','aprobada','rechazada','finalizada'];
+function cargarEnvios(seq){
+  var ids=_obs.filter(function(o){return CON_ENVIO.indexOf(o.estado)>=0;}).map(function(o){return Number(o.id);}),lotes=[];
+  for(var i=0;i<ids.length;i+=50)lotes.push(ids.slice(i,i+50));
+  Promise.all(lotes.map(function(l){
+    return sbFetch('obligaciones_eventos?select=obligacion_id,created_at&accion=eq.enviar_aprobacion&obligacion_id=in.('+l.join(',')+')&order=id.asc&limit=1000')
+      .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
+      .then(function(rows){if(!Array.isArray(rows)||rows.length>=1000)throw new Error('incompleto');return rows;});
+  })).then(function(rs){
+    if(seq!==_cargaSeq)return;
+    rs.forEach(function(rows){rows.forEach(function(x){_envios[x.obligacion_id]=x.created_at;});});_enviosEstado='ok';renderTabla();
+  }).catch(function(){if(seq!==_cargaSeq)return;_envios={};_enviosEstado='error';renderTabla();});
+}
+function diaChile(t){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago'}).format(new Date(t));}
+function haceDias(t){var n=Math.round((Date.parse(hoyChile())-Date.parse(diaChile(t)))/86400000);return n<=0?'hoy':n===1?'ayer':'hace '+n+' días';}
+function fechasHtml(o){
+  var env=_envios[o.id],lin=function(l,v){return '<div style="font-size:11.5px;line-height:1.6"><span style="color:var(--tm);display:inline-block;min-width:52px">'+l+'</span>'+v+'</div>';};
+  var h=lin('Creada',o.created_at?hesc(fechaHora(o.created_at)):'—');
+  if(CON_ENVIO.indexOf(o.estado)<0)return h+lin('Enviada','<span style="color:var(--tm)">aún no</span>');
+  return h+lin('Enviada',env?'<b>'+hesc(fechaHora(env))+'</b>':'<span style="color:var(--tm)">'+(_enviosEstado==='cargando'?'cargando…':_enviosEstado==='error'?'no se pudo leer':'sin registro')+'</span>')
+    +(env&&o.estado==='pendiente_aprobacion'?'<div style="font-size:11px;font-weight:700;color:var(--amber);margin-left:52px">Enviada '+haceDias(env)+'</div>':'');
 }
 function renderStats(){
   if(_vista==='hist') return;
@@ -412,7 +435,7 @@ function renderTabla(){
   document.getElementById('tabla-meta').textContent=arr.length+' obligación'+(arr.length!==1?'es':'')+(_parcial?' · ⚠️ RESULTADO PARCIAL (*)':'');
   var cont=document.getElementById('tablaBody');
   if(!arr.length){cont.innerHTML='<div style="padding:34px;text-align:center;color:var(--tm);font-size:13px">'+(_vista==='extra'||_vista==='mensual'?'✅ No hay pagos esperando tu aprobación.':_vista==='autorizar'?'✅ No hay pagos con plata de Contadoor esperando tu autorización.':'No hay obligaciones en esta vista.')+'</div>';return;}
-  cont.innerHTML='<table><thead><tr><th>Cliente</th><th>Concepto</th><th>Responsable</th><th>Período</th><th>Origen</th><th style="text-align:right">Monto</th><th style="text-align:right">Conciliado</th><th>Estado</th><th>Comprobante</th><th>Acción</th></tr></thead><tbody>'
+  cont.innerHTML='<table><thead><tr><th>Cliente</th><th>Concepto</th><th>Responsable</th><th>Creada / Enviada</th><th>Período</th><th style="text-align:right">Monto</th><th style="text-align:right">Conciliado</th><th>Estado</th><th>Comprobante</th><th>Acción</th></tr></thead><tbody>'
     +arr.map(function(o){
       var e=ESTADOS[o.estado]||{l:o.estado,c:'eb-gris'},id=Number(o.id);
       var venc=o.vencimiento&&o.vencimiento<hoy&&['finalizada','anulada'].indexOf(o.estado)<0;
@@ -439,8 +462,8 @@ function renderTabla(){
           +(o.tipo_obligacion==='convenio'&&window.ConvPasos?'<div style="margin-top:4px">'+ConvPasos.mini(ConvPasos.calcular({estado:o.estado==='finalizada'?'pagada':'pendiente',vencimiento:o.vencimiento},o,hoy))+'</div>':'')
           +(venc?'<div class="ob-venc" style="font-size:10.5px">Vencida '+hesc(o.vencimiento.split('-').reverse().join('-'))+'</div>':'')+'</td>'
         +'<td style="white-space:nowrap">'+respHtml(o)+'</td>'
-        +'<td style="white-space:nowrap">'+hesc(periodoLabel(o.periodo))+'</td>'
-        +'<td>'+(esMensual(o)?'Proceso mensual':'Extraordinario')+'</td>'
+        +'<td style="white-space:nowrap">'+fechasHtml(o)+'</td>'
+        +'<td style="white-space:nowrap">'+hesc(periodoLabel(o.periodo))+'<div style="font-size:10.5px;color:var(--tm);margin-top:3px">'+(esMensual(o)?'Proceso mensual':'Extraordinario')+'</div></td>'
         +'<td style="text-align:right;font-family:monospace;font-weight:700">'+ff(o.monto_exigible)+'</td>'
         +'<td style="text-align:right;font-family:monospace">'+ff(o.monto_conciliado)+'</td>'
         +'<td><span class="eb '+e.c+'">'+hesc(e.l)+'</span>'+extra+'</td>'
