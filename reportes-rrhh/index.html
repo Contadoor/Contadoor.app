@@ -2164,23 +2164,27 @@ function enviarReporteParcial(){
 // analista). Tablas + estilos en línea, 600 px (Outlook/Gmail). Todo dato de texto pasa por hesc().
 var AV_BASE='https://gestoor.contadoor.cl';
 var AV_LOGO=AV_BASE+'/assets/correo/contadoor-lockup-white-480.png';
-var AV_MORADO='#924893',AV_LILA='#B061B2',AV_LILA_CAB='#C77BC9',AV_TINTA='#1A0A1B',AV_TINTA2='#5C4A5D',AV_TINTA3='#8A7A8B';
-var AV_BORDE='#E8DDE8',AV_SUAVE='#F7F2F8',AV_SUAVE2='#FBF8FC',AV_FONDO='#17091A',AV_VERDE='#28865B',AV_ROJO='#D34433',AV_AMBAR='#A15C00';
-var AV_GRAD='linear-gradient(135deg,#803889 0%,#A4599C 100%)';
+// 29-12: MISMO ESTILO DEL REPORTE MENSUAL (oscuro, tarjetas de vidrio). AV_MORADO = tono claro para texto; AV_MARCA = morado de botones.
+var AV_MARCA='#924893',AV_MORADO='#E39BE5',AV_LILA='#C77BC9',AV_LILA_CAB='#E39BE5',AV_TINTA='#F3E9F4',AV_TINTA2='#C9A8CC',AV_TINTA3='#A98AAC';
+var AV_BORDE='#4A2B50',AV_SUAVE='#221027',AV_SUAVE2='#1A0E1F',AV_FONDO='#17091A',AV_VERDE='#5FCF9C',AV_ROJO='#E07A6E',AV_AMBAR='#FFC85A';
+var AV_GRAD='linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,0) 60%),linear-gradient(135deg,#803889,#A4599C)';
+var AV_CARD='background-color:#221027;background-image:linear-gradient(180deg,rgba(255,255,255,.08) 0%,rgba(255,255,255,.025) 38%,rgba(255,255,255,0) 100%),linear-gradient(180deg,#221027 0%,#1A0E1F 100%);border:1px solid rgba(255,255,255,.13);box-shadow:0 10px 28px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.10)';
+var AV_CARD2='background-color:#3A1A40;background-image:linear-gradient(180deg,rgba(255,255,255,.08) 0%,rgba(255,255,255,.025) 38%,rgba(255,255,255,0) 100%),linear-gradient(135deg,rgba(164,89,156,.42) 0%,rgba(128,56,137,.18) 45%,#1A0E1F 100%);border:1px solid rgba(255,255,255,.16);box-shadow:0 14px 34px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.14)';
+// Previred en amarillo y SII en naranjo, como en el reporte (nunca dentro de una etiqueta ni de un enlace).
+function _avEnt(h){return h.split(/(<[^>]*>)/).map(function(x){return x.charAt(0)==='<'?x:x.replace(/\bPrevired\b/g,'<b style="color:#FFD24D">Previred</b>').replace(/\bSII\b/g,'<b style="color:#FF9F43">SII</b>');}).join('');}
 var AV_NUM='font-variant-numeric:tabular-nums;white-space:nowrap';
 // Retratos publicados en gestoor.contadoor.cl/assets/equipo (los mismos de los correos de facturación y Pre-IVA).
 var AV_EQUIPO={'luciano duarte':'luciano-duarte','gabriela moreno':'gabriela-moreno','daniela caceres':'daniela-caceres','viviana garcia':'viviana-garcia'};
 function _avNorm(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();}
 function _avAttr(s){return hesc(s).replace(/"/g,'&quot;');}
-function _avSec(c,fondo){fondo=fondo||'#FFFFFF';return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="'+fondo+'" style="background:'+fondo+';border-bottom:1px solid '+AV_BORDE+'"><tr><td style="padding:22px 28px">'+c+'</td></tr></table>';}
-function _avH3(e,t){return '<div style="margin:0 0 12px;font:800 15px/1.3 Montserrat,Arial,Helvetica,sans-serif;color:'+AV_TINTA+'">'+e+' '+t+'</div>';}
+function _avSec(c){return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:16px 28px 4px">'+c+'</td></tr></table>';}
+function _avH3(e,t){return '<div style="margin:0 0 10px;font:900 18px/1.3 Montserrat,Arial,Helvetica,sans-serif;color:#fff">'+t+' '+e+'</div>';}
 function _avP(t,ult){return '<p style="margin:0 0 '+(ult?0:12)+'px;font:400 14px/1.65 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA2+'">'+t+'</p>';}
-function _avB(t){return '<b style="color:'+AV_TINTA+'">'+t+'</b>';}
+function _avB(t){return '<b style="color:#fff">'+t+'</b>';}
 function _avTarjeta(etq,valor,nota){
-  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;border-radius:16px;border-collapse:separate;background:#FBF6FB;border:1px solid #E7D3E8"><tr>'
-    +'<td width="6" bgcolor="'+AV_MORADO+'" style="width:6px;border-radius:16px 0 0 16px;background:'+AV_MORADO+';background-image:'+AV_GRAD+'">&nbsp;</td>'
-    +'<td style="padding:16px 18px"><div style="font:700 11px/1.4 Inter,Arial,Helvetica,sans-serif;letter-spacing:1.2px;text-transform:uppercase;color:'+AV_TINTA2+'">'+etq+'</div>'
-    +'<div style="margin:4px 0 2px;'+AV_NUM+';font:900 32px/1.15 Montserrat,Arial,Helvetica,sans-serif;color:'+AV_MORADO+'">'+valor+'</div>'
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;border-radius:16px;border-collapse:separate;'+AV_CARD2+'"><tr>'
+    +'<td style="padding:20px 22px"><div style="font:700 11px/1.4 Inter,Arial,Helvetica,sans-serif;letter-spacing:1.2px;text-transform:uppercase;color:'+AV_MORADO+'">'+etq+'</div>'
+    +'<div style="margin:4px 0 2px;'+AV_NUM+';font:900 40px/1.1 Montserrat,Arial,Helvetica,sans-serif;color:'+AV_MORADO+'">'+valor+'</div>'
     +(nota?'<div style="font:400 12.5px/1.5 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA2+'">'+nota+'</div>':'')+'</td></tr></table>';
 }
 function _avFechas(items){
@@ -2197,39 +2201,39 @@ function _avCifras(filas){
   var tr=filas.map(function(f){
     if(f.tipo==='grupo') return '<tr><td colspan="3" style="background:'+AV_SUAVE2+';border-top:1px solid '+AV_BORDE+';padding:8px 12px;font:700 11px/1.4 Inter,Arial,Helvetica,sans-serif;letter-spacing:1px;text-transform:uppercase;color:'+AV_MORADO+'">'+f.etq+'</td></tr>';
     var fin=f.tipo==='fin';
-    var fondo=fin?'background:#F4E9F5;':'';
+    var fondo=fin?'background-color:#3A1A40;':'';
     var borde=fin?'border-top:2px solid '+AV_MORADO+';':'border-top:1px solid '+AV_BORDE+';';
     return '<tr><td width="26" align="center" style="'+fondo+borde+'padding:10px 0 10px 10px;font:900 17px/1 Montserrat,Arial,Helvetica,sans-serif;color:'+AV_LILA+'">'+(f.op||'')+'</td>'
       +'<td style="'+fondo+borde+'padding:10px 8px;font:'+(fin?800:600)+' '+(fin?15:13.5)+'px/1.35 '+(fin?'Montserrat,':'')+'Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA+'">'+f.etq
       +(f.nota?'<div style="margin-top:2px;font:400 11.5px/1.4 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA3+'">'+f.nota+'</div>':'')+'</td>'
       +'<td align="right" style="'+fondo+borde+'padding:10px 12px 10px 8px;'+AV_NUM+';font:'+(fin?900:800)+' '+(fin?21:15)+'px/1.2 Montserrat,Arial,Helvetica,sans-serif;color:'+(fin?AV_MORADO:AV_TINTA)+'">'+ff(f.valor)+'</td></tr>';
   }).join('');
-  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid '+AV_BORDE+';border-radius:14px;border-collapse:separate;overflow:hidden">'+tr+'</table>';
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="'+AV_SUAVE+'" style="'+AV_CARD+';border-radius:14px;border-collapse:separate;overflow:hidden">'+tr+'</table>';
 }
-function _avAviso(c,color){color=color||AV_AMBAR;return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:14px 0 0;border-radius:14px;border-collapse:separate;background:'+color+'0F;border:1px solid '+color+'40"><tr><td style="padding:13px 16px;font:400 13px/1.6 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA2+'">'+c+'</td></tr></table>';}
+function _avAviso(c,color){color=color||AV_AMBAR;return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:14px 0 0;border-radius:14px;border-collapse:separate;background:'+color+'24;border:1px solid '+color+'73;border-left:4px solid '+color+'"><tr><td style="padding:13px 16px;font:400 13px/1.6 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA2+'">'+c+'</td></tr></table>';}
 function _avBoton(href,texto,principal){
   return principal
-    ?'<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-table;margin:0 8px 8px 0"><tr><td bgcolor="'+AV_MORADO+'" style="border-radius:999px;background:'+AV_MORADO+';background-image:'+AV_GRAD+'"><a href="'+_avAttr(href)+'" style="display:inline-block;padding:13px 24px;border-radius:999px;font:700 14px Inter,Arial,Helvetica,sans-serif;color:#FFFFFF;text-decoration:none">'+texto+'</a></td></tr></table>'
-    :'<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-table;margin:0 8px 8px 0"><tr><td bgcolor="#FFFFFF" style="border-radius:999px;border:1px solid #D9C6DA;background:#FFFFFF"><a href="'+_avAttr(href)+'" style="display:inline-block;padding:12px 20px;border-radius:999px;font:700 13px Inter,Arial,Helvetica,sans-serif;color:'+AV_MORADO+';text-decoration:none">'+texto+'</a></td></tr></table>';
+    ?'<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-table;margin:0 8px 8px 0"><tr><td bgcolor="'+AV_MARCA+'" style="border-radius:999px;background:'+AV_MARCA+';background-image:'+AV_GRAD+'"><a href="'+_avAttr(href)+'" style="display:inline-block;padding:13px 24px;border-radius:999px;font:700 14px Inter,Arial,Helvetica,sans-serif;color:#FFFFFF;text-decoration:none">'+texto+'</a></td></tr></table>'
+    :'<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-table;margin:0 8px 8px 0"><tr><td bgcolor="#221027" style="border-radius:999px;border:1px solid '+AV_LILA+';background:rgba(199,123,201,.10)"><a href="'+_avAttr(href)+'" style="display:inline-block;padding:12px 20px;border-radius:999px;font:700 13px Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA+';text-decoration:none">'+texto+'</a></td></tr></table>';
 }
 // Socios con sueldo empresarial: tarjeta propia, aparte y antes que el resto (darle valor al dueño).
 function _htmlDuenosAvisoRrhh(trabajadores){
   var sep=rrhhSepararDuenos(trabajadores);
   if(!sep) return '';
-  var TH='padding:8px 10px;font:700 10.5px/1.3 Inter,Arial,Helvetica,sans-serif;letter-spacing:.8px;text-transform:uppercase;color:'+AV_TINTA3+';text-align:right';
-  var TD='padding:11px 10px;text-align:right;'+AV_NUM+';font:800 14px/1.2 Montserrat,Arial,Helvetica,sans-serif;color:'+AV_TINTA;
-  function cab(){return '<tr><td style="'+TH+';text-align:left">&nbsp;</td><td style="'+TH+'">Imponible</td><td style="'+TH+'">Cotizaciones</td><td style="'+TH+'">Líquido</td></tr>';}
-  function fil(nombre,f,b){return '<tr><td style="'+b+'padding:11px 10px;font:700 13.5px/1.35 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA+'">'+nombre+'</td>'
+  var TH='padding:8px 5px;font:700 9.5px/1.3 Inter,Arial,Helvetica,sans-serif;text-transform:uppercase;color:'+AV_TINTA3+';text-align:right';
+  var TD='padding:11px 5px;text-align:right;'+AV_NUM+';font:800 12.5px/1.2 Montserrat,Arial,Helvetica,sans-serif;color:'+AV_TINTA;
+  function cab(){return '<tr><td style="'+TH+';text-align:left">&nbsp;</td><td style="'+TH+'">Imponible</td><td style="'+TH+'">Cotiz.</td><td style="'+TH+'">Líquido</td></tr>';}
+  function fil(nombre,f,b){return '<tr><td style="'+b+'padding:11px 4px 11px 10px;font:700 12px/1.35 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA+'">'+nombre+'</td>'
     +'<td style="'+b+TD+'">'+ff(f.imponible)+'</td><td style="'+b+TD+'">'+ff(f.cotiz)+'</td><td style="'+b+TD+';color:'+AV_MORADO+'">'+ff(f.liquido)+'</td></tr>';}
   var h=_avH3('👑','Socios · sueldo empresarial')
     +_avP('Tu remuneración como socio y las cotizaciones que te dan cobertura previsional y de salud.')
-    +'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1.5px solid #E7D3E8;border-radius:14px;border-collapse:separate;overflow:hidden;background:#FBF6FB">'+cab()
-    +sep.duenos.map(function(d){return fil(hesc(d.nombre||'Socio'),d,'border-top:1px solid #EFE2EF;');}).join('')
+    +'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="'+AV_CARD2+';border-radius:14px;border-collapse:separate;overflow:hidden">'+cab()
+    +sep.duenos.map(function(d){return fil(hesc(d.nombre||'Socio'),d,'border-top:1px solid '+AV_BORDE+';');}).join('')
     +(sep.duenos.length>1?fil('Total socios',sep.totDuenos,'border-top:2px solid '+AV_MORADO+';'):'')
     +'</table>';
   if(sep.totResto.n){
     h+='<div style="margin-top:18px"></div>'+_avH3('👥','Trabajadores')
-      +'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid '+AV_BORDE+';border-radius:14px;border-collapse:separate;overflow:hidden">'+cab()
+      +'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="'+AV_SUAVE+'" style="'+AV_CARD+';border-radius:14px;border-collapse:separate;overflow:hidden">'+cab()
       +fil(sep.totResto.n+' trabajador'+(sep.totResto.n===1?'':'es'),sep.totResto,'border-top:1px solid '+AV_BORDE+';')
       +'</table>';
   }
@@ -2316,7 +2320,7 @@ function buildPreReporteRrhhHTML(r,data){
   var cuerpo=''
     // Saludo + total + fechas
     +_avSec(
-      '<p style="margin:0 0 6px;font:700 17px/1.4 Montserrat,Arial,Helvetica,sans-serif;color:'+AV_TINTA+'">Hola'+(primerNombre?' '+hesc(primerNombre):'')+' 👋</p>'
+      '<p style="margin:0 0 6px;font:700 15px/1.4 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA2+'">Hola'+(primerNombre?' '+hesc(primerNombre):'')+' 👋</p>'
       +_avP(esRev
         ?'Actualizamos el '+_avB('aviso de cotizaciones de '+hesc(periodoTxt))+' (revisión '+r.revision+'). Este reemplaza al anterior.'
         :'Ya tenemos listas las '+_avB('cotizaciones de '+hesc(periodoTxt))+'. Te compartimos el monto a pagar en Previred y los plazos, para que lo planifiques con tiempo.')
@@ -2344,33 +2348,22 @@ function buildPreReporteRrhhHTML(r,data){
     , AV_SUAVE2);
 
   var avatar=slug
-    ?'<img src="'+AV_BASE+'/assets/equipo/'+slug+'.jpg" width="60" height="60" alt="'+_avAttr(iniciales)+'" style="display:block;width:60px;height:60px;border-radius:30px;border:2px solid #E7D3E8;object-fit:cover;font:700 18px Montserrat,Arial,sans-serif;color:'+AV_MORADO+'">'
-    :'<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="60" height="60" align="center" valign="middle" bgcolor="'+AV_MORADO+'" style="width:60px;height:60px;border-radius:30px;background:'+AV_MORADO+';background-image:'+AV_GRAD+';color:#fff;font:700 19px Montserrat,Arial,sans-serif">'+hesc(iniciales)+'</td></tr></table>';
+    ?'<img src="'+AV_BASE+'/assets/equipo/'+slug+'.jpg" width="60" height="60" alt="'+_avAttr(iniciales)+'" style="display:block;width:60px;height:60px;border-radius:30px;border:2px solid '+AV_LILA+';object-fit:cover;font:700 18px Montserrat,Arial,sans-serif;color:'+AV_MORADO+'">'
+    :'<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="60" height="60" align="center" valign="middle" bgcolor="'+AV_MARCA+'" style="width:60px;height:60px;border-radius:30px;background:'+AV_MARCA+';background-image:'+AV_GRAD+';color:#fff;font:700 19px Montserrat,Arial,sans-serif">'+hesc(iniciales)+'</td></tr></table>';
 
-  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#EFE8F0" style="background:#EFE8F0"><tr><td align="center" style="padding:16px 8px">'
-    +'<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="max-width:600px;width:100%;background:#FFFFFF;border:1px solid '+AV_BORDE+';border-radius:18px;overflow:hidden">'
-    // Cabecera oscura (lockup blanco + título con palabra clave lila)
-    +'<tr><td bgcolor="'+AV_FONDO+'" style="background:'+AV_FONDO+';background-image:radial-gradient(120% 90% at 85% 0%,#4A1E52 0%,#17091A 60%)">'
-    +'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">'
-    +'<tr><td height="6" bgcolor="'+AV_MORADO+'" style="height:6px;line-height:6px;font-size:0;background:'+AV_MORADO+';background-image:'+AV_GRAD+'">&nbsp;</td></tr>'
-    +'<tr><td style="padding:22px 28px 14px"><img src="'+AV_LOGO+'" width="190" alt="CONTADOOR" style="display:block;width:190px;max-width:70%;height:auto;border:0;font:800 22px/1.2 Montserrat,Arial,Helvetica,sans-serif;letter-spacing:2px;color:#FFFFFF"></td></tr>'
-    +'<tr><td style="padding:6px 28px 26px">'
-    +'<div style="font:700 11px/1.4 Inter,Arial,Helvetica,sans-serif;letter-spacing:1.6px;text-transform:uppercase;color:#E3C2E4">👥 Remuneraciones · '+(esRev?'Revisión '+r.revision:'Aviso de cotizaciones')+'</div>'
-    +'<div style="margin-top:6px;font:800 26px/1.25 Montserrat,Arial,Helvetica,sans-serif;color:#FFFFFF">'+(esRev?'Actualizamos tus cotizaciones de':'Tus cotizaciones de')+' <span style="color:'+AV_LILA_CAB+'">'+hesc(mesNombre)+'</span>'+(esRev?'':' están listas')+'</div>'
-    +'</td></tr></table></td></tr>'
-    // Ficha
-    +'<tr><td style="padding:12px 28px;background:'+AV_SUAVE2+';border-bottom:1px solid '+AV_BORDE+';font:400 12px/1.7 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA2+'">🏢 <b style="color:'+AV_TINTA+'">'+hesc(empresa)+'</b>'+(rutFmt?' &nbsp;·&nbsp; RUT '+hesc(rutFmt):'')+' &nbsp;·&nbsp; 📅 '+hesc(periodo)+'</td></tr>'
-    +'<tr><td style="padding:0;font-family:Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA+'">'+cuerpo+'</td></tr>'
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0C070E" style="background:#0C070E"><tr><td align="center" style="padding:8px 0 24px">'
+    +'<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="'+AV_FONDO+'" style="width:100%;max-width:600px;background-color:'+AV_FONDO+';background-image:radial-gradient(120% 70% at 24% 6%,#241030 0%,#17091A 55%,#0C070E 100%);border:1px solid '+AV_BORDE+';border-radius:18px;overflow:hidden;color:'+AV_TINTA+'">'
+    +'<tr><td style="padding:26px 28px 4px"><img src="'+AV_LOGO+'" height="28" alt="CONTADOOR" style="display:block;height:28px;width:auto;border:0;font:800 20px/1.2 Montserrat,Arial,Helvetica,sans-serif;letter-spacing:2px;color:#FFFFFF">'
+    +'<div style="margin-top:16px"><span style="display:inline-block;font:700 11px Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA+';background:rgba(199,123,201,.16);border-radius:999px;padding:4px 10px">👥 '+(esRev?'Remuneraciones · Revisión '+r.revision:'Aviso de cotizaciones')+' · '+hesc(periodo)+'</span></div>'
+    +'<div style="margin-top:12px;font:900 26px/1.2 Montserrat,Arial,Helvetica,sans-serif;color:#FFFFFF">'+(esRev?'Actualizamos tus cotizaciones de':'Tus cotizaciones de')+' <span style="color:'+AV_LILA_CAB+'">'+hesc(mesNombre)+'</span>'+(esRev?'':' están listas')+'</div>'
+    +'<div style="margin-top:4px;font:700 14px/1.5 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA2+'">'+hesc(empresa)+(rutFmt?' · RUT '+hesc(rutFmt):'')+'</div></td></tr>'
+    +'<tr><td style="padding:0;font-family:Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA+'">'+_avEnt(cuerpo)+'</td></tr>'
     // Firma con foto de la analista
-    +'<tr><td style="padding:22px 28px;background:'+AV_SUAVE+';border-top:1px solid '+AV_BORDE+'">'
-    +'<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td valign="middle" style="padding-right:14px">'+avatar+'</td>'
-    +'<td valign="middle" style="font:400 13px/1.5 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA2+'">'
-    +'<div style="font:800 16px/1.3 Montserrat,Arial,Helvetica,sans-serif;color:'+AV_TINTA+'">'+hesc(analistaNombre)+'</div>'
-    +'<div>'+(_avNorm(analistaNombre)==='luciano duarte'?'Contador Público y Auditor · CEO de Contadoor':'Asesora de Remuneraciones · Contadoor')+'</div>'
-    +'<div style="margin-top:4px;color:'+AV_MORADO+';font-weight:600">Responde este correo y me llega directo a mí.</div>'
-    +'</td></tr></table></td></tr>'
+    +'<tr><td style="padding:18px 28px 0"><div style="border-top:1px solid '+AV_BORDE+';padding-top:16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="'+AV_SUAVE+'" style="'+AV_CARD+';border-radius:14px"><tr><td width="76" valign="middle" style="padding:12px 0 12px 12px">'+avatar+'</td>'
+    +'<td valign="middle" style="padding:12px 12px 12px 6px;font:400 12px/1.5 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA2+'"><b style="color:#fff;font-size:14px">'+hesc(analistaNombre)+'</b><br>'+(_avNorm(analistaNombre)==='luciano duarte'?'Contador Público y Auditor · CEO de Contadoor':'Asesora de Remuneraciones · Contadoor')
+    +'<div style="margin-top:2px;color:'+AV_MORADO+';font-weight:600">Responde este correo y me llega directo a mí.</div></td></tr></table></div></td></tr>'
     // Pie
-    +'<tr><td bgcolor="'+AV_FONDO+'" style="background:'+AV_FONDO+';padding:16px 28px;font:400 11px/1.7 Inter,Arial,Helvetica,sans-serif;color:#C9A8CC"><b style="color:#F3E9F4">Asesorías Contadoor Ltda.</b> · <a href="https://contadoor.cl" style="color:#E39BE5;text-decoration:none">contadoor.cl</a><br>Enviado por Contadoor desde reportes@contadoor.cl · Recibes este correo porque Contadoor gestiona las remuneraciones de tu empresa.</td></tr>'
+    +'<tr><td style="padding:14px 28px 24px;font:400 11px/1.6 Inter,Arial,Helvetica,sans-serif;color:'+AV_TINTA3+'"><b style="color:'+AV_TINTA2+'">Asesorías Contadoor Ltda.</b> · <a href="https://contadoor.cl" style="color:'+AV_MORADO+';text-decoration:none">contadoor.cl</a> · <span style="color:'+AV_VERDE+'">@contadoor.cl</span><br>Enviado por Contadoor desde reportes@contadoor.cl · Recibes este correo porque Contadoor gestiona las remuneraciones de tu empresa.</td></tr>'
     +'</table></td></tr></table>';
 }
 // ── VALIDACIÓN PREVIA AL ENVÍO DE AVISO DE COTIZACIONES ────────────────────
