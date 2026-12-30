@@ -261,7 +261,7 @@ tr:hover td{background:#f0fdff;}
       <div class="lote" id="lote"><span id="lote-txt" aria-live="polite"></span><button class="btn-ok" id="lote-ok" onclick="aprobarLote()">✓ Aprobar seleccionados</button><button class="btn-s" onclick="limpiarLote()">Quitar selección</button></div>
       <div id="tablaBody"></div>
     </div>
-    <div class="info-box" style="margin-top:12px">💡 Revisa el <strong>comprobante</strong> antes de aprobar; las <strong>cotizaciones</strong> no lo llevan: se cuadran con el banco y al aprobarlas quedan finalizadas. Si rechazas, la obligación <strong>vuelve a su responsable</strong> con tu motivo, para que la corrija y la reenvíe. <strong>Anular</strong> solo se puede si la obligación no tiene dinero conciliado (si lo tiene, primero se anula la conciliación en Conciliación).</div>
+    <div class="info-box" style="margin-top:12px">💡 Revisa el <strong>comprobante</strong> antes de aprobar; las cotizaciones que dicen <strong>Cuadrar con el banco</strong> no lo llevan y al aprobarlas quedan finalizadas. Si rechazas, la obligación <strong>vuelve a su responsable</strong> con tu motivo, para que la corrija y la reenvíe. <strong>Anular</strong> solo se puede si la obligación no tiene dinero conciliado (si lo tiene, primero se anula la conciliación en Conciliación).</div>
   </div>
 </main>
 </div>
@@ -359,7 +359,8 @@ function cargar(){
   traerTodo(q,seq).then(function(r){
     if(r.obsoleta||seq!==_cargaSeq) return;
     _parcial=!!r.parcial;_obs=r.filas||[];_sel={};_envios={};_enviosEstado='cargando';renderStats();renderTabla();cargarUsuarios(_obs.map(respId));cargarEnvios(seq);
-    if(window.PagosSeg) PagosSeg.cargarReportes(_obs.filter(function(o){return o.tipo_obligacion==='cotizaciones'&&o.estado==='pendiente_aprobacion';}).map(function(o){return o.ref_reporte_id;}),renderTabla);
+    // ALCANCE (R3): solo las empresas incluidas se aprueban sin comprobante. Si no se puede leer la lista, rige la regla anterior.
+    if(window.PagosSeg) PagosSeg.simples().catch(function(e){console.error('[alcance cotizaciones]',e);return 0;}).then(function(n){if(seq!==_cargaSeq) return;renderTabla();if(!n) return;cargarUsuarios(_obs.map(respId));PagosSeg.cargarReportes(_obs.filter(function(o){return o.tipo_obligacion==='cotizaciones'&&o.estado==='pendiente_aprobacion';}).map(function(o){return o.ref_reporte_id;}),renderTabla);});
   }).catch(function(){
     if(seq!==_cargaSeq) return;
     _obs=[];_sel={};renderStats();pintarLote();
@@ -430,8 +431,9 @@ function filasVista(){
 // ── Aprobar varios juntos: solo pagos por aprobar, con comprobante y visibles en la tabla. ──
 var _sel={};
 function seleccionable(o){return esAprobador()&&_vista==='aprobar'&&o.estado==='pendiente_aprobacion'&&puedeAprobarse(o);}
-// 29-12 (Luciano): las cotizaciones no llevan comprobante; él las cuadra con el banco. El resto sí lo exige.
-function puedeAprobarse(o){return o.tipo_obligacion==='cotizaciones'||!!o.comprobante_path;}
+// 29-12 (Luciano): en las empresas del flujo nuevo, las cotizaciones no llevan comprobante; él las cuadra con el banco. El resto sí lo exige.
+function sinComprobante(o){return o.tipo_obligacion==='cotizaciones'&&!!window.PagosSeg&&PagosSeg.simple(o.cliente_rut);}
+function puedeAprobarse(o){return sinComprobante(o)||!!o.comprobante_path;}
 function seleccionados(){return filasVista().filter(function(o){return seleccionable(o)&&_sel[o.id];});}
 function marcar(id,on){if(_ocupado)return renderTabla();if(on)_sel[id]=true;else delete _sel[id];pintarLote();}
 function marcarTodos(on){if(_ocupado)return renderTabla();_sel={};if(on)filasVista().filter(seleccionable).forEach(function(o){_sel[o.id]=true;});renderTabla();}
@@ -504,7 +506,7 @@ function renderTabla(){
         +'<td style="text-align:right;font-family:monospace;font-weight:700">'+ff(o.monto_exigible)+'</td>'
         +'<td style="text-align:right;font-family:monospace">'+ff(o.monto_conciliado)+'</td>'
         +(con?'':'<td><span class="eb '+e.c+'">'+hesc(e.l)+'</span>'+extra+'</td>')
-        +'<td>'+(o.comprobante_path?'<button class="btn-s" onclick="gComprobanteVer(\''+hesc(o.comprobante_path)+'\')">📎 Ver</button>':o.tipo_obligacion==='cotizaciones'?'<span style="color:var(--t2);font-size:11.5px">Cuadrar con el banco</span>'+(window.PagosSeg?PagosSeg.sello(o):''):'<span style="color:var(--tm);font-size:11px">—</span>')+'</td>'
+        +'<td>'+(o.comprobante_path?'<button class="btn-s" onclick="gComprobanteVer(\''+hesc(o.comprobante_path)+'\')">📎 Ver</button>':sinComprobante(o)?'<span style="color:var(--t2);font-size:11.5px">Cuadrar con el banco</span>'+(window.PagosSeg?PagosSeg.sello(o):''):'<span style="color:var(--tm);font-size:11px">—</span>')+'</td>'
         +'<td><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'+acc.join('')+'</div></td>'
         +'</tr>';
     }).join('')+'</tbody></table>';
@@ -532,7 +534,7 @@ function cargarUsuarios(ids){
     .catch(respaldo); // A-NOM-01: también un 200 con formato inesperado o un error al procesar vuelve al comportamiento anterior
 }
 // Cotizaciones: el pago puede nacer al cerrar el reporte (contable), pero lo gestiona la analista de RR. HH. asignada.
-function respId(o){return +(o.tipo_obligacion==='cotizaciones'&&o.responsable_usuario_id||o.creado_por_usuario_id)||0;}
+function respId(o){return +(sinComprobante(o)&&o.responsable_usuario_id||o.creado_por_usuario_id)||0;}
 function respHtml(o){var id=respId(o),n=id?_usuarios[id]:null;
   if(window.GEquipo&&n)return GEquipo.celda(n);
   return id?'<span style="color:var(--tm);font-size:11px">Usuario #'+id+'</span>':'<span style="color:var(--tm);font-size:11px">—</span>';}
@@ -544,7 +546,7 @@ function rpcPaso(id,acc,obs){
 function aprobar(id){
   if(_ocupado||!esAprobador()) return;
   var o=_obs.find(function(x){return Number(x.id)===id;});
-  if(!o||!confirm('¿Aprobar el pago de '+ff(o.monto_exigible)+' · '+(o.concepto||'')+' de '+nombreCliente(o.cliente_rut)+(o.beneficiario_nombre?'\nBeneficiario: '+o.beneficiario_nombre+(o.beneficiario_rut?' ('+o.beneficiario_rut+')':''):'')+(o.origen_fondos==='contadoor'?'\nPlata de Contadoor':'')+'?\n\n'+(o.tipo_obligacion==='cotizaciones'?'Ya lo cuadraste con el banco.':'Revisaste el comprobante.'))) return;
+  if(!o||!confirm('¿Aprobar el pago de '+ff(o.monto_exigible)+' · '+(o.concepto||'')+' de '+nombreCliente(o.cliente_rut)+(o.beneficiario_nombre?'\nBeneficiario: '+o.beneficiario_nombre+(o.beneficiario_rut?' ('+o.beneficiario_rut+')':''):'')+(o.origen_fondos==='contadoor'?'\nPlata de Contadoor':'')+'?\n\n'+(sinComprobante(o)?'Ya lo cuadraste con el banco.':'Revisaste el comprobante.'))) return;
   _ocupado=true;
   rpcPaso(id,'aprobar').then(function(){_ocupado=false;cargar();}).catch(function(e){_ocupado=false;alert('No se pudo aprobar: '+e.message);cargar();});
 }

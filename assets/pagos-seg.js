@@ -2,8 +2,8 @@
    Una sola casilla bajo la fila del cliente, y solo cuando hay algo que hacer: paga directo, postergación, monto distinto o comprobante por subir.
    La base decide todo (permiso, montos, fechas y correos); aquí solo se muestra y se pide. Mientras el seguimiento esté apagado no hay fichas y no se ve nada. */
 (function () {
-  var _f = {}, _per = null, _seq = 0, _err = false, _abierto = {}, _borr = {}, _env = {}, _msg = {}, _pintar = null;
-  var COLS = 'id,reporte_id,concepto,quien_paga,periodo,monto_original,intereses,vence,postergado_hasta,estado,motivo_revision,previred_estado,previred_monto,previred_leido_at,previred_error,revisar_ya,pagado_monto,pagado_fuente,comprobante_el,comprobante_path';
+  var _f = {}, _per = null, _seq = 0, _err = false, _abierto = {}, _borr = {}, _env = {}, _msg = {}, _pintar = null, _sim = {}, _simP = null;
+  var COLS = 'id,cliente_rut,reporte_id,concepto,quien_paga,periodo,monto_original,intereses,vence,postergado_hasta,estado,motivo_revision,previred_estado,previred_monto,previred_leido_at,previred_error,revisar_ya,pagado_monto,pagado_fuente,comprobante_el,comprobante_path';
   var esc = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); };
   var plata = function (n) { return '$' + Math.round(Number(n) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
   var fecha = function (d) { return String(d || '').slice(0, 10).split('-').reverse().join('-'); };
@@ -16,14 +16,26 @@
   function porId(id) { for (var k in _f) if (Number(_f[k].id) === Number(id)) return _f[k]; return null; }
   function pinta() { if (_pintar) _pintar(); }
 
+  // ALCANCE (R3): la base dice qué empresas usan el flujo nuevo (interruptor + lista). Las demás, y todas si no se puede leer, conservan el flujo anterior.
+  var nrut = function (r) { return String(r == null ? '' : r).replace(/[.\s]/g, '').toUpperCase(); };
+  function simple(rut) { return _sim[nrut(rut)] === true; }
+  function simples() {
+    if (_simP) return _simP;
+    _simP = sbFetch('rpc/cotizaciones_flujo_simple', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function (r) { return r.status === 404 ? [] : r.ok ? r.json() : leerError(r); })
+      .then(function (l) { if (!Array.isArray(l)) throw new Error('respuesta inesperada'); var m = {}; l.forEach(function (x) { m[nrut(x)] = true; }); _sim = m; _simP = null; return l.length; })
+      .catch(function (e) { _sim = {}; _simP = null; throw e; });
+    return _simP;
+  }
+
   function cargar(periodo, pintar) {
     var seq = ++_seq; _pintar = pintar || _pintar;
     if (_per !== periodo) { _f = {}; _per = periodo; _err = false; _abierto = {}; _borr = {}; _msg = {}; }
     if (!periodo) return Promise.resolve();
-    return sbFetch('pagos_seguimiento?select=' + COLS + '&concepto=in.(cotizaciones,f29)&estado=neq.anulado&periodo=eq.' + encodeURIComponent(periodo) + '&order=id.asc&limit=1000').then(function (r) {
+    return simples().then(function (n) { return !n ? { ok: true, status: 200, json: function () { return []; } } : sbFetch('pagos_seguimiento?select=' + COLS + '&concepto=in.(cotizaciones,f29)&estado=neq.anulado&periodo=eq.' + encodeURIComponent(periodo) + '&order=id.asc&limit=1000'); }).then(function (r) {
       if (r.status === 404) return [];           // el seguimiento aún no está instalado
       return r.ok ? r.json() : leerError(r);
-    }).then(function (filas) { if (seq !== _seq) return; var m = {}; (filas || []).forEach(function (s) { m[s.concepto + ':' + s.reporte_id] = s; }); _f = m; _err = false; pinta(); })
+    }).then(function (filas) { if (seq !== _seq) return; var m = {}; (filas || []).forEach(function (s) { if (simple(s.cliente_rut)) m[s.concepto + ':' + s.reporte_id] = s; }); _f = m; _err = false; pinta(); })
       .catch(function (e) { if (seq !== _seq) return; console.error('[seguimiento de pagos]', e); _err = true; pinta(); });
   }
 
@@ -31,7 +43,7 @@
   function cargarReportes(ids, pintar) {
     var seq = ++_seq, u = (ids || []).map(Number).filter(function (x, i, a) { return x > 0 && a.indexOf(x) === i; }).slice(0, 300); _f = {}; _per = null; _pintar = pintar; if (!u.length) return Promise.resolve();
     return sbFetch('pagos_seguimiento?select=' + COLS + '&concepto=eq.cotizaciones&reporte_id=in.(' + u.join(',') + ')').then(function (r) { return r.ok ? r.json() : r.status === 404 ? [] : leerError(r); })
-      .then(function (fs) { if (seq !== _seq || !fs.length) return; fs.forEach(function (s) { _f['cotizaciones:' + s.reporte_id] = s; }); pinta(); }).catch(function (e) { console.error('[seguimiento de pagos]', e); });
+      .then(function (fs) { if (seq !== _seq || !fs.length) return; fs.forEach(function (s) { if (simple(s.cliente_rut)) _f['cotizaciones:' + s.reporte_id] = s; }); pinta(); }).catch(function (e) { console.error('[seguimiento de pagos]', e); });
   }
 
   function lectura(s) {
@@ -94,7 +106,7 @@
   var numero = function (t) { var x = String(t == null ? '' : t).trim(); if (!x) return null; x = x.replace(/^\$\s*/, ''); return /^\d{1,3}(\.\d{3})+$|^\d+$/.test(x) ? Number(x.replace(/\./g, '')) : NaN; };
   function falla(id, m) { _msg[id] = m; pinta(); return Promise.resolve(); }
   window.PagosSeg = {
-    cargar: cargar, cargarReportes: cargarReportes, de: de, caja: caja, error: function () { return _err; }, numero: numero,
+    cargar: cargar, simples: simples, simple: simple, cargarReportes: cargarReportes, de: de, caja: caja, error: function () { return _err; }, numero: numero,
     /** Para el Master en Aprobaciones: lo que Previred dice de este pago. */
     sello: function (o) {
       var s = o && o.tipo_obligacion === 'cotizaciones' ? _f['cotizaciones:' + o.ref_reporte_id] : null; if (!s || s.previred_estado !== 'pagada') return '';

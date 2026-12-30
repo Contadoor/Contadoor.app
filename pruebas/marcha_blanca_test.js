@@ -25,7 +25,7 @@ test('Contable / RR. HH.: el enlace ?reporte resuelve el cliente por el RUT del 
 
 test('RR. HH.: la obligación de cotizaciones la registra la RPC del servidor (sin montos ni fechas desde el navegador)', async () => {
   const html = leer('reportes-rrhh/index.html');
-  const a = html.indexOf('var RRHH_OBLIGACION_COTIZ_ACTIVA'), b = html.indexOf('// ── RECORDATORIOS AUTOM');
+  const a = html.indexOf('var RRHH_OBLIGACION_COTIZ_ACTIVA'), b = html.indexOf('function enviarAprobacionRrhh(');
   const llamadas = [];
   const ctx = { console, Promise, Number, Math, JSON, String,
     sbFetch: (p, o) => { llamadas.push({ p, body: JSON.parse(o.body) }); return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ resultado: 'creada', obligacion_id: 9, monto: 412345, vencimiento: '2026-11-13' }) }); },

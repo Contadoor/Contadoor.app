@@ -5,13 +5,14 @@ let mal = 0; const res = (n: string, ok: boolean, d: unknown = '') => { console.
 const corte = (a: string, b: string) => { const i = html.indexOf(a), f = html.indexOf(b, i); if (i < 0 || f < 0) throw new Error('corte ' + a); return html.slice(i, f); };
 const codigo = corte('// ── COTIZ-APROB-1 (29-12)', 'function cargarPeriodo(){') + corte('function getEstadoRrhh(r){', 'function getCumplimiento(r){') + corte('function renderPipeline(r){', '// ── ENVÍO MASIVO');
 const ob = (estado: string, x = {}) => ({ id: 7, ref_reporte_id: 501, estado, monto_exigible: 1250000, vencimiento: '2027-01-13', motivo_rechazo: null, ...x });
-const rep = (x = {}) => ({ id: 501, periodo: '2026-12', estado: 'aviso_enviado', nTrab: 3, ...x });
-function entorno(filas: any, rpc: any = { status: 200, body: { ok: true } }) {
+const rep = (x = {}) => ({ id: 501, rut: '76111111-1', periodo: '2026-12', estado: 'aviso_enviado', nTrab: 3, ...x });
+function entorno(filas: any, rpc: any = { status: 200, body: { ok: true } }, inc = true) {
   const ll: any[] = [], toasts: string[] = []; let n = 0; const st = { filas };
   const f = (s: number, b: any) => Promise.resolve({ ok: s < 400, status: s, json: () => Promise.resolve(b) });
+  const P = { simples: () => Promise.resolve(inc ? 1 : 0), simple: (r: string) => inc && r === '76111111-1', de: () => null, caja: () => '' };
   const ctx: any = { sbFetch: (p: string, o: any) => { ll.push([p, o && JSON.parse(o.body)]); return p.startsWith('rpc/') ? f(rpc.status, rpc.body) : st.filas === 500 ? f(500, {}) : f(200, st.filas); },
     rrhhLeerError: () => Promise.reject(new Error('MONTO_CAMBIO: el monto cambió')), renderTabla: () => { n++; }, toast: (m: string) => toasts.push(m), gIcon: () => '', ff: (x: number) => '$' + x.toLocaleString('es-CL'),
-    hesc: (s: any) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), window: {}, console: { error() {} } };
+    hesc: (s: any) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), window: { PagosSeg: P }, PagosSeg: P, document: { getElementById: () => null }, console: { error() {} } };
   const k = Object.keys(ctx);
   const api = new Function(...k, codigo + '\nreturn {cargarPagosCotiz,casillaPrevired,enviarPagoCotiz,getEstadoRrhh,renderPipeline,err:function(){return _cotErr}};')(...k.map((x) => ctx[x]));
   return { api, ll, toasts, st, pintadas: () => n };
@@ -36,5 +37,10 @@ t = entorno([ob('rechazada', { motivo_rechazo: '<b>no calza</b>' })]); await t.a
 res('rechazado: muestra el motivo (escapado) y permite reenviar', /&lt;b>no calza/.test(h) && /Volver a enviar/.test(h), h);
 t = entorno(500); await t.api.cargarPagosCotiz('2026-12'); res('si no se pueden leer los pagos, se marca el error', t.api.err() === true && t.api.casillaPrevired(rep(), 'transferido', 9) === '');
 t = entorno([]); await t.api.cargarPagosCotiz('2026-12'); res('sin pago registrado no se inventa la casilla', t.api.casillaPrevired(rep({ estado: 'transferido' }), 'transferido', 9) === '');
-res('ya no quedan los botones antiguos', !/marcarEnPreviredRrhh|enviarAprobacionRrhh|marcarFinalizadoRrhh|marcarTransferido/.test(html));
+// ALCANCE (R3): empresa fuera de la lista, o seguimiento apagado → flujo anterior completo.
+t = entorno([ob('conciliada')], undefined, false); await t.api.cargarPagosCotiz('2026-12');
+res('AL fuera de la lista: ni casilla ni botón nuevo', t.api.casillaPrevired(rep({ estado: 'transferido' }), 'transferido', 9) === '' && t.api.err() === false);
+res('AL fuera de la lista: la etapa sale del reporte, como antes', ['transferido', 'en_previred', 'pendiente_aprobacion', 'aprobado', 'finalizado'].every((e) => t.api.getEstadoRrhh(rep({ estado: e })) === e));
+res('AL fuera de la lista: no se consultan los pagos', !t.ll.some((x) => /^obligaciones_pago/.test(x[0]))); await t.api.enviarPagoCotiz(7, 501); res('AL fuera de la lista: no se puede enviar desde la pantalla', !t.ll.some((x) => x[0].startsWith('rpc/')));
+res('AL los botones anteriores siguen, solo para esas empresas', ["!_nuevo&&est==='transferido'", "!_nuevo&&est==='en_previred'", "!_nuevo&&est==='aprobado'"].every((x) => html.includes(x)) && ['marcarEnPreviredRrhh', 'enviarAprobacionRrhh', 'marcarFinalizadoRrhh'].every((x) => html.includes('onclick="' + x + '(') && html.includes('function ' + x + '(')));
 console.log(mal ? 'FALLAS ' + mal : 'TODO OK'); Deno.exit(mal ? 1 : 0);

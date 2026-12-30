@@ -3,13 +3,13 @@
 const js = Deno.readTextFileSync(new URL('../assets/pagos-seg.js', import.meta.url)), rrhh = Deno.readTextFileSync(new URL('../reportes-rrhh/index.html', import.meta.url));
 let mal = 0, tot = 0; const res = (n: string, ok: boolean, d: unknown = '') => { tot++; console.log((ok ? 'OK   ' : 'MAL  ') + n + (ok ? '' : ' · ' + JSON.stringify(d))); if (!ok) mal++; };
 const R = { id: 501, periodo: '2026-12', rut: '76222222-2' };
-const S = (x = {}) => ({ id: 9, reporte_id: 501, concepto: 'cotizaciones', quien_paga: 'cliente', periodo: '2026-12', monto_original: 1000000, intereses: null, vence: '2099-01-13', postergado_hasta: null, estado: 'pendiente', motivo_revision: null,
+const S = (x = {}) => ({ id: 9, cliente_rut: '76222222-2', reporte_id: 501, concepto: 'cotizaciones', quien_paga: 'cliente', periodo: '2026-12', monto_original: 1000000, intereses: null, vence: '2099-01-13', postergado_hasta: null, estado: 'pendiente', motivo_revision: null,
   previred_estado: 'sin_pago', previred_monto: 0, previred_leido_at: '2027-01-12T13:00:00Z', previred_error: null, revisar_ya: false, pagado_monto: null, pagado_fuente: null, comprobante_el: null, comprobante_path: null, ...x });
 // deno-lint-ignore no-explicit-any
-async function con(filas: any, rpc: any = { s: 200, b: { ok: true } }): Promise<any> {
+async function con(filas: any, rpc: any = { s: 200, b: { ok: true } }, lista: any = ['76222222-2']): Promise<any> {
   const ll: any[] = [], toasts: string[] = [], subidas: any[] = []; const w: any = {}; const f = (s: number, b: any) => Promise.resolve({ ok: s < 400, status: s, json: () => Promise.resolve(b) }); let n = 0;
   const doc = { createElement: () => ({}), head: { appendChild() {} } };
-  new Function('window', 'document', 'sbFetch', 'toast', 'gIcon', 'gComprobanteSubir', 'console', js)(w, doc, (p: string, o: any) => { ll.push([p, o && JSON.parse(o.body)]); return p.startsWith('rpc/') ? f(rpc.s, rpc.b) : typeof filas === 'number' ? f(filas, { message: 'x' }) : f(200, filas); },
+  new Function('window', 'document', 'sbFetch', 'toast', 'gIcon', 'gComprobanteSubir', 'console', js)(w, doc, (p: string, o: any) => { ll.push([p, o && JSON.parse(o.body)]); if (p === 'rpc/cotizaciones_flujo_simple') { ll.pop(); return typeof lista === 'number' ? f(lista, { message: 'x' }) : f(200, lista); } return p.startsWith('rpc/') ? f(rpc.s, rpc.b) : typeof filas === 'number' ? f(filas, { message: 'x' }) : f(200, filas); },
     (m: string) => toasts.push(m), () => '', (o: number, a: any, r: any) => { subidas.push([o, r.rpc, r.cuerpo('7/a.pdf')]); return Promise.resolve(); }, { error() {} });
   await w.PagosSeg.cargar('2026-12', () => n++); return { P: w.PagosSeg, ll, toasts, subidas, h: (c = 'cotizaciones', ob: any = null, r: any = R) => w.PagosSeg.caja(r, c, ob), rpc: () => ll.filter((x) => x[0].startsWith('rpc/')), n: () => n };
 }
@@ -41,6 +41,10 @@ t = await con([S({ previred_error: '<img src=x onerror=1>', estado: 'revisar', m
 t = await con([]); await t.P.cargarReportes([501, 501, null], () => {}); res('Aprobaciones consulta cada reporte una vez', /reporte_id=in\.\(501\)/.test(t.ll.at(-1)[0]));
 const sel = async (m: number) => { const x = await con([S({ previred_estado: 'pagada', previred_monto: m })]); return x.P.sello({ tipo_obligacion: 'cotizaciones', ref_reporte_id: 501, monto_exigible: 1000000 }); };
 res('Aprobaciones: confirma solo si el monto es exacto', /confirma el pago/.test(await sel(1000000)) && /muestra \$999\.999/.test(await sel(999999)));
+// ALCANCE (R3)
+t = await con([S()], undefined, []); res('AL lista vacía o apagado: no lee ni muestra nada', t.h() === '' && !t.ll.length && !t.P.simple(R.rut) && !t.P.error());
+t = await con([S()], undefined, ['76999999-9']); res('AL otra empresa incluida: esta no muestra casilla aunque tenga ficha', t.h() === '' && !t.P.simple(R.rut) && t.P.simple('76.999.999-9'));
+t = await con([S()], undefined, 404); res('AL base sin instalar: flujo anterior, sin error', t.h() === '' && !t.P.error()); t = await con([S()], undefined, 500); res('AL si no se puede leer la lista: flujo anterior y aviso', t.h() === '' && t.P.error() && !t.P.simple(R.rut));
 // Etapas en Remuneraciones
 const corte = (a: string, b: string) => { const i = rrhh.indexOf(a), f = rrhh.indexOf(b, i); if (i < 0 || f < 0) throw new Error('corte ' + a); return rrhh.slice(i, f); };
 const cod = corte('// ── COTIZ-APROB-1 (29-12)', 'function cargarPeriodo(){') + corte('function getEstadoRrhh(r){', 'function getCumplimiento(r){') + corte('function renderPipeline(r){', '// ── ENVÍO MASIVO');

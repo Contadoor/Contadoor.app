@@ -241,7 +241,7 @@ tr.pp-fila td{padding-top:0!important;border-top:none!important;}
       <button class="fb" onclick="setFiltro('estado','pendiente')">Pendientes</button>
       <button class="fb" onclick="setFiltro('estado','completado')">Completados</button>
       <button class="fb" onclick="setFiltro('estado','enviado')">Enviados</button>
-      <button class="fb" onclick="setFiltro('estado','por_pagar')">Por pagar en Previred</button>
+      <button class="fb" id="fbPorPagar" style="display:none" onclick="setFiltro('estado','por_pagar')">Por pagar en Previred</button>
       <button class="fb" onclick="setFiltro('estado','atrasado')">Atrasados</button>
       <div class="rr-buscar"><span aria-hidden="true">🔍</span><input type="search" id="rrBuscar" placeholder="Buscar cliente o RUT…" autocomplete="off" oninput="buscarRrhh(this.value)"/></div>
     </div>
@@ -680,6 +680,8 @@ function _renderSelectPeriodos(periodos){
   }
 }
 // ── COTIZ-APROB-1 (29-12) · el pago de cotizaciones manda en la etapa del cliente ──
+// ALCANCE (R3): solo en las empresas que la base incluye en el flujo nuevo. En las demás, etapas y botones son los de siempre.
+function flujoNuevo(r){return !!(r&&window.PagosSeg&&PagosSeg.simple(r.rut));}
 // Se lee el pago mismo (obligaciones_pago, tipo cotizaciones): así «Transferido» no espera a que también se pague el IVA.
 var _cotOb={},_cotPer=null,_cotErr=false,_cotSeq=0,_cotEnv={},_cotMsg={};
 var POR_ENVIAR={transferido:1,en_previred:1,rechazado:1};
@@ -687,7 +689,9 @@ var COT_ETAPA={conciliada:'transferido',en_ejecucion:'en_previred',pendiente_apr
 function cargarPagosCotiz(periodo){
   var seq=++_cotSeq;
   if(_cotPer!==periodo){_cotOb={};_cotPer=periodo;_cotErr=false;_cotMsg={};}
-  return sbFetch('obligaciones_pago?select=id,ref_reporte_id,estado,monto_exigible,vencimiento,motivo_rechazo,comprobante_path&tipo_obligacion=eq.cotizaciones&estado=neq.anulada&periodo=eq.'+encodeURIComponent(periodo)+'&order=id.asc&limit=1000')
+  return (window.PagosSeg?PagosSeg.simples():Promise.resolve(0)).then(function(n){
+    var fb=document.getElementById('fbPorPagar');if(fb) fb.style.display=n?'':'none';
+    return !n?{ok:true,json:function(){return [];}}:sbFetch('obligaciones_pago?select=id,ref_reporte_id,estado,monto_exigible,vencimiento,motivo_rechazo,comprobante_path&tipo_obligacion=eq.cotizaciones&estado=neq.anulada&periodo=eq.'+encodeURIComponent(periodo)+'&order=id.asc&limit=1000');})
     .then(function(res){if(!res.ok) return rrhhLeerError(res);return res.json();})
     .then(function(filas){
       if(seq!==_cotSeq) return;
@@ -695,7 +699,7 @@ function cargarPagosCotiz(periodo){
       _cotOb=m;_cotErr=false;renderTabla(periodo);
     }).catch(function(e){if(seq!==_cotSeq) return;console.error('[RRHH pago cotizaciones]',e);_cotErr=true;renderTabla(periodo);});
 }
-function pagoCotiz(r){return r&&r.id!=null&&_cotPer===r.periodo?_cotOb[String(r.id)]||null:null;}
+function pagoCotiz(r){return flujoNuevo(r)&&r.id!=null&&_cotPer===r.periodo?_cotOb[String(r.id)]||null:null;}
 // Casilla bajo la fila: el dinero ya llegó → la analista paga en Previred y lo envía a aprobar con un clic.
 function casillaSeguimiento(r,columnas){
   var h=window.PagosSeg?PagosSeg.caja(r,'cotizaciones',pagoCotiz(r)):'';
@@ -772,7 +776,7 @@ function renderPipeline(r){
                   est==='en_previred'||est==='pendiente_aprobacion'||
                   est==='aprobacion'||est==='aprobado'||est==='finalizado';
   // Pasos del flujo completo
-  var est2=est==='rechazado'?'transferido':est;
+  var est2=!flujoNuevo(r)?(r.estado||'pendiente'):est==='rechazado'?'transferido':est;
   var ordenEst={pendiente:0,libro_ok:1,completado:2,aviso_enviado:3,enviado:3,
     transferido:4,en_previred:5,pendiente_aprobacion:6,aprobacion:6,aprobado:7,finalizado:8};
   var ordenActual=ordenEst[est2]||0;
@@ -995,6 +999,7 @@ function renderTabla(periodo){
     html+='<td><div class="acciones">';
     var _k=Object.keys(_btnIds).length;
     _btnIds[_k]=r.id;
+    var _nuevo=flujoNuevo(r);
     if(est==='pendiente'||est==='libro_ok'||!est){
       html+='<button class="btn-p" onclick="abrirModal(_btnIds['+_k+'],false)">'+gIcon('lapiz')+' Completar</button>';
     }else if(est==='completado'){
@@ -1010,10 +1015,20 @@ function renderTabla(periodo){
       }else{
         html+='<span class="g-est env">'+gIcon('calendario')+' Postergó</span>';
       }
+    }else if(!_nuevo&&est==='transferido'){
+      html+='<div style="display:flex;flex-direction:column;gap:4px">';
+      html+='<span class="g-est inf">'+gIcon('transferir')+' Cliente transfirió</span>';
+      html+='<button class="btn-p" onclick="marcarEnPreviredRrhh(_btnIds['+_k+'])" >'+gIcon('enviar')+' Ingresar a Previred</button>';
+      html+='<button onclick="iniciarReproceso(_btnIds['+_k+'])" class="btn-s g-warn">'+gIcon('repetir')+' Reprocesar RRHH</button>';
+      html+='</div>';
+    }else if(!_nuevo&&est==='en_previred'){
+      html+='<button class="btn-p" onclick="enviarAprobacionRrhh(_btnIds['+_k+'])" >'+gIcon('aprobar')+' Enviar a aprobación</button>';
     }else if(POR_ENVIAR[est]){
       html+='<span class="g-est inf">'+gIcon('transferir')+(pagoCotiz(r)?' Cliente transfirió':' Cliente transfirió · falta su pago en Gestoor')+'</span>';
     }else if(est==='pendiente_aprobacion'||est==='aprobacion'){
       html+='<span class="g-est pend">'+gIcon('reloj')+' En aprobación</span>';
+    }else if(!_nuevo&&est==='aprobado'){
+      html+='<button class="btn-p" onclick="marcarFinalizadoRrhh(_btnIds['+_k+'])" >'+gIcon('candado')+' Finalizar</button>';
     }else if(est==='aprobado'){
       html+='<span class="g-est ok">'+gIcon('check')+' Aprobado</span>';
     }else if(est==='finalizado'){
@@ -1653,8 +1668,13 @@ function onDecisionCotiz(){
   postWrap.style.display=dec==='posterga'?'block':'none';
   if(dec==='posterga'&&_reporteActual){
     var pts=_reporteActual.periodo.split('-');
+    if(flujoNuevo(_reporteActual)){
     var mp=new Date(parseInt(pts[0]),parseInt(pts[1]),1);   // las cotizaciones se pagan el mes siguiente al período
     document.getElementById('m-fecha-postergacion').value='30 de '+MESES[mp.getMonth()]+' '+mp.getFullYear();
+    }else{
+    var ultimoDia=new Date(parseInt(pts[0]),parseInt(pts[1]),0).getDate();
+    document.getElementById('m-fecha-postergacion').value='31 de '+MESES[parseInt(pts[1])-1]+' '+pts[0];
+    }
     if(_sg) info.innerHTML+='<div class="info-box">Para que el cliente reciba la nueva fecha y el monto, usa «Postergar» en la lista de clientes.</div>';
   }
   // Notificación si posterga
@@ -2549,7 +2569,7 @@ function enviarAvisoRrhhCore(r, opciones){
         setReportesCache(arr);
       }
       // COTIZ-APROB-1: con el aviso enviado nace el pago, para que Conciliación reconozca la transferencia antes del cierre.
-      registrarObligacionCotizRrhh(idReal).then(function(o){if(o.resultado==='pendiente'||o.resultado==='pendiente_activacion') alert('El aviso salió, pero el pago de cotizaciones no quedó en Conciliación: '+o.mensaje);else if(o.resultado!=='no_aplica') return cargarPagosCotiz(r.periodo);})
+      if(flujoNuevo(r)) registrarObligacionCotizRrhh(idReal).then(function(o){if(o.resultado==='pendiente'||o.resultado==='pendiente_activacion') alert('El aviso salió, pero el pago de cotizaciones no quedó en Conciliación: '+o.mensaje);else if(o.resultado!=='no_aplica') return cargarPagosCotiz(r.periodo);})
         .catch(function(e){alert('El aviso salió, pero el pago de cotizaciones no quedó en Conciliación: '+(e&&e.message||e));});
     }
     if(res.ok&&!res.email) res.email=val.email;
@@ -2824,6 +2844,20 @@ function enviarAvisoCot(id){
   // Wrapper directo — usa el mismo motor que el botón del modal
   return enviarPreReporteRrhh(id);
 }
+function marcarTransferido(id){
+  var r=getReportes().find(function(x){return String(x.id)===String(id);});if(!r)return;
+  if(!confirm('¿Confirmar que '+hesc(r.clienteNombre)+' ya realizó la transferencia?'))return;
+  actualizarEstadoRrhh(id,'transferido',{fechaTransferido:new Date().toISOString()})
+    .then(function(){renderTabla(sv('selectPeriodo'));toast('💳 Marcado como transferido');},
+          function(e){avisarErrorEstadoRrhh('Transferido',e);});
+}
+function marcarEnPreviredRrhh(id){
+  var r=getReportes().find(function(x){return String(x.id)===String(id);});if(!r)return;
+  if(!confirm('¿Confirmar ingreso en Previred para '+hesc(r.clienteNombre)+'?'))return;
+  actualizarEstadoRrhh(id,'en_previred',{fechaPrevired:new Date().toISOString(),quienPrevired:getUsuario().nombre||''})
+    .then(function(){renderTabla(sv('selectPeriodo'));toast('⚙️ Ingresado en Previred');},
+          function(e){avisarErrorEstadoRrhh('Ingresado en Previred',e);});
+}
 // ── P1-A (A-RRHH-02 / B-OBL-01) · OBLIGACIÓN DE PAGO DE COTIZACIONES ─────────
 // MARCHA-BLANCA (24-11, MB-3): la obligación la calcula y registra la BASE con la RPC reporte_obligacion_cotizaciones(p_reporte_id):
 // monto = total de cotizaciones guardado en el reporte, vencimiento = día 13 del mes siguiente (inhábil → hábil anterior), área RR. HH.,
@@ -2852,6 +2886,37 @@ function registrarObligacionCotizRrhh(id){
         return o;
       });
     });
+}
+function enviarAprobacionRrhh(id){
+  var r=getReportes().find(function(x){return String(x.id)===String(id);});if(!r)return;
+  if(!confirm('¿Enviar a aprobación de Luciano?'))return;
+  actualizarEstadoRrhh(id,'pendiente_aprobacion',{fechaAprobacion:new Date().toISOString()})
+    .then(function(){
+      if(r&&r.rut===_rutSelRrhh) _rutSelRrhh=null;   // trabajo del cliente cerrado: se quita el destacado
+      renderTabla(sv('selectPeriodo'));
+      return registrarObligacionCotizRrhh(id).then(function(o){
+        if(o.resultado==='pendiente_activacion'){
+          alert('⏳ Enviado a aprobación (guardado y verificado en Gestoor).\n\n⚠️ '+o.mensaje);
+        }else if(o.resultado==='creada'||o.resultado==='sin_cambio'||o.resultado==='actualizada'||o.resultado==='existente'){
+          toast('⏳ Enviado a aprobación · obligación de cotizaciones '+o.resultado+(o.mensaje?' · '+o.mensaje:''));
+        }else{
+          alert('⏳ Enviado a aprobación.\n\n⚠️ Obligación de cotizaciones: '+(o.resultado||'?')+' — '+(o.mensaje||''));
+        }
+      },function(e){
+        console.error('[RRHH obligación]',e);
+        alert('⏳ Enviado a aprobación, pero la obligación de cotizaciones NO se registró:\n\n'+(e&&e.message||e));
+      });
+    },function(e){avisarErrorEstadoRrhh('Enviar a aprobación',e);});
+}
+function marcarFinalizadoRrhh(id){
+  var r=getReportes().find(function(x){return String(x.id)===String(id);});if(!r)return;
+  if(!confirm('¿Verificaste que las cotizaciones quedaron pagadas correctamente?\nEsto cierra el proceso de '+hesc(r.clienteNombre)+'.'))return;
+  // Clave correcta: quienFinalizado → quien_finalizado (antes quienFinalizo → PostgREST 400 y no se guardaba).
+  actualizarEstadoRrhh(id,'finalizado',{fechaFinalizado:new Date().toISOString(),quienFinalizado:getUsuario().nombre||''})
+    .then(function(){
+      if(r&&r.rut===_rutSelRrhh) _rutSelRrhh=null;   // trabajo del cliente cerrado: se quita el destacado
+      renderTabla(sv('selectPeriodo'));toast('🔒 Proceso finalizado correctamente');
+    },function(e){avisarErrorEstadoRrhh('Finalizar',e);});
 }
 // ── RECORDATORIOS AUTOMÁTICOS ────────────────────────────────────────────────
 function buildRecordatorioRrhhHTML(r,diasSinPagar,esUrgente){
@@ -2937,8 +3002,9 @@ function enviarRecordatorioRrhh(id, forzar){
   // P1-A: sin transporte de correo vigente no se intenta enviar (antes: 404 silencioso).
   if(!RRHH_RECORDATORIO_ACTIVO){if(forzar)alert('Los recordatorios autom\u00e1ticos de cotizaciones est\u00e1n apagados.');return;}
   if(!r.clienteEmail) return;
+  if(!flujoNuevo(r)&&(r.estado==='transferido'||r.estado==='en_previred'||r.estado==='aprobacion'||r.estado==='aprobado'||r.estado==='finalizado')) return;
   var _etapa=getEstadoRrhh(r);
-  if(POR_ENVIAR[_etapa]||{pendiente_aprobacion:1,aprobacion:1,aprobado:1,finalizado:1}[_etapa]) return;   // ya pagó sus cotizaciones
+  if(flujoNuevo(r)&&(POR_ENVIAR[_etapa]||{pendiente_aprobacion:1,aprobacion:1,aprobado:1,finalizado:1}[_etapa])) return;   // ya pagó sus cotizaciones
   var ahora=new Date();
   var fechaEnvio=r.preReporteFecha?new Date(r.preReporteFecha):null;
   if(!fechaEnvio) return;
