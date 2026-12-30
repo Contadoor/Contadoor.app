@@ -293,7 +293,8 @@ tr:hover td{background:#f0fdff;}
 
 <script src="../supabase.js"></script>
 <script src="../assets/equipo.js?v=20261221"></script>
-<script src="../assets/comprobantes.js"></script>
+<script src="../assets/comprobantes.js?v=20261230"></script>
+<script src="../assets/pagos-seg.js?v=20261230"></script>
 <script src="../assets/convenio-pasos.js?v=2026122802"></script><!-- CONV-CUOTAS-1 -->
 <script>
 // ═══ APR-1 · Aprobaciones conectada a obligaciones_pago ═══════════════════════
@@ -358,6 +359,7 @@ function cargar(){
   traerTodo(q,seq).then(function(r){
     if(r.obsoleta||seq!==_cargaSeq) return;
     _parcial=!!r.parcial;_obs=r.filas||[];_sel={};_envios={};_enviosEstado='cargando';renderStats();renderTabla();cargarUsuarios(_obs.map(respId));cargarEnvios(seq);
+    if(window.PagosSeg) PagosSeg.cargarReportes(_obs.filter(function(o){return o.tipo_obligacion==='cotizaciones'&&o.estado==='pendiente_aprobacion';}).map(function(o){return o.ref_reporte_id;}),renderTabla);
   }).catch(function(){
     if(seq!==_cargaSeq) return;
     _obs=[];_sel={};renderStats();pintarLote();
@@ -502,7 +504,7 @@ function renderTabla(){
         +'<td style="text-align:right;font-family:monospace;font-weight:700">'+ff(o.monto_exigible)+'</td>'
         +'<td style="text-align:right;font-family:monospace">'+ff(o.monto_conciliado)+'</td>'
         +(con?'':'<td><span class="eb '+e.c+'">'+hesc(e.l)+'</span>'+extra+'</td>')
-        +'<td>'+(o.comprobante_path?'<button class="btn-s" onclick="gComprobanteVer(\''+hesc(o.comprobante_path)+'\')">📎 Ver</button>':o.tipo_obligacion==='cotizaciones'?'<span style="color:var(--t2);font-size:11.5px">Cuadrar con el banco</span>':'<span style="color:var(--tm);font-size:11px">—</span>')+'</td>'
+        +'<td>'+(o.comprobante_path?'<button class="btn-s" onclick="gComprobanteVer(\''+hesc(o.comprobante_path)+'\')">📎 Ver</button>':o.tipo_obligacion==='cotizaciones'?'<span style="color:var(--t2);font-size:11.5px">Cuadrar con el banco</span>'+(window.PagosSeg?PagosSeg.sello(o):''):'<span style="color:var(--tm);font-size:11px">—</span>')+'</td>'
         +'<td><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'+acc.join('')+'</div></td>'
         +'</tr>';
     }).join('')+'</tbody></table>';

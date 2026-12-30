@@ -11,7 +11,7 @@ function entorno(filas: any, rpc: any = { status: 200, body: { ok: true } }) {
   const f = (s: number, b: any) => Promise.resolve({ ok: s < 400, status: s, json: () => Promise.resolve(b) });
   const ctx: any = { sbFetch: (p: string, o: any) => { ll.push([p, o && JSON.parse(o.body)]); return p.startsWith('rpc/') ? f(rpc.status, rpc.body) : st.filas === 500 ? f(500, {}) : f(200, st.filas); },
     rrhhLeerError: () => Promise.reject(new Error('MONTO_CAMBIO: el monto cambió')), renderTabla: () => { n++; }, toast: (m: string) => toasts.push(m), gIcon: () => '', ff: (x: number) => '$' + x.toLocaleString('es-CL'),
-    hesc: (s: any) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), console: { error() {} } };
+    hesc: (s: any) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), window: {}, console: { error() {} } };
   const k = Object.keys(ctx);
   const api = new Function(...k, codigo + '\nreturn {cargarPagosCotiz,casillaPrevired,enviarPagoCotiz,getEstadoRrhh,renderPipeline,err:function(){return _cotErr}};')(...k.map((x) => ctx[x]));
   return { api, ll, toasts, st, pintadas: () => n };

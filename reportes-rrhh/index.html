@@ -191,6 +191,8 @@ tr.pp-fila td{padding-top:0!important;border-top:none!important;}
 <script src="../assets/utm-aviso.js"></script>
 <script>(function(){function go(){var m=document.querySelector('main.main');if(m&&window.GestoorUtmAviso)window.GestoorUtmAviso.montar(m);}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();})();</script>
 <script src="../assets/vencimientos.js"></script>
+<script src="../assets/comprobantes.js?v=20261230"></script>
+<script src="../assets/pagos-seg.js?v=20261230"></script>
 <script>(function(){var y=new Date().getFullYear();function go(){if(window.GestoorVencimientos)window.GestoorVencimientos.cargarFeriados([y,y+1]);}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();})();</script>
 <link rel="icon" type="image/svg+xml" href="../assets/gestoor-icono.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -685,7 +687,7 @@ var COT_ETAPA={conciliada:'transferido',en_ejecucion:'en_previred',pendiente_apr
 function cargarPagosCotiz(periodo){
   var seq=++_cotSeq;
   if(_cotPer!==periodo){_cotOb={};_cotPer=periodo;_cotErr=false;_cotMsg={};}
-  return sbFetch('obligaciones_pago?select=id,ref_reporte_id,estado,monto_exigible,vencimiento,motivo_rechazo&tipo_obligacion=eq.cotizaciones&estado=neq.anulada&periodo=eq.'+encodeURIComponent(periodo)+'&order=id.asc&limit=1000')
+  return sbFetch('obligaciones_pago?select=id,ref_reporte_id,estado,monto_exigible,vencimiento,motivo_rechazo,comprobante_path&tipo_obligacion=eq.cotizaciones&estado=neq.anulada&periodo=eq.'+encodeURIComponent(periodo)+'&order=id.asc&limit=1000')
     .then(function(res){if(!res.ok) return rrhhLeerError(res);return res.json();})
     .then(function(filas){
       if(seq!==_cotSeq) return;
@@ -695,6 +697,15 @@ function cargarPagosCotiz(periodo){
 }
 function pagoCotiz(r){return r&&r.id!=null&&_cotPer===r.periodo?_cotOb[String(r.id)]||null:null;}
 // Casilla bajo la fila: el dinero ya llegó → la analista paga en Previred y lo envía a aprobar con un clic.
+function casillaSeguimiento(r,columnas){
+  var h=window.PagosSeg?PagosSeg.caja(r,'cotizaciones',pagoCotiz(r)):'';
+  return h?'<tr class="pp-fila"><td colspan="'+columnas+'">'+h+'</td></tr>':'';
+}
+// PAGOS-SEG-1: el cliente paga directo → sin transferencia ni aprobación (Libro → Aviso → Previred → Finalizado).
+function pagaDirecto(r){
+  var s=window.PagosSeg&&PagosSeg.de(r,'cotizaciones');if(s) return s.quien_paga==='cliente';
+  return ((typeof getClientes==='function'&&getClientes().find(function(x){return x.rut===r.rut;}))||{}).modalidad==='directo';
+}
 function casillaPrevired(r,est,columnas){
   var o=pagoCotiz(r);if(!o||!POR_ENVIAR[est]) return '';
   var mal=est==='rechazado',id=Number(o.id),env=!!_cotEnv[id];
@@ -728,6 +739,7 @@ function cargarPeriodo(){
   if(tb) tb.innerHTML='<tr><td colspan="8" style="padding:24px;text-align:center;color:var(--tm);font-size:12px">Cargando reportes...</td></tr>';
   // Cargar desde Supabase y luego renderizar
   cargarPagosCotiz(periodo);
+  if(window.PagosSeg) PagosSeg.cargar(periodo,function(){renderTabla(periodo);});
   cargarReportesDesdeSupabase(periodo,function(){
     renderTabla(periodo);
   });
@@ -773,6 +785,7 @@ function renderPipeline(r){
     {key:'aprobacion', label:'Aprobación',  done:ordenActual>=7},
     {key:'final',      label:'Finalizado',  done:ordenActual>=8},
   ];
+  if(pagaDirecto(r)) pasos=pasos.filter(function(p){return {libro:1,aviso:1,previred:1,final:1}[p.key];});
   var pasoActivo=pasos.findIndex(function(p,i){return !p.done&&(i===0||pasos[i-1].done);});
   var html='<div class="pipeline">';
   pasos.forEach(function(p,i){
@@ -991,7 +1004,8 @@ function renderTabla(periodo){
       html+='<button class="btn-s" onclick="abrirModal(_btnIds['+_k+'],false)">'+gIcon('lapiz')+' Editar</button>';
       html+='<button onclick="reenviarAviso(_btnIds['+_k+'])" class="btn-s">'+gIcon('correo')+(RRHH_ENVIO_CORREO_ACTIVO?' Reenviar aviso':' Ver aviso (PDF)')+'</button>';
       html+='<button onclick="iniciarReproceso(_btnIds['+_k+'])" class="btn-s g-warn">'+gIcon('repetir')+' Reprocesar</button>';
-      if(!r.haPostergado){
+      var _seg=window.PagosSeg&&PagosSeg.de(r,'cotizaciones');
+      if(_seg?!_seg.postergado_hasta:!r.haPostergado){
         html+='<span class="g-est pend">'+gIcon('reloj')+' Esperando pago</span>';
       }else{
         html+='<span class="g-est env">'+gIcon('calendario')+' Postergó</span>';
@@ -1008,10 +1022,10 @@ function renderTabla(periodo){
       html+='<button class="btn-s" onclick="abrirModal(_btnIds['+_k+'],false)">'+gIcon('lapiz')+' Editar</button>';
     }
     html+='</div></td>';
-    html+='</tr>'+casillaPrevired(r,est,9);
+    html+='</tr>'+casillaPrevired(r,est,9)+casillaSeguimiento(r,9);
   });
   html+='</tbody></table>';
-  document.getElementById('tablaBody').innerHTML=(_cotErr?'<div role="alert" style="padding:10px 16px;color:#FCA5A5;font-size:12.5px">No se pudo leer el estado de los pagos de cotizaciones. Recarga la página antes de pagar en Previred.</div>':'')+html;
+  document.getElementById('tablaBody').innerHTML=(window.PagosSeg&&PagosSeg.error()?'<div role="alert" style="padding:10px 16px;color:#FCA5A5;font-size:12.5px">No se pudo leer el seguimiento de pagos. Recarga la página.</div>':'')+(_cotErr?'<div role="alert" style="padding:10px 16px;color:#FCA5A5;font-size:12.5px">No se pudo leer el estado de los pagos de cotizaciones. Recarga la página antes de pagar en Previred.</div>':'')+html;
   // Botones con onclick directo via _btnIds
 }
 function getEstadoRrhh(r){
@@ -1019,7 +1033,11 @@ function getEstadoRrhh(r){
   // Una vez que el flujo de pagos avanzó, NADA puede retrogradar el estado.
   // Solo un reprocesamiento explícito puede volver a 'completado'.
   var _est = r.estado||'';
-  var _ob=pagoCotiz(r);
+  var _ob=pagoCotiz(r),_sg=window.PagosSeg&&PagosSeg.de(r,'cotizaciones');
+  if(_sg&&_sg.quien_paga==='cliente'&&_est!=='cancelado'){
+    if(_sg.estado==='pagado') return 'finalizado';
+    if({transferido:1,en_previred:1,pendiente_aprobacion:1,aprobacion:1,aprobado:1,finalizado:1}[_est]) return 'aviso_enviado';   // aún no consta el pago del cliente
+  }
   if(_ob&&_est!=='cancelado'){
     if(COT_ETAPA[_ob.estado]) return COT_ETAPA[_ob.estado];
     if({transferido:1,en_previred:1,pendiente_aprobacion:1,aprobacion:1,aprobado:1,finalizado:1}[_est]) return 'aviso_enviado';   // el dinero de cotizaciones aún no llega
@@ -1624,6 +1642,7 @@ function calcTotalesModal(){
 function onDecisionCotiz(){
   var dec=sv('m-decision-cotiz');
   var info=document.getElementById('decisionInfo');
+  var _sg=window.PagosSeg&&_reporteActual&&PagosSeg.de(_reporteActual,'cotizaciones');
   var postWrap=document.getElementById('m-fecha-postergacion-wrap');
   var msgs={
     paga_hoy:'<div class="info-box">✅ El cliente pagará hoy. Registrar en sistema cuando se confirme la transferencia.</div>',
@@ -1634,8 +1653,9 @@ function onDecisionCotiz(){
   postWrap.style.display=dec==='posterga'?'block':'none';
   if(dec==='posterga'&&_reporteActual){
     var pts=_reporteActual.periodo.split('-');
-    var ultimoDia=new Date(parseInt(pts[0]),parseInt(pts[1]),0).getDate();
-    document.getElementById('m-fecha-postergacion').value='31 de '+MESES[parseInt(pts[1])-1]+' '+pts[0];
+    var mp=new Date(parseInt(pts[0]),parseInt(pts[1]),1);   // las cotizaciones se pagan el mes siguiente al período
+    document.getElementById('m-fecha-postergacion').value='30 de '+MESES[mp.getMonth()]+' '+mp.getFullYear();
+    if(_sg) info.innerHTML+='<div class="info-box">Para que el cliente reciba la nueva fecha y el monto, usa «Postergar» en la lista de clientes.</div>';
   }
   // Notificación si posterga
   if(dec==='posterga'&&window.crearNotificacion&&_reporteActual){
