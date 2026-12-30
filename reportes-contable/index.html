@@ -1180,6 +1180,7 @@ function renderTabla(){
     html+='<button class="btn-s" onclick="event.stopPropagation();toggleRow(\''+c.rut+'\')" title="Ver detalle" aria-label="Ver detalle">'+gIcon('ver')+'</button>';
     html+='</div>';
     html+='</div>'; // cr-main
+    html+='<div class="ps-slot" data-rut="'+hesc(c.rut)+'">'+(window.PagosSeg&&rep.id?PagosSeg.caja(rep,'f29',null):'')+'</div>';   // PAGOS-SEG-1
 
     // Detalle expandido
     html+='<div class="cr-detalle" id="det-'+c.rut+'">';
@@ -4147,6 +4148,7 @@ function normalizarRutContable(v){
 
 function cargarReportesPeriodo(periodo, cb){
   if(!periodo){ if(cb) cb([], null); return; }
+  if(window.PagosSeg) PagosSeg.cargar(periodo,pintarPagosSeg);
 
   if(typeof sbGetReportesPeriodo!=='function'){
     console.error('[Contable] sbGetReportesPeriodo no está disponible');
@@ -4947,6 +4949,15 @@ function onLibroFileSelected(inp){
   procesarArchivoLibro(file,null);
 }
 
+// PAGOS-SEG-1: solo repinta las casillas de pago; no toca el detalle que la analista tenga abierto.
+function pintarPagosSeg(){
+  var reps=getReportes();
+  document.querySelectorAll('#tablaBody .ps-slot').forEach(function(el){
+    var rep=reps.find(function(r){return r.rut===el.dataset.rut&&r.periodo===_periodoActual;});
+    el.innerHTML=rep&&rep.id?PagosSeg.caja(rep,'f29',null):'';
+  });
+  if(PagosSeg.error()&&typeof toast==='function') toast('No se pudo leer el seguimiento de pagos. Recarga la página.');
+}
 function cargarPeriodo(){
   var sel=document.getElementById('selectPeriodo');
   _periodoActual=sel?sel.value:'';
@@ -5316,6 +5327,7 @@ function _siiF29MostrarMensaje(tipo, texto){
 
 <script src="../assets/remanente-anterior.js"></script>
 <script src="../supabase.js"></script>
+<script src="../assets/pagos-seg.js?v=20261230"></script>
 <script src="docs-sii.js?v=20261218"></script>
 <!-- 19-11 · «Cálculo del F29»: reutiliza la fórmula y la lectura del SII del Pre-IVA (archivos compartidos de pre-iva/) -->
 <script src="../pre-iva/f29-formula.js?v=20261119c"></script>

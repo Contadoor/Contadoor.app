@@ -20,7 +20,8 @@
   function rutaObj(path) { return path.split('/').map(encodeURIComponent).join('/'); }
 
   // Sube el archivo y lo registra en la obligación. Devuelve la ruta guardada.
-  window.gComprobanteSubir = function (obligacionId, file) {
+  // registro (opcional): otra RPC que lo registra, p. ej. el comprobante de cotizaciones ya aprobadas (PAGOS-SEG-1).
+  window.gComprobanteSubir = function (obligacionId, file, registro) {
     return new Promise(function (ok, no) {
       if (!file) return no(new Error('Elige un archivo.'));
       var ext = EXT[file.type];
@@ -35,7 +36,7 @@
         body: file
       }).then(function (r) {
         if (!r.ok) return r.text().then(function (tx) { throw new Error('No se pudo subir el archivo (' + r.status + '). ' + (r.status === 403 || r.status === 400 ? 'Revisa que la obligación esté en pago o rechazada y que seas quien la creó.' : '') + (tx && tx.length < 200 ? ' ' + tx : '')); });
-        return sbFetch('rpc/registrar_comprobante', { method: 'POST', body: JSON.stringify({ p_obligacion_id: Number(obligacionId), p_path: path }) });
+        return sbFetch('rpc/' + (registro ? registro.rpc : 'registrar_comprobante'), { method: 'POST', body: JSON.stringify(registro ? registro.cuerpo(path) : { p_obligacion_id: Number(obligacionId), p_path: path }) });
       }).then(function (r) {
         if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.message || ('No se pudo registrar el comprobante (' + r.status + ').')); });
         ok(path);

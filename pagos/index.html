@@ -185,6 +185,17 @@ tr:hover td{background:#f0fdff;}
 .eb-gris{background:#f3f4f6;color:#6b7280;}
 @media(max-width:800px){.stats{grid-template-columns:repeat(2,1fr);}.ob-grid{grid-template-columns:1fr;}}
 .stats4{grid-template-columns:repeat(5,1fr);}
+/* APROB-PROCESO (29-12): una tarjeta por proceso */
+.stats4 .proc{text-align:left;font-family:inherit;cursor:pointer;color:inherit;width:100%;}
+.stats4 .proc:hover{border-color:var(--p);}
+.stats4 .proc:focus-visible{outline:2px solid var(--p);outline-offset:2px;}
+.stats4 .proc.on{border-color:var(--p);box-shadow:0 0 0 2px rgba(144,72,145,.28);}
+.proc .pn{font-size:12.5px;font-weight:700;color:var(--t1);}
+.proc .pm{font-size:11px;color:var(--t2);margin-top:2px;}
+.lote{display:none;align-items:center;gap:10px;flex-wrap:wrap;background:rgba(199,123,201,.18);color:#F3E9F4;border-bottom:1px solid var(--bdr);padding:9px 18px;font-size:12px;font-weight:600;}
+.lote.on{display:flex;}
+#tablaBody .btn-ok,#tablaBody .btn-no{white-space:nowrap;}
+.ck{width:17px;height:17px;accent-color:var(--p);cursor:pointer;}
 .ev-row{font-size:12px;padding:7px 0;border-bottom:1px solid var(--bdr);}
 .ev-row:last-child{border-bottom:none;}
 .ev-meta{font-size:10.5px;color:var(--tm);}
@@ -216,31 +227,23 @@ tr:hover td{background:#f0fdff;}
   </div>
 
   <div class="content">
-    <div class="stats stats4">
-      <div class="stat"><div class="sv" id="st-autorizar" style="color:var(--amber)">0</div><div class="sl">Por autorizar · plata de Contadoor</div></div>
-      <div class="stat"><div class="sv" id="st-extra" style="color:var(--amber)">0</div><div class="sl">Por aprobar · extraordinarios</div></div>
-      <div class="stat"><div class="sv" id="st-mensual" style="color:var(--amber)">0</div><div class="sl">Por aprobar · proceso mensual</div></div>
-      <div class="stat"><div class="sv" id="st-monto" style="color:var(--t1)">$0</div><div class="sl">Monto por aprobar</div></div>
-      <div class="stat"><div class="sv" id="st-rech" style="color:var(--red)">0</div><div class="sl">Rechazadas · esperando corrección</div></div>
+    <div class="stats stats4" id="filtroTipos">
+      <button type="button" class="stat proc on" data-t="todos" aria-pressed="true" onclick="setTipo('todos')"><div class="pn">Todas</div><div class="sv" id="ct-todos">0</div><div class="pm" id="mt-todos">$0</div></button>
+      <button type="button" class="stat proc" data-t="cotizaciones" aria-pressed="false" onclick="setTipo('cotizaciones')"><div class="pn">Cotizaciones</div><div class="sv" id="ct-cotizaciones">0</div><div class="pm" id="mt-cotizaciones">$0</div></button>
+      <button type="button" class="stat proc" data-t="f29" aria-pressed="false" onclick="setTipo('f29')"><div class="pn">F29 · Impuestos</div><div class="sv" id="ct-f29">0</div><div class="pm" id="mt-f29">$0</div></button>
+      <button type="button" class="stat proc" data-t="convenio" aria-pressed="false" onclick="setTipo('convenio')"><div class="pn">Convenios</div><div class="sv" id="ct-convenio">0</div><div class="pm" id="mt-convenio">$0</div></button>
+      <button type="button" class="stat proc" data-t="otros" aria-pressed="false" onclick="setTipo('otros')"><div class="pn">Otros</div><div class="sv" id="ct-otros">0</div><div class="pm" id="mt-otros">$0</div></button>
     </div>
 
-    <div class="filtros">
+    <div class="filtros" id="filtroVistas">
       <span class="fl">Ver:</span>
+      <button class="fb on" data-f="aprobar" onclick="setVista('aprobar')">Por aprobar <span class="cnt" id="cnt-aprobar">0</span></button>
       <button class="fb" data-f="autorizar" onclick="setVista('autorizar')">Por autorizar · Plata de Contadoor <span class="cnt" id="cnt-autorizar">0</span></button>
-      <button class="fb on" data-f="extra" onclick="setVista('extra')">Por aprobar · Extraordinarios <span class="cnt" id="cnt-extra">0</span></button>
-      <button class="fb" data-f="mensual" onclick="setVista('mensual')">Por aprobar · Proceso mensual <span class="cnt" id="cnt-mensual">0</span></button>
+      <button class="fb" data-f="rechazadas" onclick="setVista('rechazadas')">Rechazadas <span class="cnt" id="cnt-rechazadas">0</span></button>
       <button class="fb" data-f="proceso" onclick="setVista('proceso')">Todas en proceso <span class="cnt" id="cnt-proceso">0</span></button>
-      <button class="fb" data-f="hist" onclick="setVista('hist')">🗂️ Historial</button>
+      <button class="fb" data-f="hist" onclick="setVista('hist')">Historial</button>
       <span class="fl" style="margin-left:10px" id="lblPeriodo">Período (historial):</span>
       <select id="selectPeriodo" onchange="if(_vista==='hist')cargar();" style="padding:4px 8px;border-radius:7px;border:1px solid var(--bdr);font-size:11px"></select>
-    </div>
-
-    <div class="filtros tipos" id="filtroTipos">
-      <span class="fl">Tipo:</span>
-      <button class="fb on" data-t="todos" onclick="setTipo('todos')">Todos <span class="cnt" id="ct-todos">0</span></button>
-      <button class="fb" data-t="mensual" onclick="setTipo('mensual')" title="IVA (F29) y cotizaciones: siguen el flujo normal del trabajo mensual">🗓️ Proceso mensual (IVA y cotizaciones) <span class="cnt" id="ct-mensual">0</span></button>
-      <button class="fb" data-t="finiquito" onclick="setTipo('finiquito')">📄 Finiquitos <span class="cnt" id="ct-finiquito">0</span></button>
-      <button class="fb" data-t="otros" onclick="setTipo('otros')">📦 Otros <span class="cnt" id="ct-otros">0</span></button>
     </div>
 
     <div class="info-box" id="soloLectura" style="display:none">👀 Puedes ver las obligaciones, pero <strong>solo Luciano aprueba, rechaza o anula</strong>.</div>
@@ -249,15 +252,16 @@ tr:hover td{background:#f0fdff;}
     <div class="tabla-wrap">
       <div class="tabla-hdr">
         <div>
-          <div class="tabla-titulo" id="tabla-titulo">Por aprobar · Extraordinarios</div>
+          <div class="tabla-titulo" id="tabla-titulo">Por aprobar</div>
           <div class="tabla-meta" id="tabla-meta">Cargando…</div>
         </div>
         <input type="text" id="searchQ" placeholder="Buscar cliente o concepto..." oninput="renderTabla()"
           style="background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:7px;padding:5px 10px;font-size:11px;width:200px;"/>
       </div>
+      <div class="lote" id="lote"><span id="lote-txt" aria-live="polite"></span><button class="btn-ok" id="lote-ok" onclick="aprobarLote()">✓ Aprobar seleccionados</button><button class="btn-s" onclick="limpiarLote()">Quitar selección</button></div>
       <div id="tablaBody"></div>
     </div>
-    <div class="info-box" style="margin-top:12px">💡 Revisa el <strong>comprobante</strong> antes de aprobar. Si rechazas, la obligación <strong>vuelve al analista que la creó</strong> con tu motivo, para que la corrija y la reenvíe. <strong>Anular</strong> solo se puede si la obligación no tiene dinero conciliado (si lo tiene, primero se anula la conciliación en Conciliación).</div>
+    <div class="info-box" style="margin-top:12px">💡 Revisa el <strong>comprobante</strong> antes de aprobar; las <strong>cotizaciones</strong> no lo llevan: se cuadran con el banco y al aprobarlas quedan finalizadas. Si rechazas, la obligación <strong>vuelve a su responsable</strong> con tu motivo, para que la corrija y la reenvíe. <strong>Anular</strong> solo se puede si la obligación no tiene dinero conciliado (si lo tiene, primero se anula la conciliación en Conciliación).</div>
   </div>
 </main>
 </div>
@@ -289,7 +293,8 @@ tr:hover td{background:#f0fdff;}
 
 <script src="../supabase.js"></script>
 <script src="../assets/equipo.js?v=20261221"></script>
-<script src="../assets/comprobantes.js"></script>
+<script src="../assets/comprobantes.js?v=20261230"></script>
+<script src="../assets/pagos-seg.js?v=20261230"></script>
 <script src="../assets/convenio-pasos.js?v=2026122802"></script><!-- CONV-CUOTAS-1 -->
 <script>
 // ═══ APR-1 · Aprobaciones conectada a obligaciones_pago ═══════════════════════
@@ -303,7 +308,7 @@ var ESTADOS={
 };
 function porAutorizar(o){return o.origen_fondos==='contadoor'&&o.estado==='pendiente_fondos'&&!o.fondos_autorizados_at;}
 var ACC_TXT={crear_cuota_convenio:'Se creó la cuota del convenio',autorizar_fondos:'Autorizó usar plata de Contadoor',iniciar_ejecucion:'Registró el pago',comprobante:'Subió comprobante',enviar_aprobacion:'Envió a aprobación',aprobar:'Aprobó',rechazar:'Rechazó',corregir:'Volvió a corregir',finalizar:'Finalizó',anular:'Anuló'};
-var _obs=[],_clientes=[],_vista='extra',_cargaSeq=0,_ocupado=false,_motivo=null;
+var _obs=[],_clientes=[],_vista='aprobar',_cargaSeq=0,_ocupado=false,_motivo=null;
 function hesc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function ff(n){return '$'+Math.round(Number(n)||0).toLocaleString('es-CL');}
 function hoyChile(){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago'}).format(new Date());}
@@ -319,9 +324,11 @@ function poblarPeriodos(){
   for(var i=-1;i<12;i++){var d=new Date(Date.UTC(y,m-1-i,1));l.push(d.toISOString().slice(0,7));}
   sel.innerHTML=l.map(function(p){return '<option value="'+p+'">'+periodoLabel(p)+'</option>';}).join('');sel.value=hoy.slice(0,7);
 }
+var VISTAS=['aprobar','autorizar','rechazadas','proceso','hist'];
 function setVista(v){
-  var antes=_vista;_vista=v;
-  document.querySelectorAll('.filtros .fb').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-f')===v);});
+  if(VISTAS.indexOf(v)<0) v='aprobar';
+  var antes=_vista;_vista=v;_sel={};
+  document.querySelectorAll('#filtroVistas .fb').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-f')===v);});
   if((antes==='hist')!==(v==='hist')) cargar(); else renderTabla();
 }
 
@@ -345,16 +352,17 @@ function cargar(){
   var seq=++_cargaSeq;
   document.getElementById('tabla-meta').textContent='Cargando…';
   var per=document.getElementById('selectPeriodo').value;
-  var q='obligaciones_pago?select=id,cliente_rut,periodo,area_origen,tipo_obligacion,concepto,monto_exigible,monto_conciliado,saldo_pendiente,vencimiento,estado,created_at,ref_reporte_id,ref_factura_id,creado_por_usuario_id,comprobante_path,motivo_rechazo,motivo_anulacion,origen_fondos,beneficiario_nombre,beneficiario_rut,fondos_autorizados_at'
+  var q='obligaciones_pago?select=id,cliente_rut,periodo,area_origen,tipo_obligacion,concepto,monto_exigible,monto_conciliado,saldo_pendiente,vencimiento,estado,created_at,ref_reporte_id,ref_factura_id,creado_por_usuario_id,responsable_usuario_id,comprobante_path,motivo_rechazo,motivo_anulacion,origen_fondos,beneficiario_nombre,beneficiario_rut,fondos_autorizados_at'
     +(_vista==='hist'
       ?'&estado=in.(finalizada,anulada)&periodo=eq.'+encodeURIComponent(per)+'&order=created_at.desc,id.desc'
       :'&estado=not.in.(finalizada,anulada)&order=created_at.asc,id.asc');
   traerTodo(q,seq).then(function(r){
     if(r.obsoleta||seq!==_cargaSeq) return;
-    _parcial=!!r.parcial;_obs=r.filas||[];_envios={};_enviosEstado='cargando';renderStats();renderTabla();cargarUsuarios(_obs.map(function(o){return o.creado_por_usuario_id;}));cargarEnvios(seq);
+    _parcial=!!r.parcial;_obs=r.filas||[];_sel={};_envios={};_enviosEstado='cargando';renderStats();renderTabla();cargarUsuarios(_obs.map(respId));cargarEnvios(seq);
+    if(window.PagosSeg) PagosSeg.cargarReportes(_obs.filter(function(o){return o.tipo_obligacion==='cotizaciones'&&o.estado==='pendiente_aprobacion';}).map(function(o){return o.ref_reporte_id;}),renderTabla);
   }).catch(function(){
     if(seq!==_cargaSeq) return;
-    _obs=[];renderStats();
+    _obs=[];_sel={};renderStats();pintarLote();
     document.getElementById('tabla-meta').textContent='No se pudieron cargar las obligaciones';
     document.getElementById('tablaBody').innerHTML='<div style="padding:30px;text-align:center;color:var(--red);font-size:13px">No se pudieron cargar las obligaciones. Recarga la página; si sigue, avísale a Luciano.</div>';
   });
@@ -384,65 +392,93 @@ function fechasHtml(o){
 }
 function renderStats(){
   if(_vista==='hist') return;
-  var por=_obs.filter(function(o){return o.estado==='pendiente_aprobacion';});
-  var ex=por.filter(function(o){return !esMensual(o);}),me=por.filter(esMensual);
-  document.getElementById('st-extra').textContent=ex.length;document.getElementById('st-mensual').textContent=me.length;
-  document.getElementById('st-monto').textContent=ff(por.reduce(function(s,o){return s+(Number(o.monto_exigible)||0);},0))+(_parcial?' *':'');
-  document.getElementById('st-rech').textContent=_obs.filter(function(o){return o.estado==='rechazada';}).length;
-  var aut=_obs.filter(porAutorizar).length;document.getElementById('st-autorizar').textContent=aut;document.getElementById('cnt-autorizar').textContent=aut;
-  document.getElementById('cnt-extra').textContent=ex.length;document.getElementById('cnt-mensual').textContent=me.length;
-  document.getElementById('cnt-proceso').textContent=_obs.length+(_parcial?'+':'');
+  var n=function(id,x){document.getElementById(id).textContent=x+(_parcial?'+':'');};
+  n('cnt-aprobar',_obs.filter(function(o){return o.estado==='pendiente_aprobacion';}).length);
+  n('cnt-autorizar',_obs.filter(porAutorizar).length);
+  n('cnt-rechazadas',_obs.filter(function(o){return o.estado==='rechazada';}).length);
+  n('cnt-proceso',_obs.filter(enProceso).length);
 }
-// 24-12 · Separar por tipo. Convenios = cuotas TGR + pie inicial; Finiquitos = concepto «Finiquito · …».
-var _tipo='todos',TIPO_NOMBRE={todos:'',finiquito:'Finiquitos',mensual:'Proceso mensual',otros:'Otros'};
-function tipoGrupo(o){
-  var c=String(o.concepto||'').toLowerCase().trim();
-  if(o.tipo_obligacion==='convenio') return 'convenio';
-  if(c.indexOf('finiquito')===0) return 'finiquito';
-  if(o.tipo_obligacion==='f29'||o.tipo_obligacion==='cotizaciones'||esMensual(o)) return 'mensual';
-  return 'otros';
-}
+// APROB-PROCESO (29-12) · Una tarjeta por proceso: cotizaciones (RR. HH.), F29 (contable), convenios y otros (finiquitos, devoluciones…).
+var _tipo='todos',TIPO_NOMBRE={todos:'',cotizaciones:'Cotizaciones',f29:'F29 · Impuestos',convenio:'Convenios',otros:'Otros'};
+function tipoGrupo(o){var t=o.tipo_obligacion;return t==='cotizaciones'||t==='f29'||t==='convenio'?t:'otros';}
 function setTipo(t){
-  _tipo=TIPO_NOMBRE.hasOwnProperty(t)?t:'todos';
-  document.querySelectorAll('#filtroTipos .fb').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-t')===_tipo);});
+  _tipo=TIPO_NOMBRE.hasOwnProperty(t)?t:'todos';_sel={};
+  document.querySelectorAll('#filtroTipos .proc').forEach(function(b){var on=b.getAttribute('data-t')===_tipo;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');});
   renderTabla();
 }
+// Las tarjetas cuentan lo que hay en la vista elegida (Por aprobar, Historial…).
 function contarTipos(arr){
-  var n={todos:arr.length,finiquito:0,mensual:0,otros:0};
-  arr.forEach(function(o){var g=tipoGrupo(o);if(g in n)n[g]++;});
-  Object.keys(n).forEach(function(k){var el=document.getElementById('ct-'+k);if(el)el.textContent=n[k];});
+  var n={todos:0,cotizaciones:0,f29:0,convenio:0,otros:0},m={todos:0,cotizaciones:0,f29:0,convenio:0,otros:0};
+  arr.forEach(function(o){var g=tipoGrupo(o),x=Number(o.monto_exigible)||0;n[g]++;m[g]+=x;n.todos++;m.todos+=x;});
+  Object.keys(n).forEach(function(k){document.getElementById('ct-'+k).textContent=n[k]+(_parcial?'+':'');document.getElementById('mt-'+k).textContent=ff(m[k])+(_parcial?' *':'');});
 }
+// 24-12 · Las cuotas de convenio se siguen en Convenios; aquí solo aparecen cuando le toca al Master.
+function enProceso(o){return o.tipo_obligacion!=='convenio'||['pendiente_aprobacion','aprobada','rechazada'].indexOf(o.estado)>=0;}
 function filasVista(){
-  var base=filasVistaSinTipo();contarTipos(base);
-  return _tipo==='todos'?base:base.filter(function(o){return tipoGrupo(o)===_tipo;});
-}
-function filasVistaSinTipo(){
   var q=(document.getElementById('searchQ').value||'').trim().toLowerCase();
-  return _obs.filter(function(o){
-    // 24-12 · Las cuotas de convenio se siguen en Convenios; aquí solo aparecen cuando le toca al Master.
-    if(o.tipo_obligacion==='convenio'&&['pendiente_aprobacion','aprobada','rechazada'].indexOf(o.estado)<0) return false;
+  var base=_obs.filter(function(o){
+    if(_vista!=='hist'&&_vista!=='autorizar'&&!enProceso(o)) return false;
     if(_vista==='autorizar'&&!porAutorizar(o)) return false;
-    if(_vista==='extra'&&!(o.estado==='pendiente_aprobacion'&&!esMensual(o))) return false;
-    if(_vista==='mensual'&&!(o.estado==='pendiente_aprobacion'&&esMensual(o))) return false;
+    if(_vista==='aprobar'&&o.estado!=='pendiente_aprobacion') return false;
+    if(_vista==='rechazadas'&&o.estado!=='rechazada') return false;
     if(q&&(nombreCliente(o.cliente_rut)+' '+o.cliente_rut+' '+(o.concepto||'')+' '+(o.beneficiario_nombre||'')+' '+(o.beneficiario_rut||'')).toLowerCase().indexOf(q)<0) return false;
     return true;
   });
+  contarTipos(base);
+  return _tipo==='todos'?base:base.filter(function(o){return tipoGrupo(o)===_tipo;});
 }
-var TITULOS={autorizar:'Por autorizar · Plata de Contadoor',extra:'Por aprobar · Extraordinarios',mensual:'Por aprobar · Proceso mensual',proceso:'Todas en proceso',hist:'Historial'};
+// ── Aprobar varios juntos: solo pagos por aprobar, con comprobante y visibles en la tabla. ──
+var _sel={};
+function seleccionable(o){return esAprobador()&&_vista==='aprobar'&&o.estado==='pendiente_aprobacion'&&puedeAprobarse(o);}
+// 29-12 (Luciano): las cotizaciones no llevan comprobante; él las cuadra con el banco. El resto sí lo exige.
+function puedeAprobarse(o){return o.tipo_obligacion==='cotizaciones'||!!o.comprobante_path;}
+function seleccionados(){return filasVista().filter(function(o){return seleccionable(o)&&_sel[o.id];});}
+function marcar(id,on){if(_ocupado)return renderTabla();if(on)_sel[id]=true;else delete _sel[id];pintarLote();}
+function marcarTodos(on){if(_ocupado)return renderTabla();_sel={};if(on)filasVista().filter(seleccionable).forEach(function(o){_sel[o.id]=true;});renderTabla();}
+function limpiarLote(){if(_ocupado)return;_sel={};renderTabla();}
+function pintarLote(){
+  var s=seleccionados(),tot=filasVista().filter(seleccionable).length,ck=document.getElementById('ck-todos');
+  document.getElementById('lote').classList.toggle('on',s.length>0);
+  document.getElementById('lote-ok').disabled=_ocupado;
+  document.getElementById('lote-txt').textContent=s.length+' pago'+(s.length!==1?'s':'')+' seleccionado'+(s.length!==1?'s':'')+' · '+ff(s.reduce(function(a,o){return a+(Number(o.monto_exigible)||0);},0));
+  if(ck){ck.checked=tot>0&&s.length===tot;ck.indeterminate=s.length>0&&s.length<tot;}
+}
+function aprobarLote(){
+  if(_ocupado||!esAprobador()) return;
+  var s=seleccionados();if(!s.length) return;
+  var total=s.reduce(function(a,o){return a+(Number(o.monto_exigible)||0);},0),lin=s.slice(0,12).map(function(o){return '• '+nombreCliente(o.cliente_rut)+' · '+(o.concepto||'')+' · '+ff(o.monto_exigible);});
+  if(s.length>12) lin.push('… y '+(s.length-12)+' más');
+  if(!confirm('¿Aprobar '+s.length+' pago'+(s.length!==1?'s':'')+' por '+ff(total)+'?\n\n'+lin.join('\n')+'\n\nYa los cuadraste con el banco o revisaste su comprobante.')) return;
+  _ocupado=true;pintarLote();
+  var ok=0,mal=[];
+  // De a uno. Antes de cada aprobación se relee el pago: si cambió el monto, el comprobante o el estado, ese no se aprueba.
+  s.reduce(function(p,o){
+    return p.then(function(){
+      return sbFetch('obligaciones_pago?select=id,estado,monto_exigible,comprobante_path&id=eq.'+Number(o.id)).then(function(r){if(!r.ok)throw new Error('no se pudo releer');return r.json();})
+        .then(function(f){var a=f&&f[0];if(!a||a.estado!=='pendiente_aprobacion'||Number(a.monto_exigible)!==Number(o.monto_exigible)||a.comprobante_path!==o.comprobante_path)throw new Error('cambió mientras lo revisabas');return rpcPaso(Number(o.id),'aprobar');})
+        .then(function(){ok++;}).catch(function(e){mal.push(nombreCliente(o.cliente_rut)+' · '+(o.concepto||'')+': '+e.message);});
+    });
+  },Promise.resolve()).then(function(){
+    _ocupado=false;_sel={};
+    if(mal.length) alert('Aprobados: '+ok+' de '+s.length+'.\n\nNo se aprobaron:\n'+mal.join('\n'));
+    cargar();
+  });
+}
+var TITULOS={aprobar:'Por aprobar',autorizar:'Por autorizar · Plata de Contadoor',rechazadas:'Rechazadas · esperando corrección',proceso:'Todas en proceso',hist:'Historial'};
 function renderTabla(){
-  var arr=filasVista(),hoy=hoyChile(),apr=esAprobador();
+  var arr=filasVista(),hoy=hoyChile(),apr=esAprobador(),con=apr&&_vista==='aprobar';
   document.getElementById('tabla-titulo').textContent=TITULOS[_vista]+(_tipo!=='todos'?' · '+TIPO_NOMBRE[_tipo]:'')+(_vista==='hist'?' · '+periodoLabel(document.getElementById('selectPeriodo').value):'');
-  document.getElementById('tabla-meta').textContent=arr.length+' obligación'+(arr.length!==1?'es':'')+(_parcial?' · ⚠️ RESULTADO PARCIAL (*)':'');
+  document.getElementById('tabla-meta').textContent=arr.length+(arr.length===1?' pago':' pagos')+(_parcial?' · ⚠️ RESULTADO PARCIAL (*)':'');
   var cont=document.getElementById('tablaBody');
-  if(!arr.length){cont.innerHTML='<div style="padding:34px;text-align:center;color:var(--tm);font-size:13px">'+(_vista==='extra'||_vista==='mensual'?'✅ No hay pagos esperando tu aprobación.':_vista==='autorizar'?'✅ No hay pagos con plata de Contadoor esperando tu autorización.':'No hay obligaciones en esta vista.')+'</div>';return;}
-  cont.innerHTML='<table><thead><tr><th>Cliente</th><th>Concepto</th><th>Responsable</th><th>Creada / Enviada</th><th>Período</th><th style="text-align:right">Monto</th><th style="text-align:right">Conciliado</th><th>Estado</th><th>Comprobante</th><th>Acción</th></tr></thead><tbody>'
+  if(!arr.length){cont.innerHTML='<div style="padding:34px;text-align:center;color:var(--tm);font-size:13px">'+(_vista==='aprobar'?'✅ No hay pagos esperando tu aprobación.':_vista==='autorizar'?'✅ No hay pagos con plata de Contadoor esperando tu autorización.':'No hay obligaciones en esta vista.')+'</div>';pintarLote();return;}
+  cont.innerHTML='<table><thead><tr>'+(con?'<th style="width:34px"><input type="checkbox" class="ck" id="ck-todos" aria-label="Seleccionar todos" onchange="marcarTodos(this.checked)"></th>':'')+'<th>Cliente</th><th>Concepto</th><th>Responsable</th><th>Creada / Enviada</th><th>Período</th><th style="text-align:right">Monto</th><th style="text-align:right">Conciliado</th>'+(con?'':'<th>Estado</th>')+'<th>Comprobante</th><th>Acción</th></tr></thead><tbody>'
     +arr.map(function(o){
       var e=ESTADOS[o.estado]||{l:o.estado,c:'eb-gris'},id=Number(o.id);
       var venc=o.vencimiento&&o.vencimiento<hoy&&['finalizada','anulada'].indexOf(o.estado)<0;
       var acc=[];
       if(apr&&porAutorizar(o)) acc.push('<button class="btn-ok" onclick="autorizarFondos('+id+')">✓ Autorizar fondos</button>');
       if(apr&&o.estado==='pendiente_aprobacion'){
-        acc.push(o.comprobante_path?'<button class="btn-ok" onclick="aprobar('+id+')">✓ Aprobar</button>':'<button class="btn-ok" disabled style="opacity:.45;cursor:not-allowed" title="Sin comprobante">✓ Aprobar</button>');
+        acc.push(puedeAprobarse(o)?'<button class="btn-ok" onclick="aprobar('+id+')">✓ Aprobar</button>':'<button class="btn-ok" disabled style="opacity:.45;cursor:not-allowed" title="Sin comprobante">✓ Aprobar</button>');
         acc.push('<button class="btn-no" onclick="abrirMotivo('+id+',\'rechazar\')">Rechazar</button>');
       }
       if(apr&&_vista==='proceso'&&['finalizada','anulada'].indexOf(o.estado)<0){
@@ -455,6 +491,7 @@ function renderTabla(){
       if(o.estado==='rechazada'&&o.motivo_rechazo) extra='<div style="font-size:10.5px;color:var(--red);margin-top:4px;max-width:220px">Motivo: '+hesc(o.motivo_rechazo)+'</div>';
       if(o.estado==='anulada'&&o.motivo_anulacion) extra='<div style="font-size:10.5px;color:var(--tm);margin-top:4px;max-width:220px">Motivo: '+hesc(o.motivo_anulacion)+'</div>';
       return '<tr>'
+        +(con?'<td>'+(seleccionable(o)?'<input type="checkbox" class="ck" aria-label="Seleccionar '+hesc(nombreCliente(o.cliente_rut))+'" '+(_sel[o.id]?'checked ':'')+'onchange="marcar('+id+',this.checked)">':'')+'</td>':'')
         +'<td><div class="cli-nombre">'+hesc(nombreCliente(o.cliente_rut))+'</div><div class="cli-rut">'+hesc(o.cliente_rut)+'</div></td>'
         +'<td>'+hesc(o.concepto||'—')
           +(o.beneficiario_nombre?'<div style="font-size:10.5px;color:var(--t2);margin-top:3px">→ '+hesc(o.beneficiario_nombre)+(o.beneficiario_rut?' · '+hesc(o.beneficiario_rut):'')+'</div>':'')
@@ -463,18 +500,19 @@ function renderTabla(){
           +(venc?'<div class="ob-venc" style="font-size:10.5px">Vencida '+hesc(o.vencimiento.split('-').reverse().join('-'))+'</div>':'')+'</td>'
         +'<td style="white-space:nowrap">'+respHtml(o)+'</td>'
         +'<td style="white-space:nowrap">'+fechasHtml(o)+'</td>'
-        +'<td style="white-space:nowrap">'+hesc(periodoLabel(o.periodo))+'<div style="font-size:10.5px;color:var(--tm);margin-top:3px">'+(esMensual(o)?'Proceso mensual':'Extraordinario')+'</div></td>'
+        +'<td style="white-space:nowrap">'+hesc(periodoLabel(o.periodo))+'<div style="font-size:10.5px;color:var(--tm);margin-top:3px">'+(o.tipo_obligacion==='convenio'?'Convenio':esMensual(o)?'Proceso mensual':'Extraordinario')+'</div></td>'
         +'<td style="text-align:right;font-family:monospace;font-weight:700">'+ff(o.monto_exigible)+'</td>'
         +'<td style="text-align:right;font-family:monospace">'+ff(o.monto_conciliado)+'</td>'
-        +'<td><span class="eb '+e.c+'">'+hesc(e.l)+'</span>'+extra+'</td>'
-        +'<td>'+(o.comprobante_path?'<button class="btn-s" onclick="gComprobanteVer(\''+hesc(o.comprobante_path)+'\')">📎 Ver</button>':'<span style="color:var(--tm);font-size:11px">—</span>')+'</td>'
+        +(con?'':'<td><span class="eb '+e.c+'">'+hesc(e.l)+'</span>'+extra+'</td>')
+        +'<td>'+(o.comprobante_path?'<button class="btn-s" onclick="gComprobanteVer(\''+hesc(o.comprobante_path)+'\')">📎 Ver</button>':o.tipo_obligacion==='cotizaciones'?'<span style="color:var(--t2);font-size:11.5px">Cuadrar con el banco</span>'+(window.PagosSeg?PagosSeg.sello(o):''):'<span style="color:var(--tm);font-size:11px">—</span>')+'</td>'
         +'<td><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'+acc.join('')+'</div></td>'
         +'</tr>';
     }).join('')+'</tbody></table>';
+  pintarLote();
 }
 
 // ── 20-11 · Responsable con foto (mismo patrón que Reportes de pagos) ──
-// Responsable = quien creó el pago (creado_por_usuario_id). Nombres leídos con la RLS del usuario; si no se ve, "Usuario #id".
+// Responsable = quien creó el pago (en cotizaciones, la analista de RR. HH. asignada). Nombres leídos con la RLS del usuario; si no se ve, "Usuario #id".
 var _usuarios={};
 function cargarUsuarios(ids){
   var falta=[];(ids||[]).forEach(function(i){i=+i;if(i&&isFinite(i)&&!(i in _usuarios)&&falta.indexOf(i)<0)falta.push(i);});
@@ -493,7 +531,9 @@ function cargarUsuarios(ids){
     .then(function(rows){if(!Array.isArray(rows)||!rows.every(function(x){return x&&x.id!=null&&typeof x.nombre==='string';}))throw new Error('formato');poner(rows);})
     .catch(respaldo); // A-NOM-01: también un 200 con formato inesperado o un error al procesar vuelve al comportamiento anterior
 }
-function respHtml(o){var id=+o.creado_por_usuario_id,n=id?_usuarios[id]:null;
+// Cotizaciones: el pago puede nacer al cerrar el reporte (contable), pero lo gestiona la analista de RR. HH. asignada.
+function respId(o){return +(o.tipo_obligacion==='cotizaciones'&&o.responsable_usuario_id||o.creado_por_usuario_id)||0;}
+function respHtml(o){var id=respId(o),n=id?_usuarios[id]:null;
   if(window.GEquipo&&n)return GEquipo.celda(n);
   return id?'<span style="color:var(--tm);font-size:11px">Usuario #'+id+'</span>':'<span style="color:var(--tm);font-size:11px">—</span>';}
 
@@ -504,7 +544,7 @@ function rpcPaso(id,acc,obs){
 function aprobar(id){
   if(_ocupado||!esAprobador()) return;
   var o=_obs.find(function(x){return Number(x.id)===id;});
-  if(!o||!confirm('¿Aprobar el pago de '+ff(o.monto_exigible)+' · '+(o.concepto||'')+' de '+nombreCliente(o.cliente_rut)+(o.beneficiario_nombre?'\nBeneficiario: '+o.beneficiario_nombre+(o.beneficiario_rut?' ('+o.beneficiario_rut+')':''):'')+(o.origen_fondos==='contadoor'?'\nPlata de Contadoor':'')+'?\n\nRevisaste el comprobante.')) return;
+  if(!o||!confirm('¿Aprobar el pago de '+ff(o.monto_exigible)+' · '+(o.concepto||'')+' de '+nombreCliente(o.cliente_rut)+(o.beneficiario_nombre?'\nBeneficiario: '+o.beneficiario_nombre+(o.beneficiario_rut?' ('+o.beneficiario_rut+')':''):'')+(o.origen_fondos==='contadoor'?'\nPlata de Contadoor':'')+'?\n\n'+(o.tipo_obligacion==='cotizaciones'?'Ya lo cuadraste con el banco.':'Revisaste el comprobante.'))) return;
   _ocupado=true;
   rpcPaso(id,'aprobar').then(function(){_ocupado=false;cargar();}).catch(function(e){_ocupado=false;alert('No se pudo aprobar: '+e.message);cargar();});
 }
@@ -522,7 +562,7 @@ function abrirMotivo(id,acc){
   _motivo={id:id,acc:acc};
   document.getElementById('m-titulo').textContent=acc==='rechazar'?'Rechazar pago':'Anular obligación';
   document.getElementById('m-sub').textContent=nombreCliente(o.cliente_rut)+' · '+(o.concepto||'')+' · '+ff(o.monto_exigible)
-    +(acc==='rechazar'?' — vuelve al analista que la creó para que la corrija.':' — queda anulada en el Historial (no se borra).');
+    +(acc==='rechazar'?' — vuelve a su responsable para que lo corrija.':' — queda anulada en el Historial (no se borra).');
   document.getElementById('m-ok').textContent=acc==='rechazar'?'Rechazar':'Anular';
   document.getElementById('m-motivo').value='';document.getElementById('m-err').style.display='none';
   document.getElementById('modalMotivo').classList.add('on');document.getElementById('m-motivo').focus();
