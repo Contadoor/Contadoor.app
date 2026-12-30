@@ -377,7 +377,7 @@ function renderReporteEmail(d){
   h+='<tr><td style="padding:18px 28px 0"><table role="presentation" width="100%" style="border:1px solid rgba(224,122,110,.45);border-left:4px solid '+C.rojo+';border-radius:14px;background:'+C.rojoSuave+'"><tr><td style="padding:14px 16px;font:400 12px/1.6 '+F_B+';color:'+C.tinta+'">';
   h+='<b style="font-size:13px;color:#fff">📌 Importante: plazos y responsabilidad</b><br>';
   h+='Este reporte es nuestro <b>canal formal de entrega de información</b>. Para evitar multas, reajustes e intereses, realiza tus pagos —o tus transferencias a Contadoor— <b>en horario hábil y al menos un día hábil antes de cada vencimiento</b>:<br>';
-  h+='• '+ent('Cotizaciones (Previred)')+': puedes postergarlas hasta el <b>día '+(av.diaPostergar||10)+'</b>; el vencimiento real es el <b>día '+(av.diaCot||13)+' a las '+(av.horaCot||'13:40')+' h</b>.<br>';
+  h+='• '+ent('Cotizaciones (Previred)')+': puedes postergarlas hasta el <b>día '+(av.diaPostergar||10)+'</b>; el plazo máximo de pago es el <b>día '+(av.diaCot||13)+' a las '+(av.horaCot||'12:30')+' h</b>.<br>';
   h+='• '+ent('IVA (F29 del SII)')+': '+(av.fechaIva?'vence el <b>'+esc(av.fechaIva)+'</b>.':'vence según el calendario del SII del período; tu asesor(a) te confirma la fecha.')+'<br>';
   h+='<span style="color:'+C.tinta2+'">Contadoor no se hace responsable de multas, reajustes o intereses por pagos o transferencias realizados fuera de estos plazos.</span>';
   h+='</td></tr></table></td></tr>';
