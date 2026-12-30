@@ -11,7 +11,7 @@ const q = (n: number, f: string, x: Any = {}) => ({ numero: n, vencimiento: f, m
 const CONV = { id: 900, version: 3, cliente_rut: '76111111-6', cliente_nombre: 'Panadería Ficticia SpA', tipo: 'TGR', n_convenio: 'C-1', concepto: 'IVA', periodo_deuda: '2025', monto_total: 750000, monto_cuota: 250000, n_cuotas: 3,
   estado: 'activo', deuda_capital: 600000, pie: { numero: 0, esPie: true, vencimiento: '2026-12-31', monto: 100000, capital_plan: 0, interes_plan: 100000, estado: 'pendiente', pago: null, contab: null },
   cuotas_detalle: [q(1, '2026-12-30'), q(2, '2027-01-30'), q(3, '2027-02-28')] };
-async function pagina(obs: Any[], usuario: Any, falla = '') {
+async function pagina(obs: Any[], usuario: Any, falla = '', directo = false) {
   const libs = ['assets/convenio-pago.js', 'assets/convenio-pasos.js'].map((p) => '<script>' + leer(p) + '</script>').join('');
   const mock = `<script>
     var CONV=${JSON.stringify(CONV)}, OBS=${JSON.stringify(obs)}, FALLA=${JSON.stringify(falla)}; window._w=[];
@@ -20,6 +20,7 @@ async function pagina(obs: Any[], usuario: Any, falla = '') {
     function sbFetch(p,op){
       var b=op&&op.body?JSON.parse(op.body):null;
       if(p.indexOf('convenios?select')===0)return _r([CONV]);
+      if(p.indexOf('clientes?select=rut&modalidad_pago=eq.directo')===0)return FALLA==='directos'?_r({message:'x'},500):_r(${JSON.stringify(directo)}?[{rut:CONV.cliente_rut}]:[]);
       if(p.indexOf('usuarios_sistema')===0)return _r([{id:5,nombre:'Analista Ficticia'}]);
       if(p.indexOf('obligaciones_pago?')===0){var m=/&id=eq\\.(\\d+)/.exec(p);return _r(m?OBS.filter(function(o){return o.id===+m[1];}):OBS);}
       if(p.indexOf('rpc/avanzar')===0){_w.push(b.p_accion);var o=OBS.find(function(x){return x.id===b.p_obligacion_id;});
@@ -90,4 +91,18 @@ const activo = (p: Any, id: string) => p.$(id).classList.contains('on');
     const p = await pagina(o, u); for (const f of ['renderCalendario', 'renderKPI', 'renderStats']) try { p.w[f](); } catch (e) { mal += f + ': ' + (e as Error).message + ' '; }
     if (o.length && o[0].convenio_cuota === 1 && !/Pago en curso/.test(p.$('kpiContent').innerHTML)) mal += 'KPI sin «Pago en curso» '; }
   res('Calendario e Indicadores abren con y sin pagos en curso', !mal, mal); }
+// CONV-DIRECTO-1: el cliente paga directo (según su ficha)
+{ const p = await pagina([], ANA, '', true); p.w.toggleExpand(900); const h = p.$('listaConvenios');
+  res('paga directo: las 4 cuotas (también 2027) se registran aquí', h.querySelectorAll('button[onclick*="abrirPagarCuota"]').length === 4 && /Registrar pago/.test(h.textContent), h.querySelectorAll('button[onclick*="abrirPagarCuota"]').length);
+  res('paga directo: sin pasos de transferencia ni «Espera transferencia»', !h.querySelector('.cvp-tr') && !/Espera transferencia/.test(h.textContent));
+  p.w.abrirPagarCuota(900, 1); res('paga directo: abre el registro de una cuota de 2027', activo(p, 'modalCuota') && p.w._al.length === 0, p.w._al.join());
+  p.$('c-comp').value = 'TGR-1'; p.w.confirmarPago(); await espera(300);
+  res('paga directo: guarda el pago, sin pasar por Pagos', p.w._w.join() === 'PATCH' && p.w.CONV.cuotas_detalle[1].estado === 'pagada', p.w._w.join() + p.w._al.join());
+  p.w.setView('calendario'); res('calendario: grupo «Las paga el cliente»', /Las paga el cliente/.test(p.$('calPasos').textContent), p.$('calPasos').textContent); }
+{ const p = await pagina([ob('conciliada')], ANA, '', true); p.w.toggleExpand(900);
+  res('paga directo con dinero ya conciliado: esa cuota sigue su flujo', /listas para pagar: 1/.test(p.$('pasosConv').textContent) && p.$('listaConvenios').querySelectorAll('.cvp-tr').length === 1); }
+{ const p = await pagina([], JEFE, '', true); p.w.toggleExpand(900);
+  res('paga directo: el Master no ve «Iniciar cobro y pago»', !/Iniciar cobro/.test(p.$('listaConvenios').textContent)); }
+for (const f of ['', 'directos']) { const p = await pagina([], ANA, f, f !== ''); p.w.toggleExpand(900);
+  res(f ? 'si no se puede leer la ficha: se mantiene la regla normal' : 'cliente normal: 2027 sigue esperando transferencia', p.$('listaConvenios').querySelectorAll('button[onclick*="abrirPagarCuota"]').length === 2 && /Espera transferencia/.test(p.$('listaConvenios').textContent)); }
 console.log(`\n${total - fallas} de ${total} correctas`); Deno.exit(fallas ? 1 : 0);

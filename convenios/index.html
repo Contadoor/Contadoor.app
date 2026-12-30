@@ -499,7 +499,15 @@ function _numOb(c){return c.esPie?0:Number(c.numero);}
 function oblDeCuota(conv,c){return c?(_oblConv[conv.id+':'+_numOb(c)]||null):null;}
 // CONV-PIE-1: lo que vence desde 2027 se paga con aprobación; a mano solo el Master (la base también lo exige).
 var TXT_APROB='Esta cuota se paga con aprobación: cuando se concilie la transferencia del cliente, aparecerá el botón «Pagar» arriba y bajo la cuota.';
-function _soloConAprob(c){return c.estado!=='pagada'&&!_esMasterConv()&&(!c.vencimiento||String(c.vencimiento).slice(0,10)>='2027-01-01');}
+// CONV-DIRECTO-1: si la ficha del cliente dice «Paga directo», el dinero no pasa por Contadoor: sin transferencia, conciliación ni aprobación.
+var _directos={};
+function _pagaDirecto(conv){return !!(conv&&_directos[conv.rut]);}
+function cargarDirectos(){
+  return sbFetch('clientes?select=rut&modalidad_pago=eq.directo').then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
+    .then(function(L){var d={};(Array.isArray(L)?L:[]).forEach(function(c){d[c.rut]=true;});_directos=d;})
+    .catch(function(e){_directos={};console.warn('[Convenios] No se pudo leer quién paga directo; se usa el flujo normal:',e);});
+}
+function _soloConAprob(conv,c){return c.estado!=='pagada'&&!_pagaDirecto(conv)&&!_esMasterConv()&&(!c.vencimiento||String(c.vencimiento).slice(0,10)>='2027-01-01');}
 var CHIP_APROB='<small style="color:var(--t2)" title="'+TXT_APROB+'">Espera transferencia</small>';
 function _esMasterConv(){var u=(typeof getUsuario==='function'?getUsuario():null)||{};return u.esMaster===true||u.rol==='master';}
 function _finMesActual(){var d=new Date(hoy()+'T12:00:00');return new Date(d.getFullYear(),d.getMonth()+1,0).toISOString().slice(0,10);}
@@ -507,6 +515,7 @@ function _finMesActual(){var d=new Date(hoy()+'T12:00:00');return new Date(d.get
 function filaPasos(conv,c,cols){
   if(typeof window.ConvPasos==='undefined')return '';
   var ob=oblDeCuota(conv,c);
+  if(!ob&&_pagaDirecto(conv))return '';
   var dup=!c.esPie&&conv.cuotas.filter(function(x){return !x.esPie&&String(x.numero)===String(c.numero);}).length>1;
   var malo=c.estado!=='pagada'&&(dup||!ConvPasos.fechaValida(c.vencimiento));
   if(!ob&&!malo&&!(c.estado!=='pagada'&&c.vencimiento&&c.vencimiento<=_finMesActual()))return '';
@@ -652,7 +661,7 @@ function _convGuardarObj(conv){
 function cargarConvenios(){
   return sbFetch('convenios?select=*&order=created_at.desc')
     .then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t);});return r.json();})
-    .then(function(rows){_convenios=(rows||[]).map(_convRowToObj);return cargarOblConv();})
+    .then(function(rows){_convenios=(rows||[]).map(_convRowToObj);return Promise.all([cargarOblConv(),cargarDirectos()]);})
     .then(function(){renderAll();_avisoConveniosLocales();cargarNomUsu();})
     .catch(function(e){console.error('[Convenios] No se pudieron cargar:',e);alert('No se pudieron cargar los convenios desde la base de datos: '+_convError(e));});
 }
@@ -934,7 +943,7 @@ function abrirPagarCuota(convId,idx){
   var c=_ref(conv,idx);if(!c)return;
   var obA=oblDeCuota(conv,c);
   if(window.ConvPasos&&ConvPasos.esAbierta(obA)){alert('Esta cuota ya tiene un pago en curso. Sigue los pasos que aparecen bajo la cuota; no se registra a mano.');return;}
-  if(_soloConAprob(c)){alert(TXT_APROB);return;}
+  if(_soloConAprob(conv,c)){alert(TXT_APROB);return;}
   _cuotaConvId=convId;_cuotaIdx=idx;
   if(c.contab){alert('Esta cuota ya está contabilizada. Quita primero la marca de contabilizada para corregir el pago.');return;}
   var pg=c.estado==='pagada'&&c.pago?c.pago:null;
@@ -1424,7 +1433,7 @@ function renderConvenios(){
         ?(c.contab?'':'<button class="btn-s btn-sm" onclick="event.stopPropagation();abrirPagarCuota('+conv.id+','+i+')" title="Corregir desglose">'+gIcon('lapiz')+'</button>'+(porPagos?'':' <button class="btn-danger btn-sm" onclick="event.stopPropagation();deshacerPago('+conv.id+','+i+')" title="Deshacer pago">'+gIcon('repetir')+'</button>'))
         :(window.ConvPasos&&ConvPasos.esAbierta(obC)
           ?'<span class="cvp-chip cvp-chip-amb" title="Pago en curso: abajo ves en qué paso va">Pago en curso</span>'
-          :_soloConAprob(c)?CHIP_APROB:'<button class="btn-p btn-sm" onclick="event.stopPropagation();abrirPagarCuota('+conv.id+','+i+')">'+gIcon('pagos')+' Pagar</button>');
+          :_soloConAprob(conv,c)?CHIP_APROB:'<button class="btn-p btn-sm" onclick="event.stopPropagation();abrirPagarCuota('+conv.id+','+i+')">'+gIcon('pagos')+(_pagaDirecto(conv)?' Registrar pago':' Pagar')+'</button>');
       var contab=pag
         ?'<div class="g-sino'+(!c.contab&&!des?' bloq':'')+'" onclick="event.stopPropagation()" title="'+(c.contab?'Contabilizada por '+hesc(c.contab.quien)+' el '+hesc(c.contab.fecha):des?'¿Se contabilizó esta cuota?':'Falta el desglose de capital e intereses')+'">'
           +'<button type="button" class="si'+(c.contab?' on':'')+'" '+(c.contab||!des?'disabled ':'')+'onclick="toggleContab('+conv.id+','+i+',null)">Sí</button>'
@@ -1467,7 +1476,7 @@ function renderConvenios(){
       +'</div></div></div>';
     }).join('');
     return'<div class="g-cv-cli">'
-      +'<div class="g-cv-cab"><div class="g-cli-f">'+logo+'<span><strong>'+hesc(g.nombre||g.rut)+'</strong><small>'+hesc(g.rut||'')+' · '+g.convs.length+' convenio'+(g.convs.length!==1?'s':'')+'</small></span></div>'
+      +'<div class="g-cv-cab"><div class="g-cli-f">'+logo+'<span><strong>'+hesc(g.nombre||g.rut)+'</strong><small>'+hesc(g.rut||'')+' · '+g.convs.length+' convenio'+(g.convs.length!==1?'s':'')+'</small></span>'+(_directos[g.rut]&&typeof gestoorBadgeQuienPaga==='function'?gestoorBadgeQuienPaga('directo'):'')+'</div>'
       +'<div class="g-cv-res">'+(vencCli?'<span class="badge b-vencido">'+gIcon('alerta')+' '+vencCli+' sin pagar</span>':'')+(contabCli?'<span class="badge b-porcont">'+gIcon('alerta')+' '+contabCli+' por contabilizar</span>':'')+'<span class="g-cv-saldo-cli">Intereses <b class="int">'+ff(intCli)+'</b></span><span class="g-cv-saldo-cli">Saldo por pagar <b>'+ff(saldoCli)+'</b></span></div></div>'
       +filas+'</div>';
   }).join('')+'</div>';
@@ -1479,11 +1488,11 @@ function toggleExpand(id){if(_expandidos.has(id))_expandidos.delete(id);else _ex
 function cambiarMes(d){_mesCal.setMonth(_mesCal.getMonth()+d);_calPaso='todos';renderCalendario();}
 // 24-12 · ¿En qué paso va cada cuota del mes? Grupos por el siguiente paso pendiente (ConvPasos). Solo pantalla.
 var _calPaso='todos';
-var CAL_PASOS=[['todos','Todas'],['sin','Sin crear en Pagos'],['transf','Esperando transferencia'],['gestion','💰 Transferido · le toca al analista'],['aprob','Por aprobar'],['libera','✅ Aprobadas · listas para registrar'],['pagada','Pagadas']];
+var CAL_PASOS=[['todos','Todas'],['sin','Sin crear en Pagos'],['directo','🏦 Las paga el cliente'],['transf','Esperando transferencia'],['gestion','💰 Transferido · le toca al analista'],['aprob','Por aprobar'],['libera','✅ Aprobadas · listas para registrar'],['pagada','Pagadas']];
 function calGrupo(conv,c,h){
   if(c.estado==='pagada') return 'pagada';
   var ob=oblDeCuota(conv,c);
-  if(!ob) return 'sin';
+  if(!ob) return _pagaDirecto(conv)?'directo':'sin';
   var e=ob.estado;
   if(e==='finalizada') return 'pagada';
   if(e==='pendiente_aprobacion') return 'aprob';
@@ -1537,7 +1546,7 @@ function renderCalendario(){
     var obX=oblDeCuota(conv,c), rX=window.ConvPasos&&(obX||c.estado!=='pagada')?ConvPasos.calcular(c,obX,h):null;
     var accion=c.estado==='pagada'
       ?(window.ConvPasos&&ConvPasos.pagadaPorPagos(c)?'<span class="cvp-chip cvp-chip-ver">Pagada por Pagos</span>':'<button class="btn-danger btn-sm" onclick="deshacerPago('+conv.id+','+x.idx+')" title="Deshacer pago">'+gIcon('repetir')+'</button>')
-      :(obX&&ConvPasos.esAbierta(obX)?ConvPasos.mini(rX):_soloConAprob(c)?CHIP_APROB:'<button class="btn-p btn-sm" onclick="abrirPagarCuota('+conv.id+','+x.idx+')">'+gIcon('pagos')+' Pagar</button>');
+      :(obX&&ConvPasos.esAbierta(obX)?ConvPasos.mini(rX):_soloConAprob(conv,c)?CHIP_APROB:'<button class="btn-p btn-sm" onclick="abrirPagarCuota('+conv.id+','+x.idx+')">'+gIcon('pagos')+(_pagaDirecto(conv)?' Registrar pago':' Pagar')+'</button>');
     return'<div class="cuota-item '+cls+'">'
       +'<div class="inst-dot" style="background:'+ic+'"></div>'
       +'<div class="cuota-info">'
@@ -1639,7 +1648,7 @@ function renderKPI(){
       +'<td style="padding:7px 14px;border-bottom:1px solid var(--bdr);font-size:12px;color:'+(esVenc?'var(--red)':'var(--amber)')+'"><strong>'+x.cuota.vencimiento+'</strong></td>'
       +'<td style="padding:7px 14px;border-bottom:1px solid var(--bdr);font-size:12px;font-weight:700;font-family:monospace;color:var(--p)">'+ff(x.cuota.monto)+'</td>'
       +'<td style="padding:7px 14px;border-bottom:1px solid var(--bdr)">'+(esVenc?'<span class="badge b-vencido">'+gIcon('alerta')+' Vencida</span>':'<span class="badge b-pendiente">'+gIcon('reloj')+' Por pagar</span>')+'</td>'
-      +'<td style="padding:7px 14px;border-bottom:1px solid var(--bdr)">'+(ConvPasos.esAbierta(oblDeCuota(x.conv,x.cuota))?'<span class="cvp-chip cvp-chip-amb">Pago en curso</span>':_soloConAprob(x.cuota)?CHIP_APROB:'<button class="btn-p btn-sm" onclick="abrirPagarCuota('+x.conv.id+','+x.idx+')" title="Registrar pago">'+gIcon('pagos')+'</button>')+'</td>'
+      +'<td style="padding:7px 14px;border-bottom:1px solid var(--bdr)">'+(ConvPasos.esAbierta(oblDeCuota(x.conv,x.cuota))?'<span class="cvp-chip cvp-chip-amb">Pago en curso</span>':_soloConAprob(x.conv,x.cuota)?CHIP_APROB:'<button class="btn-p btn-sm" onclick="abrirPagarCuota('+x.conv.id+','+x.idx+')" title="Registrar pago">'+gIcon('pagos')+'</button>')+'</td>'
       +'</tr>';
   }).join('');
 
