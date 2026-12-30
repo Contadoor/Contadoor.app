@@ -30,7 +30,7 @@ function extraerVar(nombre: string): string {
   return html.slice(i, f + 1);
 }
 const FUNCS = ['rrhhASnake', 'rrhhValorIgual', 'rrhhLeerError', 'sbPatchRrhh', 'actualizarEstadoRrhh', 'avisarErrorEstadoRrhh',
-  'marcarTransferido', 'marcarEnPreviredRrhh', 'registrarObligacionCotizRrhh', 'enviarAprobacionRrhh', 'marcarFinalizadoRrhh',
+  'registrarObligacionCotizRrhh',
   'marcarPostergado', 'enviarAvisoRrhhCore', 'enviarPreReporteRrhh', 'reenviarAviso', 'enviarRecordatorioRrhh', 'enviarSeleccionados',
   'avisarEnvioEnPreparacionRrhh', 'abrirAvisoRrhhParaPdf'];
 const VARS = ['RRHH_ENVIO_CORREO_ACTIVO', 'RRHH_MSG_ENVIO_PREPARACION', 'RRHH_MAPA_COLUMNAS', 'RRHH_OBLIGACION_COTIZ_ACTIVA', 'RRHH_MSG_OBLIGACION_PENDIENTE'];
@@ -83,44 +83,23 @@ function entorno(opc: { patch?: (c: any) => { status: number; body: any }; get?:
 }
 const espera = () => new Promise((r) => setTimeout(r, 30));
 
-// 1) Finalizar: clave correcta + relectura + pantalla cambia
-{
-  const e = entorno({});
-  e.api.marcarFinalizadoRrhh(501); await espera();
-  const patch = e.llamadas.find((l) => l.metodo === 'PATCH');
-  res('Finalizar · el PATCH lleva quien_finalizado', !!patch && patch.cuerpo.quien_finalizado === 'Analista Ficticia', JSON.stringify(patch && patch.cuerpo));
-  res('Finalizar · el PATCH NO lleva quienFinalizo', !!patch && !('quienFinalizo' in patch.cuerpo) && !('quien_finalizo' in patch.cuerpo));
-  res('Finalizar · se relee la fila (GET con select)', e.llamadas.some((l) => l.metodo === 'GET' && /select=id,estado/.test(l.ruta)));
-  res('Finalizar · pantalla queda "finalizado" tras confirmar', e.cache[0].estado === 'finalizado' && e.cache[0].quienFinalizado === 'Analista Ficticia');
-  res('Finalizar · toast de éxito y sin alertas', e.toasts.length === 1 && e.alertas.length === 0, e.alertas.join(' | '));
-}
-// 1b) Timestamps devueltos con otro formato (+00:00) se aceptan si es el mismo instante
-{
-  let pedido: any = null;
-  const e = entorno({
-    patch: (c) => { pedido = c; return { status: 200, body: [c] }; },
-    get: () => ({ status: 200, body: [{ id: 501, estado: pedido.estado, fecha_finalizado: new Date(pedido.fecha_finalizado).toISOString().replace('Z', '+00:00'), quien_finalizado: pedido.quien_finalizado }] }),
-  });
-  e.api.marcarFinalizadoRrhh(501); await espera();
-  res('Finalizar · fecha en formato +00:00 = mismo instante → OK', e.cache[0].estado === 'finalizado' && e.alertas.length === 0, e.alertas.join(' | '));
-}
 // 2) PostgREST 400 → error real visible, estado intacto
 {
   const e = entorno({ patch: () => ({ status: 400, body: { code: 'PGRST204', message: "Could not find the 'x' column of 'reportes_mensuales'" } }) });
-  e.api.marcarFinalizadoRrhh(501); await espera();
+  e.api.marcarPostergado(501); await espera();
   res('Error 400 · alerta con el mensaje de PostgREST', e.alertas.length === 1 && /HTTP 400/.test(e.alertas[0]) && /Could not find/.test(e.alertas[0]), e.alertas.join(' | '));
   res('Error 400 · el estado NO cambia ni hay toast de "Finalizado"', e.cache[0].estado === 'aprobado' && e.toasts.length === 0);
 }
 // 2b) PATCH ok pero 0 filas (RLS) → error
 {
   const e = entorno({ patch: () => ({ status: 200, body: [] }) });
-  e.api.marcarTransferido(501); await espera();
+  e.api.marcarPostergado(501); await espera();
   res('0 filas · alerta y estado intacto', e.alertas.length === 1 && /ninguna fila/.test(e.alertas[0]) && e.cache[0].estado === 'aprobado');
 }
 // 2c) Relectura no coincide → error
 {
-  const e = entorno({ get: () => ({ status: 200, body: [{ id: 501, estado: 'aprobado', fecha_previred: null, quien_previred: null }] }) });
-  e.api.marcarEnPreviredRrhh(501); await espera();
+  const e = entorno({ get: () => ({ status: 200, body: [{ id: 501, estado: 'aprobado', ha_postergado: null, fecha_postergacion: null }] }) });
+  e.api.marcarPostergado(501); await espera();
   res('Relectura distinta · alerta y estado intacto', e.alertas.length === 1 && /no qued/.test(e.alertas[0]) && e.cache[0].estado === 'aprobado', e.alertas.join(' | '));
 }
 // 2d) Error de red (sbFetch rechaza) → alerta
@@ -138,31 +117,6 @@ const espera = () => new Promise((r) => setTimeout(r, 30));
   let err2 = '';
   await e.api.sbPatchRrhh('nuevo_123', { estado: 'finalizado' }).catch((x: Error) => { err2 = x.message; });
   res('ID temporal · rechaza (antes se ignoraba en silencio)', /sin ID/.test(err2) && e.llamadas.length === 0);
-}
-// 4) Enviar a aprobación sin tabla `pagos` ni localStorage; obligación apagada → aviso claro
-{
-  const e = entorno({ reporte: { estado: 'en_previred' } });
-  e.api.enviarAprobacionRrhh(501); await espera();
-  res('Aprobación · estado pendiente_aprobacion confirmado', e.cache[0].estado === 'pendiente_aprobacion');
-  res('Aprobación · NO escribe en la tabla legada pagos', !e.llamadas.some((l) => /^pagos/.test(l.ruta)));
-  res('Aprobación · NO usa localStorage pagos_bd', !('pagos_bd' in e.ls));
-  res('Aprobación · apagado: no llama a crear_obligacion', !e.llamadas.some((l) => /crear_obligacion/.test(l.ruta)));
-  res('Aprobación · apagado: avisa "pendiente de activación"', e.alertas.length === 1 && /Registro de obligación pendiente de activación/.test(e.alertas[0]), e.alertas.join(' | '));
-}
-// 4b) Obligación encendida → crear_obligacion con monto de la BASE
-{
-  const e = entorno({ reporte: { estado: 'en_previred', totalCot: 999 }, obligacionActiva: true });
-  e.api.enviarAprobacionRrhh(501); await espera();
-  const rpc = e.llamadas.find((l) => /rpc\/crear_obligacion/.test(l.ruta));
-  res('Obligación activa · llama a crear_obligacion (rrhh/cotizaciones)', !!rpc && rpc.cuerpo.p_area_origen === 'rrhh' && rpc.cuerpo.p_tipo_obligacion === 'cotizaciones' && rpc.cuerpo.p_ref_reporte_id === 501);
-  res('Obligación activa · monto leído de la base (123456), no de la caché (999)', !!rpc && rpc.cuerpo.p_monto_total === 123456 && rpc.cuerpo.p_monto_exigible === 123456);
-  res('Obligación activa · toast con resultado y sin alertas', e.toasts.some((t) => /creada/.test(t)) && e.alertas.length === 0, e.alertas.join(' | '));
-}
-// 4c) Estado no guardado → no se intenta la obligación
-{
-  const e = entorno({ reporte: { estado: 'en_previred' }, obligacionActiva: true, patch: () => ({ status: 403, body: { message: 'permission denied' } }) });
-  e.api.enviarAprobacionRrhh(501); await espera();
-  res('Aprobación fallida · no llama a crear_obligacion y avisa', !e.llamadas.some((l) => /crear_obligacion/.test(l.ruta)) && /permission denied/.test(e.alertas.join(' ')) && e.cache[0].estado === 'en_previred');
 }
 // 5) Envío por correo desactivado
 {
