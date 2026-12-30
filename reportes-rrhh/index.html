@@ -703,8 +703,8 @@ function casillaSeguimiento(r,columnas){
 }
 // PAGOS-SEG-1: el cliente paga directo → sin transferencia ni aprobación (Libro → Aviso → Previred → Finalizado).
 function pagaDirecto(r){
-  var s=window.PagosSeg&&PagosSeg.de(r,'cotizaciones');if(s) return s.quien_paga==='cliente';
-  return ((typeof getClientes==='function'&&getClientes().find(function(x){return x.rut===r.rut;}))||{}).modalidad==='directo';
+  var s=window.PagosSeg&&PagosSeg.de(r,'cotizaciones');   // sin ficha (empresa fuera de la lista de prueba) el flujo no cambia
+  return !!s&&s.quien_paga==='cliente';
 }
 function casillaPrevired(r,est,columnas){
   var o=pagoCotiz(r);if(!o||!POR_ENVIAR[est]) return '';

@@ -47,5 +47,6 @@ const cod = corte('// ── COTIZ-APROB-1 (29-12)', 'function cargarPeriodo(){'
 const etapas = async (s: unknown[], est: string, modalidad = 'directo') => { const x = await con(s); const w = { PagosSeg: x.P }; const a = new Function('window', 'PagosSeg', 'getClientes', 'gIcon', 'hesc', 'ff', cod + '\nreturn {e:getEstadoRrhh,p:renderPipeline}')(w, x.P, () => [{ rut: R.rut, modalidad }], () => '', String, String); const r = { ...R, estado: est, nTrab: 3 }; return [a.e(r), (a.p(r).match(/pipe-lbl">[^<]+/g) || []).map((z: string) => z.slice(10)).join('›')]; };
 let e = await etapas([S()], 'aviso_enviado'); res('directo: Libro › Aviso › Previred › Finalizado', e[0] === 'aviso_enviado' && e[1] === 'Libro›Aviso›Previred›Finalizado', e);
 e = await etapas([S({ estado: 'pagado' })], 'aviso_enviado'); res('directo y pagado: Finalizado', e[0] === 'finalizado', e); e = await etapas([S()], 'completado'); res('directo reprocesado: vuelve a pedir el aviso', e[0] !== 'aviso_enviado', e);
+e = await etapas([], 'aviso_enviado'); res('PA-01 empresa fuera de la lista: su flujo no cambia aunque pague directo', e[1].split('›').length === 7, e);
 e = await etapas([S({ quien_paga: 'contadoor' })], 'aviso_enviado', 'contadoor'); res('si pagamos nosotros, el flujo no cambia', e[1].split('›').length === 7, e);
 console.log(`\n${tot - mal} de ${tot} correctas`); Deno.exit(mal ? 1 : 0);
