@@ -1382,7 +1382,7 @@ function _gVencimientos(perKey){
   var sig=_rpMesSig(perKey), cfg=_rpPeriodoConfig(perKey);
   var hoy=new Date();hoy.setHours(0,0,0,0);
   var v=[
-    {f:new Date(sig.y,sig.m-1,cfg.prevL,12),t:'Cotizaciones · <span style="color:var(--g-previred);font-weight:700">Previred</span>',s:'Vencimiento real a las 13:40 h'}
+    {f:new Date(sig.y,sig.m-1,cfg.prevL,12),t:'Cotizaciones · <span style="color:var(--g-previred);font-weight:700">Previred</span>',s:'Plazo máximo a las 12:30 h'}
   ];
   // F29: solo la fecha del calendario del período, sin recalcular días hábiles (regla PR #10A).
   if(cfg.f29Ok)v.push({f:new Date(sig.y,sig.m-1,cfg.f29L,12),t:'IVA · F29 <span style="color:var(--g-sii);font-weight:700">SII</span>',s:'Según el calendario del período'});
@@ -2074,7 +2074,7 @@ function _construirDatosReporte(r,antPer){
         // 19-12: fechas reales del mes de pago. Postergar (DNP): día 10 → si es inhábil, hábil ANTERIOR. Pago Previred: día de config → hábil ANTERIOR.
         var fPost=_rpFechaAnt(sig.y,sig.m,10), fCot=_rpFechaAnt(sig.y,sig.m,cfg.prevL), fI=_rpFechaSig(sig.y,sig.m,cfg.f29L);
         var txt=function(d){return d.getDate()+' de '+MESES[d.getMonth()].toLowerCase();};
-        return {diaPostergar:fPost.getDate(),diaCot:fCot.getDate(),horaCot:'13:40',fechaIva:cfg.f29Ok?txt(fI):'',fechaPostergar:txt(fPost),fechaCot:txt(fCot)};
+        return {diaPostergar:fPost.getDate(),diaCot:fCot.getDate(),horaCot:'12:30',fechaIva:cfg.f29Ok?txt(fI):'',fechaPostergar:txt(fPost),fechaCot:txt(fCot)};
       })(),f29Ok:cfg.f29Ok,f29Estado:f29.estado,f29Motivo:f29.motivo,_completo:(f29.estado==='ok'||f29.estado==='no_aplica'),
       items:items.filter(function(i){return i.monto>0;}),deuda:null,pendientes:pend,tip:tip,anexo:anexo,historial:historial,remuneraciones:remu,_avisoSocios:avisoSocios,_pagosSinRevisar:pagos?pagos.sin_vincular:0,_pagosPorAclarar:pagos?pagos.por_aclarar.map(function(x){return (x.tipo==='f29'?'F29':'cotizaciones')+' (obligaciones '+x.obligaciones.map(function(n){return '#'+n;}).join(', ')+')';}).join(' · '):'',
       analista:analista,asesores:asesores,revisor:revisor,
